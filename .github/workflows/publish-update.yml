@@ -1,0 +1,48 @@
+name: Publish update notice
+# 手动运行：把“网盘里安装包的版本号”写到 Gitee 的 update.json。
+# 用户只会在这个版本号比他当前版本高时收到更新提示，所以填的必须是网盘里真实存在的版本。
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '网盘里安装包的版本号，如 3.1.59312119（App 弹窗里的“当前版本”就是）'
+        required: true
+      notes:
+        description: '更新说明（可留空，多行用 \n 分隔）'
+        required: false
+        default: ''
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+    - name: Write update.json to Gitee
+      env:
+        GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+        GITEE_REPO: ${{ secrets.GITEE_REPO }}
+        VERSION: ${{ inputs.version }}
+        NOTES: ${{ inputs.notes }}
+      run: |
+        if [ -z "$GITEE_TOKEN" ] || [ -z "$GITEE_REPO" ]; then
+          echo "没有配置 GITEE_TOKEN / GITEE_REPO（仓库 Settings → Secrets → Actions）"
+          exit 1
+        fi
+        if ! echo "$VERSION" | grep -Eq '^[0-9]+(\.[0-9]+)*$'; then
+          echo "版本号格式不对，应类似 3.1.59312119：$VERSION"
+          exit 1
+        fi
+        OWNER="${GITEE_REPO%%/*}"
+        rm -rf /tmp/gitee
+        git clone "https://${OWNER}:${GITEE_TOKEN}@gitee.com/${GITEE_REPO}.git" /tmp/gitee
+        python3 - <<'PY'
+        import json, os
+        notes = os.environ.get("NOTES", "").replace("\\n", "\n").strip()
+        with open("/tmp/gitee/update.json", "w", encoding="utf-8") as f:
+            json.dump({"version": os.environ["VERSION"], "notes": notes}, f, ensure_ascii=False, indent=2)
+        PY
+        cd /tmp/gitee
+        git config user.email "actions@users.noreply.github.com"
+        git config user.name "github-actions"
+        git add update.json
+        git commit -m "version $VERSION" || { echo "update.json 没有变化"; exit 0; }
+        git push
+        echo "已把线上版本号设为 $VERSION"

@@ -1,0 +1,363 @@
+package com.yunduo.stretchbox.data
+
+import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import com.yunduo.stretchbox.shizuku.ServiceClient
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlin.math.roundToInt
+
+/**
+* 全部用户设置。
+* 字段是 Compose 状态，界面直接读写；[save] 落盘，[reload] 重新读盘。
+* SharedPreferences 的文件名和 key 与旧版保持一致，升级后原有设置不会丢。
+*/
+class Settings(context: Context) {
+
+ private val sp = context.applicationContext.getSharedPreferences("cfg", Context.MODE_PRIVATE)
+ private val appCtx = context.applicationContext
+
+ var pkg by mutableStateOf<String?>(null)
+
+ // 输入框用字符串保存，允许用户清空后重新输入
+ var widthText by mutableStateOf("")
+ var heightText by mutableStateOf("")
+ var dpiText by mutableStateOf("")
+
+ /** 0 = 自动跟随真屏 */
+ var refreshHz by mutableIntStateOf(0)
+ var forceStop by mutableStateOf(true)
+
+ var gyroFix by mutableStateOf(false)
+ var gyroInvert by mutableStateOf(false)
+ var gyroDiag by mutableStateOf(false)
+
+ var flipV by mutableStateOf(false)
+ var flipH by mutableStateOf(false)
+
+ /** 容器内悬浮帧率 / 通知栏性能监控 */
+ var showFps by mutableStateOf(true)
+ var showStats by mutableStateOf(true)
+
+ /** 外观：莫奈取色（Android 12+）；关闭后用色相/饱和度手动调色 */
+ var monet by mutableStateOf(true)
+ var accentHue by mutableStateOf(150f)
+ var accentSat by mutableStateOf(0.6f)
+
+ /** Root 免责声明：是否已同意（持久化）/ 是否正在显示对话框（仅界面状态） */
+ var rootAgreed by mutableStateOf(false)
+ var showRootDisclaimer by mutableStateOf(false)
+
+ /** 画质增强（锐化）0..1，补偿拉伸缩放带来的发糊 */
+ var sharpness by mutableStateOf(0.35f)
+
+ /** 性能模式：0 = 智能自动 / 1 = 极限性能 / 2 = 专业手动 */
+ var perfMode by mutableIntStateOf(0)
+
+ /** 增强分辨率倍率（1 = 关）与提升帧率模式 */
+ var resScale by mutableStateOf(1f)
+ var boostFps by mutableStateOf(false)
+
+ /** 启动后在容器内显示实时日志窗口（默认开）/ 历史日志对话框（仅界面状态） */
+ var showLog by mutableStateOf(true)
+ var showLogDialog by mutableStateOf(false)
+
+ /** 0 跟随系统 / 1 浅色 / 2 深色 */
+ var themeMode by mutableStateOf(0)
+
+ /** 按游戏单独保存配置 / 过热提醒 / 自检向导 */
+ var perGame by mutableStateOf(true)
+ var tempAlert by mutableStateOf(true)
+ var tempLimit by mutableStateOf(42f)
+ var setupDone by mutableStateOf(false)
+ var amoled by mutableStateOf(false)
+ var showLicenses by mutableStateOf(false)
+ var showSetup by mutableStateOf(false)
+
+ /** 说明中心（helpIndex = 默认展开第几条）/ 下载渠道选择对话框 */
+ var showHelp by mutableStateOf(false)
+ var helpIndex by mutableStateOf(0)
+ var showDownload by mutableStateOf(false)
+
+ /** 上次选的下载渠道：0 没选过 / 1 UC 网盘 / 2 迅雷 */
+ var downloadChoice by mutableStateOf(0)
+
+ /** Root 直改比例：开关 / 预设序号（等于预设数量表示自定义）/ 自定义宽高比 */
+ var ratioMode by mutableStateOf(true)
+ var ratioIdx by mutableStateOf(2)
+ var ratioCustom by mutableStateOf(1.78f)
+
+ /** LSP 启动：通过 LSPosed 注入游戏进程拉伸画面；比例与 Root 直改比例共用 ratioIdx / ratioCustom */
+ var lspMode by mutableStateOf(false)
+ var lspTouch by mutableStateOf(true)
+ var lspLandscapeOnly by mutableStateOf(true)
+ /** LSP 画面模式：0 标准（短边不变）/ 1 高清（长边不变）/ 2 自定义宽高；以及触摸微调 */
+ var lspScaleMode by mutableStateOf(0)
+ var lspCustomW by mutableStateOf(1440)
+ var lspCustomH by mutableStateOf(1080)
+ var lspOffX by mutableStateOf(0)
+ var lspOffY by mutableStateOf(0)
+ var lspTouchPct by mutableStateOf(100)
+ var lspFakeDisplay by mutableStateOf(false)
+
+ /** 启动方式：0 内置 ADB / 1 Shizuku / 2 Root / 3 LSP；首次选 LSP 时弹一次说明 */
+ var launchMode by mutableStateOf(1)
+ var modeChosen by mutableStateOf(false)
+ var lspIntroSeen by mutableStateOf(false)
+
+ /** 更新日志：上次看过的版本 / 是否正在显示 */
+ var changelogSeen by mutableStateOf("")
+ var showChangelog by mutableStateOf(false)
+
+ /** 赞助 */
+ var showSponsor by mutableStateOf(false)
+
+ /** 公告：已同意的公告版本 / 手动重看公告 / 检查更新对话框 */
+ var annAgreed by mutableStateOf(0)
+ var showAnnouncement by mutableStateOf(false)
+ var showUpdate by mutableStateOf(false)
+
+ /** 已跳过的不同版本更新数；确认当前已是最新版后清零，同一版本只计一次 */
+ var updateSkips by mutableStateOf(0)
+ /** 最近一次被跳过的新版本号，用来避免同一版本每次启动重复计数 */
+ var lastSkippedVersion by mutableStateOf("")
+
+/** 启动后自动检查更新（设置里的开关，仿 KernelSU） */
+var autoCheckUpdate by mutableStateOf(true)
+/** 检查到的新版本号；非空 = 有可用更新，设置入口显示红点（只在运行时有效，每次启动重新检查） */
+var updateAvailable by mutableStateOf("")
+
+/** 要运行的模块 id（非空时弹出运行窗口）/ 是否来自桌面快捷方式（关闭窗口后顺手退出） */
+var runModuleId by mutableStateOf("")
+var runModuleFromShortcut by mutableStateOf(false)
+
+
+ fun ratioValue(): Float =
+RatioMath.PRESETS.getOrNull(ratioIdx)?.let { it.second / it.third } ?: ratioCustom
+
+ /** 明度 / 对比度 / 饱和度 / 色温（-1..1），第 5 项锐化（0..1） */
+ val adjust = mutableStateListOf(0f, 0f, 0f, 0f, 0f)
+
+ init { reload() }
+
+ fun reload() {
+pkg = sp.getString("pkg", null)
+widthText = sp.getInt("w", 0).takeIf { it > 0 }?.toString() ?: ""
+heightText = sp.getInt("h", 0).takeIf { it > 0 }?.toString() ?: ""
+dpiText = sp.getInt("dpi", 0).takeIf { it > 0 }?.toString() ?: ""
+refreshHz = sp.getInt("hz", 0)
+forceStop = sp.getBoolean("force", true)
+gyroFix = sp.getBoolean("gyroFix", false)
+gyroInvert = sp.getBoolean("gyroInvert", false)
+gyroDiag = sp.getBoolean("gyroDiag", false)
+flipV = sp.getBoolean("flipV", false)
+flipH = sp.getBoolean("flipH", false)
+for (i in 0..4) adjust[i] = sp.getFloat("adj$i", 0f)
+showFps = sp.getBoolean("showFps", true)
+showStats = sp.getBoolean("showStats", true)
+monet = sp.getBoolean("monet", true)
+accentHue = sp.getFloat("accentHue", 150f)
+accentSat = sp.getFloat("accentSat", 0.6f)
+rootAgreed = sp.getBoolean("rootAgreed", false)
+perfMode = sp.getInt("perfMode", 0)
+sharpness = sp.getFloat("sharp2", 0.35f)
+resScale = sp.getFloat("resScale", 1f)
+showLog = sp.getBoolean("showLog", true)
+themeMode = sp.getInt("themeMode", 0)
+ratioMode = sp.getBoolean("ratioMode", true)
+ratioIdx = sp.getInt("ratioIdx", 2)
+ratioCustom = sp.getFloat("ratioCustom", 1.78f)
+lspMode = sp.getBoolean("lspMode", false)
+lspTouch = sp.getBoolean("lspTouch", true)
+lspLandscapeOnly = sp.getBoolean("lspLand", true)
+lspScaleMode = sp.getInt("lspSMode", 0)
+lspCustomW = sp.getInt("lspCW", 1440)
+lspCustomH = sp.getInt("lspCH", 1080)
+lspOffX = sp.getInt("lspOX", 0)
+lspOffY = sp.getInt("lspOY", 0)
+lspTouchPct = sp.getInt("lspTP", 100)
+lspFakeDisplay = sp.getBoolean("lspFake", false)
+launchMode = sp.getInt("launchMode", 1)
+modeChosen = sp.getBoolean("modeChosen", false)
+lspIntroSeen = sp.getBoolean("lspIntroSeen", false)
+changelogSeen = sp.getString("chlogSeen", "") ?: ""
+boostFps = sp.getBoolean("boostFps", false)
+perGame = sp.getBoolean("perGame", true)
+tempAlert = sp.getBoolean("tempAlert", true)
+tempLimit = sp.getFloat("tempLimit", 42f)
+setupDone = sp.getBoolean("setupDone", false)
+amoled = sp.getBoolean("amoled", false)
+downloadChoice = sp.getInt("downloadChoice", 0)
+annAgreed = sp.getInt("annAgreed", 0)
+updateSkips = sp.getInt("updateSkips", 0)
+lastSkippedVersion = sp.getString("lastSkippedVersion", "") ?: ""
+autoCheckUpdate = sp.getBoolean("autoCheckUpdate", true)
+ServiceClient.rootAllowed = rootAgreed
+ }
+
+ fun save() {
+val e = sp.edit()
+pkg?.let { e.putString("pkg", it) }
+widthText.toIntOrNull()?.let { e.putInt("w", it) }
+heightText.toIntOrNull()?.let { e.putInt("h", it) }
+dpiText.toIntOrNull()?.let { e.putInt("dpi", it) }
+e.putInt("hz", refreshHz)
+e.putBoolean("force", forceStop)
+e.putBoolean("gyroFix", gyroFix)
+e.putBoolean("gyroInvert", gyroInvert)
+e.putBoolean("gyroDiag", gyroDiag)
+e.putBoolean("flipV", flipV)
+e.putBoolean("flipH", flipH)
+for (i in 0..4) e.putFloat("adj$i", adjust[i])
+e.putBoolean("showFps", showFps)
+e.putBoolean("showStats", showStats)
+e.putBoolean("monet", monet)
+e.putFloat("accentHue", accentHue)
+e.putFloat("accentSat", accentSat)
+e.putBoolean("rootAgreed", rootAgreed)
+e.putInt("perfMode", perfMode)
+e.putFloat("sharp2", sharpness)
+e.putFloat("resScale", resScale)
+e.putBoolean("showLog", showLog)
+e.putInt("themeMode", themeMode)
+e.putBoolean("ratioMode", ratioMode)
+e.putInt("ratioIdx", ratioIdx)
+e.putFloat("ratioCustom", ratioCustom)
+e.putBoolean("lspMode", lspMode)
+e.putBoolean("lspTouch", lspTouch)
+e.putBoolean("lspLand", lspLandscapeOnly)
+e.putInt("lspSMode", lspScaleMode)
+e.putInt("lspCW", lspCustomW)
+e.putInt("lspCH", lspCustomH)
+e.putInt("lspOX", lspOffX)
+e.putInt("lspOY", lspOffY)
+e.putInt("lspTP", lspTouchPct)
+e.putBoolean("lspFake", lspFakeDisplay)
+e.putInt("launchMode", launchMode)
+e.putBoolean("modeChosen", modeChosen)
+e.putBoolean("lspIntroSeen", lspIntroSeen)
+e.putString("chlogSeen", changelogSeen)
+e.putBoolean("boostFps", boostFps)
+e.putBoolean("perGame", perGame)
+e.putBoolean("tempAlert", tempAlert)
+e.putFloat("tempLimit", tempLimit)
+e.putBoolean("setupDone", setupDone)
+e.putBoolean("amoled", amoled)
+e.putInt("downloadChoice", downloadChoice)
+e.putInt("annAgreed", annAgreed)
+e.putInt("updateSkips", updateSkips)
+e.putString("lastSkippedVersion", lastSkippedVersion)
+e.putBoolean("autoCheckUpdate", autoCheckUpdate)
+if (perGame) pkg?.let { writeProfile(e, it) }
+e.apply()
+// 同步一份给 LSP 模块读取（模块在游戏进程里，读不到应用的私有设置）
+com.yunduo.stretchbox.lsp.LspConfig.write(appCtx, this)
+ }
+
+ // ---------------- 便捷操作 ----------------
+
+ /** 按比例设置虚拟屏分辨率；已有的 DPI 会保留，没有才用真屏 DPI */
+ fun applyRatio(ratio: Double, longSide: Int, baseDpi: Int) {
+val w = longSide.coerceAtMost(3200)
+val h = (w / ratio / 2).roundToInt() * 2
+widthText = w.toString()
+heightText = h.toString()
+if (dpiText.toIntOrNull() == null) dpiText = baseDpi.toString()
+ }
+
+ fun applyFilter(preset: ColorFilterPreset) {
+for (i in 0..3) adjust[i] = preset.values[i]
+ }
+
+ fun resetAdjust() {
+for (i in 0..4) adjust[i] = 0f
+ }
+
+ fun applyPerfMode(mode: Int) {
+perfMode = mode
+when (mode) {
+ 0 -> {
+  boostFps = true
+  refreshHz = 0
+  resScale = 1f
+  sharpness = 0.25f
+  tempAlert = true
+ }
+ 1 -> {
+  boostFps = true
+  refreshHz = 0
+  resScale = 1.25f
+  sharpness = 0.45f
+  showLog = false
+ }
+ 2 -> {}
+}
+ }
+
+ // ---------------- 按游戏单独保存配置 ----------------
+
+ /** 每个游戏单独保存的字段；总开关见 [perGame] */
+ private fun writeProfile(e: android.content.SharedPreferences.Editor, p: String) {
+fun k(n: String) = "p_${p}_$n"
+e.putString(k("w"), widthText)
+e.putString(k("h"), heightText)
+e.putString(k("dpi"), dpiText)
+e.putInt(k("hz"), refreshHz)
+e.putBoolean(k("force"), forceStop)
+e.putBoolean(k("gyroFix"), gyroFix)
+e.putBoolean(k("gyroInvert"), gyroInvert)
+e.putBoolean(k("flipV"), flipV)
+e.putBoolean(k("flipH"), flipH)
+for (i in 0..4) e.putFloat(k("adj$i"), adjust[i])
+e.putFloat(k("sharp"), sharpness)
+e.putFloat(k("resScale"), resScale)
+e.putBoolean(k("boost"), boostFps)
+e.putBoolean(k("ratioMode"), ratioMode)
+e.putInt(k("ratioIdx"), ratioIdx)
+e.putFloat(k("ratioCustom"), ratioCustom)
+ }
+
+ fun saveProfile(p: String) {
+if (!perGame) return
+val e = sp.edit()
+writeProfile(e, p)
+e.apply()
+ }
+
+ /** 读取该游戏保存过的配置；没保存过就沿用当前值 */
+ fun loadProfile(p: String) {
+if (!perGame || !sp.contains("p_${p}_hz")) return
+fun k(n: String) = "p_${p}_$n"
+widthText = sp.getString(k("w"), widthText) ?: widthText
+heightText = sp.getString(k("h"), heightText) ?: heightText
+dpiText = sp.getString(k("dpi"), dpiText) ?: dpiText
+refreshHz = sp.getInt(k("hz"), refreshHz)
+forceStop = sp.getBoolean(k("force"), forceStop)
+gyroFix = sp.getBoolean(k("gyroFix"), gyroFix)
+gyroInvert = sp.getBoolean(k("gyroInvert"), gyroInvert)
+flipV = sp.getBoolean(k("flipV"), flipV)
+flipH = sp.getBoolean(k("flipH"), flipH)
+for (i in 0..4) adjust[i] = sp.getFloat(k("adj$i"), adjust[i])
+sharpness = sp.getFloat(k("sharp"), sharpness)
+resScale = sp.getFloat(k("resScale"), resScale)
+boostFps = sp.getBoolean(k("boost"), boostFps)
+ratioMode = sp.getBoolean(k("ratioMode"), ratioMode)
+ratioIdx = sp.getInt(k("ratioIdx"), ratioIdx)
+ratioCustom = sp.getFloat(k("ratioCustom"), ratioCustom)
+ }
+
+ /** 切换游戏：先保存旧游戏的配置，再载入新游戏的配置 */
+ fun selectGame(newPkg: String) {
+val old = pkg
+if (old != null && old != newPkg) saveProfile(old)
+pkg = newPkg
+loadProfile(newPkg)
+ }
+
+ /** 当前调节值正好等于哪个滤镜预设，没有则返回 -1 */
+ fun matchedFilterIndex(): Int = COLOR_FILTERS.indexOfFirst { p ->
+(0..3).all { i -> kotlin.math.abs(adjust[i] - p.values[i]) < 0.001f }
+ }
+}

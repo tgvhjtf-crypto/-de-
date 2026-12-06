@@ -1,0 +1,22 @@
+# 云朵工具箱 3.1：LSP 启动（对照“比例拉伸”模块重写）
+
+## 原理（参考模块反汇编得到）
+1. 挂钩 `SurfaceView.updateSurface`、`onSizeChanged(IIII)`、`onWindowVisibilityChanged(I)`，在方法执行【之后】检查缓冲区尺寸，不是目标尺寸就 `setFixedSize(目标)`；用 ThreadLocal 防重入。所有 SurfaceView 都处理。
+2. 目标尺寸：标准 = 短边不变、长边 = 短边 × 比例；高清 = 长边不变、短边 = 长边 ÷ 比例；自定义 = 你填的宽高。结果取偶数，竖屏时宽高对调。
+3. 触摸：在分发入口把事件换成新事件，x' = x × 横向缩放 + 横向偏移，y' = y × 纵向缩放 + 纵向偏移。挂钩点依次尝试 `ViewRootImpl.dispatchPointerEvent` → `Activity.dispatchTouchEvent` → `Dialog.dispatchTouchEvent` → `View.dispatchPointerEvent`，第一个成功的为准。
+4. 设置通过 LSPosed 的共享设置（XSharedPreferences）传给模块，写完后放开 `shared_prefs` 读取权限；模块每秒最多重读一次。
+
+## 使用
+1. LSPosed 里启用“云朵工具箱”，作用域勾选游戏（也勾选本应用才能显示“已激活”）。
+2. 启动页选“LSP 启动”，在“画面”页选比例、模式，需要时调触摸偏移和缩放。
+3. 强行停止游戏后，从首页重新启动。
+
+## 排查
+在 LSPosed 日志里搜 `StretchBox`：
+- `loading 包名 engine=…`：模块已加载到游戏。
+- `hooked N SurfaceView entry point(s)`：画面挂钩成功；N 为 0 会提示 `module inactive`。
+- `buffer 宽x高 (view 宽x高)`：已改缓冲区尺寸。
+- `touch fix installed`：触摸挂钩成功；`touch raw finger=… -> map …` 是第一次触摸的换算结果。
+
+## 风险
+注入游戏进程属于修改客户端，可能被反作弊检测，导致警告或封号。

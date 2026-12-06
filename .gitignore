@@ -1,0 +1,22 @@
+# Gradle / Android Studio
+.gradle/
+build/
+app/build/
+local.properties
+.idea/
+*.iml
+.DS_Store
+
+# 签名文件（严禁提交到仓库！）
+keystore.properties
+*.keystore
+*.jks
+
+# 构建时动态生成的文件
+app/libs/xposed-api-stub.jar
+xposedstub/classes/
+app/src/main/assets/changelog.txt
+app/src/main/assets/update_repo.txt
+app/src/main/assets/update_gitee.txt
+app/src/main/assets/update_branch.txt
+StretchBox.apk

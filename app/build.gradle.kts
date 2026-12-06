@@ -1,0 +1,95 @@
+import java.io.File
+import java.util.Properties
+
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+}
+android {
+    namespace = "com.yunduo.stretchbox"
+    compileSdk = 34
+
+    // 从 keystore.properties 读取签名配置（支持覆盖安装升级）
+    val keystoreProps = File(rootProject.projectDir, "keystore.properties")
+    val hasKeystore = keystoreProps.exists()
+
+    signingConfigs {
+        if (hasKeystore) {
+            create("release") {
+                val props = Properties().apply { keystoreProps.inputStream().use { load(it) } }
+                storeType = props.getProperty("storeType") ?: "PKCS12"
+                storeFile = File(rootProject.projectDir, props.getProperty("storeFile"))
+                storePassword = props.getProperty("storePassword")
+                keyAlias = props.getProperty("keyAlias")
+                keyPassword = props.getProperty("keyPassword")
+                // minSdk>=24 时 AGP 默认不启用 v1，部分系统/游戏空间校验需要，这里全部开启
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
+            }
+        }
+    }
+
+    defaultConfig {
+applicationId = "com.yunduo.stretchbox"
+minSdk = 30
+targetSdk = 34
+// 版本号 = 从 2025-01-01 起经过的秒数：每秒都在变大、只增不减，和文件名、编译序号都无关
+// workflow 会先算好 BUILD_NUMBER，保证 APK、更新日志、Gitee 上的版本号一致
+val buildNumber = System.getenv("BUILD_NUMBER")?.toLongOrNull() ?: (System.currentTimeMillis() / 1000L - 1735689600L)
+versionCode = buildNumber.toInt()
+versionName = "3.1.$buildNumber"
+    }
+    buildFeatures {
+aidl = true
+compose = true
+    }
+    // Kotlin 1.9.24 对应的 Compose 编译器版本
+    composeOptions { kotlinCompilerExtensionVersion = "1.5.14" }
+    compileOptions {
+sourceCompatibility = JavaVersion.VERSION_17
+targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = "17" }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+            signingConfig = if (hasKeystore) signingConfigs.getByName("release")
+                            else signingConfigs.getByName("debug")
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
+    }
+
+    packaging {
+resources.excludes += listOf("/META-INF/{AL2.0,LGPL2.1}", "/META-INF/versions/**", "/META-INF/DEPENDENCIES", "/META-INF/LICENSE*", "/META-INF/NOTICE*", "/META-INF/*.version")
+    }
+}
+
+// libadb-android 会传递依赖 bcprov-jdk15to18，和下面声明的 jdk18on 重复类，所以整体排除 jdk15to18 系列
+configurations.all {
+    exclude(group = "org.bouncycastle", module = "bcprov-jdk15to18")
+    exclude(group = "org.bouncycastle", module = "bcpkix-jdk15to18")
+    exclude(group = "org.bouncycastle", module = "bcutil-jdk15to18")
+}
+
+dependencies {
+    // Xposed API 只在编译期使用：workflow 里用 javac 现编一个桩 jar，运行时由 LSPosed 提供真实类
+    compileOnly(files("libs/xposed-api-stub.jar"))
+    implementation("dev.rikka.shizuku:api:13.1.5")
+    implementation("dev.rikka.shizuku:provider:13.1.5")
+
+    // 内置无线 ADB（libadb-android 通过 JitPack；上线前建议把 master-SNAPSHOT 换成固定的提交号或版本号）
+    implementation("com.github.MuntashirAkon:libadb-android:master-SNAPSHOT")
+    implementation("org.conscrypt:conscrypt-android:2.5.2")
+    implementation("org.bouncycastle:bcprov-jdk18on:1.78.1")
+    implementation("org.bouncycastle:bcpkix-jdk18on:1.78.1")
+
+    implementation(platform("androidx.compose:compose-bom:2024.06.00"))
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.foundation:foundation")
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material:material-icons-core")
+    implementation("androidx.activity:activity-compose:1.9.0")
+    implementation("androidx.core:core-ktx:1.13.1")
+}

@@ -1,0 +1,257 @@
+package com.yunduo.stretchbox.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.yunduo.stretchbox.data.AppInfo
+import com.yunduo.stretchbox.data.DeviceInfo
+import com.yunduo.stretchbox.data.Settings
+import com.yunduo.stretchbox.shizuku.ShizukuState
+import com.yunduo.stretchbox.ui.screens.AdvancedScreen
+import com.yunduo.stretchbox.ui.screens.DisplayScreen
+import com.yunduo.stretchbox.ui.screens.HomeScreen
+import com.yunduo.stretchbox.ui.screens.ModulesScreen
+import com.yunduo.stretchbox.ui.screens.ToolsScreen
+
+/** 底部 4 个入口：首页 / 画面 / 模块 / 设置 */
+private class TabItem(val label: String, val hint: String, val icon: ImageVector)
+
+private val TABS = listOf(
+ TabItem("首页", "状态 · 选游戏 · 启动", Icons.Filled.Home),
+ TabItem("画面", "分辨率 · 刷新率 · 插帧 · 画质", Icons.Filled.Settings),
+ TabItem("模块", "刷入脚本 · 点击运行 · 长按建快捷方式", Icons.Filled.Build),
+ TabItem("设置", "更新 · 连接方式 · 显示 · 关于", Icons.Filled.Settings),
+)
+
+/** 页面编号：0 首页 / 1 模块 / 2 设置 / 10 画面调节 / 11 工具箱（编号越大越“深”，用来决定切换动画方向） */
+private const val PAGE_DISPLAY = 10
+private const val PAGE_TOOLS = 11
+
+/** 有新版本时，设置入口右上角显示红点（仿 KernelSU） */
+@Composable
+private fun TabIcon(item: TabItem, showDot: Boolean) {
+ if (showDot) {
+  BadgedBox(badge = { Badge() }) {
+   Icon(item.icon, contentDescription = null)
+  }
+ } else {
+  Icon(item.icon, contentDescription = null)
+ }
+}
+
+/**
+* 界面参考 KernelSU 管理器：扁平的页面底色、标准小标题栏、
+* 手机底部导航栏（3 个入口）、平板左侧导航轨，页面内是圆角悬浮卡片；页面切换带滑动 + 淡入淡出动画。
+*/
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MainScreen(
+ settings: Settings,
+ shizuku: ShizukuState,
+ device: DeviceInfo,
+ apps: List<AppInfo>,
+ onStatusClick: () -> Unit,
+ onRefresh: () -> Unit,
+ onStart: () -> Unit,
+ onCopy: (String) -> Unit,
+ onSwitchMode: () -> Unit = {},
+) {
+ var page by rememberSaveable { mutableStateOf(0) }
+ val wide = LocalConfiguration.current.screenWidthDp >= 600
+ val inSub = page >= PAGE_DISPLAY
+ val tabIndex = if (inSub) 0 else page.coerceIn(0, TABS.lastIndex)
+ val hasUpdate = settings.updateAvailable.isNotEmpty() || settings.updateSkips > 0
+ val title = when (page) {
+  PAGE_DISPLAY -> "画面调节"
+  PAGE_TOOLS -> "工具箱"
+  0 -> "云朵工具箱"
+  else -> TABS[tabIndex].label
+ }
+ val hint = when (page) {
+  PAGE_DISPLAY -> "分辨率 · 刷新率 · 插帧 · 画质"
+  PAGE_TOOLS -> "监控 · 工具箱 · 备忘 · 帮助"
+  else -> TABS[tabIndex].hint
+ }
+
+ // 返回键：二级页和其它入口都先回首页
+ BackHandler(enabled = page != 0) { page = 0 }
+
+ Scaffold(
+  containerColor = MaterialTheme.colorScheme.background,
+  topBar = {
+   TopAppBar(
+    title = {
+     Column {
+      Text(title, fontWeight = FontWeight.SemiBold)
+      Text(
+       hint,
+       style = MaterialTheme.typography.labelSmall,
+       color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+     }
+    },
+    navigationIcon = {
+     if (inSub) {
+      IconButton(onClick = { page = 0 }) {
+       Icon(Icons.Filled.ArrowBack, contentDescription = "返回")
+      }
+     }
+    },
+    actions = {
+     if (page == 0) {
+      TextButton(onClick = onSwitchMode) { Text("切换方式") }
+      IconButton(onClick = onRefresh) {
+       Icon(Icons.Filled.Refresh, contentDescription = "重新检测")
+      }
+     }
+    },
+    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+   )
+  },
+  bottomBar = {
+   if (!wide) {
+    NavigationBar {
+     TABS.forEachIndexed { index, item ->
+      NavigationBarItem(
+       selected = tabIndex == index,
+       onClick = { page = index },
+       icon = { TabIcon(item, showDot = index == TABS.lastIndex && hasUpdate) },
+       label = { Text(item.label) },
+      )
+     }
+    }
+   }
+  },
+  floatingActionButton = {
+   if (page == 0) {
+    ExtendedFloatingActionButton(
+     onClick = onStart,
+     icon = { Icon(Icons.Filled.PlayArrow, contentDescription = null) },
+     text = { Text("进入容器并启动") },
+    )
+   }
+  },
+ ) { inner ->
+  Row(Modifier.fillMaxSize().padding(inner)) {
+   if (wide) {
+    NavigationRail(containerColor = Color.Transparent) {
+     TABS.forEachIndexed { index, item ->
+      NavigationRailItem(
+       selected = tabIndex == index,
+       onClick = { page = index },
+       icon = { TabIcon(item, showDot = index == TABS.lastIndex && hasUpdate) },
+       label = { Text(item.label) },
+      )
+     }
+    }
+   }
+   Box(
+    modifier = Modifier.weight(1f).fillMaxHeight(),
+    contentAlignment = Alignment.TopCenter,
+   ) {
+    val content = Modifier.widthIn(max = 1280.dp).fillMaxSize()
+    AnimatedContent(
+     targetState = page,
+     modifier = Modifier.fillMaxSize(),
+     contentAlignment = Alignment.TopCenter,
+     transitionSpec = {
+      val dir = if (targetState > initialState) 1 else -1
+      (fadeIn(tween(260)) + slideInHorizontally(tween(260)) { full -> dir * full / 5 }) togetherWith
+       (fadeOut(tween(160)) + slideOutHorizontally(tween(260)) { full -> -dir * full / 5 })
+     },
+     label = "page",
+    ) { p ->
+     when (p) {
+      1 -> DisplayScreen(settings, device, content)
+      2 -> ModulesScreen(settings, content)
+      3 -> AdvancedScreen(settings, device, onCopy, content)
+      PAGE_DISPLAY -> DisplayScreen(settings, device, content)
+      PAGE_TOOLS -> ToolsScreen(settings, onCopy, content)
+      else -> Column(content) {
+       Row(
+        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+       ) {
+        FilledTonalButton(
+         onClick = { page = PAGE_DISPLAY },
+         modifier = Modifier.weight(1f),
+        ) {
+         Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
+         Spacer(Modifier.width(8.dp))
+         Text("画面调节")
+        }
+        FilledTonalButton(
+         onClick = { page = PAGE_TOOLS },
+         modifier = Modifier.weight(1f),
+        ) {
+         Icon(Icons.Filled.Menu, contentDescription = null, modifier = Modifier.size(18.dp))
+         Spacer(Modifier.width(8.dp))
+         Text("工具箱")
+        }
+       }
+       HomeScreen(
+        settings, shizuku, device, apps, onStatusClick,
+        Modifier.weight(1f).fillMaxWidth(),
+       )
+      }
+     }
+    }
+   }
+  }
+ }
+}

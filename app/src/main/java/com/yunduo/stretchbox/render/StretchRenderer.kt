@@ -1,0 +1,274 @@
+package com.yunduo.stretchbox.render
+
+import android.graphics.SurfaceTexture
+import android.opengl.GLES11Ext
+import android.opengl.GLES20
+import android.opengl.GLSurfaceView
+import android.os.SystemClock
+import android.util.Log
+import android.view.Surface
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.FloatBuffer
+import javax.microedition.khronos.egl.EGLConfig
+import javax.microedition.khronos.opengles.GL10
+
+class StretchRenderer(
+ private val bufW: Int,
+ private val bufH: Int,
+ private val onSurfaceReady: (Surface) -> Unit
+) : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailableListener {
+
+ private var surfaceTexture: SurfaceTexture? = null
+ private var surface: Surface? = null
+ private var view: GLSurfaceView? = null
+ private var program = 0
+ private var texId = 0
+
+ private var uTexMatrix = 0
+ private var uBrightness = 0
+ private var uContrast = 0
+ private var uSaturation = 0
+ private var uWarmth = 0
+ private var uSharp = 0
+ private var uTexel = 0
+ private var aPos = 0
+ private var aUV = 0
+
+ @Volatile private var brightness = 0f
+ @Volatile private var contrast = 0f
+ @Volatile private var saturation = 0f
+ @Volatile private var warmth = 0f
+ @Volatile private var sharp = 0f
+ @Volatile private var rotation = 0
+ @Volatile private var flipV = false
+ @Volatile private var flipH = false
+ @Volatile private var geometryDirty = true
+
+ private val texMatrix = FloatArray(16)
+ private val quadData = FloatArray(8)
+ private val quad: FloatBuffer = newFloatBuffer(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f)
+ private val texCoords: FloatBuffer = newFloatBuffer(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f)
+
+ private fun newFloatBuffer(vararg v: Float): FloatBuffer =
+ByteBuffer.allocateDirect(v.size * 4).order(ByteOrder.nativeOrder())
+ .asFloatBuffer().apply { put(v); position(0) }
+
+ fun setView(v: GLSurfaceView) { view = v }
+
+ fun setColors(b: Float, c: Float, s: Float, w: Float) {
+brightness = b; contrast = c; saturation = s; warmth = w
+ }
+
+ fun setSharpness(v: Float) { sharp = v }
+
+ fun setRotation(r: Int) {
+val nr = r and 3
+if (rotation != nr) {
+ rotation = nr
+ geometryDirty = true
+}
+ }
+
+ fun setFlip(h: Boolean, v: Boolean) {
+if (flipH != h || flipV != v) {
+ flipH = h
+ flipV = v
+ geometryDirty = true
+}
+ }
+
+ override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
+surfaceTexture?.release()
+surface?.release()
+surfaceTexture = null
+surface = null
+
+program = buildProgram(VERT, FRAG)
+uTexMatrix = GLES20.glGetUniformLocation(program, "uTexMatrix")
+uBrightness = GLES20.glGetUniformLocation(program, "uBrightness")
+uContrast = GLES20.glGetUniformLocation(program, "uContrast")
+uSaturation = GLES20.glGetUniformLocation(program, "uSaturation")
+uWarmth = GLES20.glGetUniformLocation(program, "uWarmth")
+uSharp = GLES20.glGetUniformLocation(program, "uSharp")
+uTexel = GLES20.glGetUniformLocation(program, "uTexel")
+aPos = GLES20.glGetAttribLocation(program, "aPos")
+aUV = GLES20.glGetAttribLocation(program, "aUV")
+
+val ids = IntArray(1)
+GLES20.glGenTextures(1, ids, 0)
+texId = ids[0]
+GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, texId)
+GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+
+geometryDirty = true
+val st = SurfaceTexture(texId)
+st.setDefaultBufferSize(bufW, bufH)
+st.setOnFrameAvailableListener(this)
+surfaceTexture = st
+val s = Surface(st)
+surface = s
+onSurfaceReady(s)
+ }
+
+ override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
+GLES20.glViewport(0, 0, width, height)
+ }
+
+ override fun onDrawFrame(gl: GL10?) {
+val st = surfaceTexture ?: return
+try { st.updateTexImage() } catch (_: Throwable) { return }
+st.getTransformMatrix(texMatrix)
+
+if (geometryDirty) {
+ geometryDirty = false
+ val x0 = if (flipH) 1f else -1f
+ val y0 = if (flipV) 1f else -1f
+ quadData[0] = x0;  quadData[1] = y0
+ quadData[2] = -x0; quadData[3] = y0
+ quadData[4] = x0;  quadData[5] = -y0
+ quadData[6] = -x0; quadData[7] = -y0
+ quad.position(0); quad.put(quadData); quad.position(0)
+ texCoords.position(0); texCoords.put(TEX[rotation and 3]); texCoords.position(0)
+}
+
+GLES20.glUseProgram(program)
+GLES20.glUniformMatrix4fv(uTexMatrix, 1, false, texMatrix, 0)
+GLES20.glUniform1f(uBrightness, brightness)
+GLES20.glUniform1f(uContrast, contrast)
+GLES20.glUniform1f(uSaturation, saturation)
+GLES20.glUniform1f(uWarmth, warmth)
+GLES20.glUniform1f(uSharp, sharp)
+GLES20.glUniform2f(uTexel, 1f / bufW, 1f / bufH)
+
+GLES20.glEnableVertexAttribArray(aPos)
+GLES20.glVertexAttribPointer(aPos, 2, GLES20.GL_FLOAT, false, 0, quad)
+GLES20.glEnableVertexAttribArray(aUV)
+GLES20.glVertexAttribPointer(aUV, 2, GLES20.GL_FLOAT, false, 0, texCoords)
+GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+ }
+
+ @Volatile private var fpsValue = 0
+ @Volatile private var low1FpsValue = 0
+ @Volatile private var lastFrameAt = 0L
+ @Volatile private var firstFrameLogged = false
+ private var fpsCount = 0
+ private var fpsT0 = 0L
+ private var prevFrameNs = 0L
+ private val frameIntervalsMs = FloatArray(120)
+ private var intervalIdx = 0
+ private var intervalFilled = 0
+
+ fun currentFps(): Int =
+if (SystemClock.elapsedRealtime() - lastFrameAt > 1500) 0 else fpsValue
+
+ fun low1Fps(): Int =
+if (SystemClock.elapsedRealtime() - lastFrameAt > 1500) 0 else low1FpsValue
+
+ override fun onFrameAvailable(st: SurfaceTexture) {
+val nowNs = SystemClock.elapsedRealtimeNanos()
+val now = nowNs / 1_000_000L
+if (prevFrameNs > 0L) {
+ val dtMs = ((nowNs - prevFrameNs) / 1_000_000f).coerceIn(1f, 500f)
+ frameIntervalsMs[intervalIdx] = dtMs
+ intervalIdx = (intervalIdx + 1) % frameIntervalsMs.size
+ if (intervalFilled < frameIntervalsMs.size) intervalFilled++
+}
+prevFrameNs = nowNs
+lastFrameAt = now
+
+if (!firstFrameLogged) {
+ firstFrameLogged = true
+ com.yunduo.stretchbox.util.AppLog.i("Render", "收到游戏第一帧")
+}
+if (fpsT0 == 0L) fpsT0 = now
+fpsCount++
+if (now - fpsT0 >= 1000) {
+ fpsValue = Math.round(fpsCount * 1000f / (now - fpsT0))
+ if (intervalFilled > 5) {
+  val copy = frameIntervalsMs.copyOf(intervalFilled)
+  copy.sort()
+  val worstIdx = (copy.size * 0.99f).toInt().coerceIn(0, copy.size - 1)
+  low1FpsValue = Math.round(1000f / copy[worstIdx])
+ } else {
+  low1FpsValue = fpsValue
+ }
+ fpsCount = 0
+ fpsT0 = now
+}
+view?.requestRender()
+ }
+
+ private fun buildProgram(vs: String, fs: String): Int {
+fun compile(type: Int, src: String): Int {
+ val id = GLES20.glCreateShader(type)
+ GLES20.glShaderSource(id, src)
+ GLES20.glCompileShader(id)
+ val ok = IntArray(1)
+ GLES20.glGetShaderiv(id, GLES20.GL_COMPILE_STATUS, ok, 0)
+ if (ok[0] == 0) Log.e(TAG, "着色器编译失败: " + GLES20.glGetShaderInfoLog(id))
+ return id
+}
+val v = compile(GLES20.GL_VERTEX_SHADER, vs)
+val f = compile(GLES20.GL_FRAGMENT_SHADER, fs)
+val p = GLES20.glCreateProgram()
+GLES20.glAttachShader(p, v)
+GLES20.glAttachShader(p, f)
+GLES20.glLinkProgram(p)
+return p
+ }
+
+ companion object {
+private const val TAG = "StretchRenderer"
+
+private val TEX = arrayOf(
+ floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f, 1f, 1f),
+ floatArrayOf(0f, 1f, 0f, 0f, 1f, 1f, 1f, 0f),
+ floatArrayOf(1f, 1f, 0f, 1f, 1f, 0f, 0f, 0f),
+ floatArrayOf(1f, 0f, 1f, 1f, 0f, 0f, 0f, 1f)
+)
+
+private const val VERT = """
+attribute vec4 aPos;
+attribute vec2 aUV;
+uniform mat4 uTexMatrix;
+varying vec2 vUV;
+void main() { gl_Position = aPos; vUV = (uTexMatrix * vec4(aUV, 0.0, 1.0)).xy; }
+"""
+
+private const val FRAG = """
+#extension GL_OES_EGL_image_external : require
+precision mediump float;
+uniform samplerExternalOES sTex;
+uniform float uBrightness;
+uniform float uContrast;
+uniform float uSaturation;
+uniform float uWarmth;
+uniform float uSharp;
+uniform vec2 uTexel;
+varying vec2 vUV;
+void main() {
+    vec3 rgb = texture2D(sTex, vUV).rgb;
+    if (uSharp > 0.01) {
+        vec3 n = texture2D(sTex, vUV + vec2(uTexel.x, 0.0)).rgb
+               + texture2D(sTex, vUV - vec2(uTexel.x, 0.0)).rgb
+               + texture2D(sTex, vUV + vec2(0.0, uTexel.y)).rgb
+               + texture2D(sTex, vUV - vec2(0.0, uTexel.y)).rgb;
+        rgb = rgb + (rgb * 4.0 - n) * uSharp * 0.55;
+    }
+    if (abs(uBrightness) > 0.001 || abs(uContrast) > 0.001 || abs(uSaturation) > 0.001 || abs(uWarmth) > 0.001) {
+        rgb = rgb + uBrightness;
+        rgb = (rgb - 0.5) * (1.0 + uContrast) + 0.5;
+        float g = dot(rgb, vec3(0.299, 0.587, 0.114));
+        rgb = mix(vec3(g), rgb, 1.0 + uSaturation);
+        rgb.r += uWarmth * 0.12;
+        rgb.b -= uWarmth * 0.12;
+    }
+    gl_FragColor = vec4(clamp(rgb, 0.0, 1.0), 1.0);
+}
+"""
+ }
+}

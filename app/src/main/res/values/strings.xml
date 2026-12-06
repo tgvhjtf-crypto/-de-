@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">云朵工具箱</string>
+    <string name="xposed_description">LSP 启动：注入游戏进程，把画面缓冲区改成指定比例并修正触摸坐标</string>
+</resources>

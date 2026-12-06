@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- LSPosed 里的推荐作用域：只放本应用（用于显示“模块已激活”）；要拉伸的游戏请自己在 LSPosed 里勾选 -->
+    <string-array name="xposed_scope">
+        <item>com.yunduo.stretchbox</item>
+    </string-array>
+</resources>

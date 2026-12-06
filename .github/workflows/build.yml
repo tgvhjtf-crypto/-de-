@@ -1,0 +1,167 @@
+name: Build & Release APK
+
+on:
+  push:
+    branches: ['**']
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: '正式发布：创建 GitHub Release (--latest) 并更新 Gitee update.json'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 20
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Compute build number
+        run: echo "BUILD_NUMBER=$(( $(date +%s) - 1735689600 ))" >> "$GITHUB_ENV"
+
+      - name: Compile Xposed API stub
+        run: |
+          mkdir -p xposedstub/classes app/libs
+          javac -d xposedstub/classes $(find xposedstub/src -name '*.java')
+          jar cf app/libs/xposed-api-stub.jar -C xposedstub/classes .
+
+      - name: Prepare assets (changelog & update metadata)
+        env:
+          GITEE_REPO: ${{ secrets.GITEE_REPO }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          mkdir -p app/src/main/assets
+          if [ -f CHANGELOG.md ]; then
+            cp CHANGELOG.md app/src/main/assets/changelog.txt
+          else
+            { echo "## 版本 3.1.${BUILD_NUMBER}"; git log -n 15 --pretty='· %s'; } > app/src/main/assets/changelog.txt
+          fi
+          echo "${GITHUB_REPOSITORY}" > app/src/main/assets/update_repo.txt
+          echo "$GITEE_REPO" > app/src/main/assets/update_gitee.txt
+          echo "$DEFAULT_BRANCH" > app/src/main/assets/update_branch.txt
+
+      - name: Prepare signing keystore from Secrets
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > release.keystore
+            printf 'storeType=PKCS12\nstoreFile=release.keystore\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
+              "$KEYSTORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > keystore.properties
+            echo "RELEASE_SIGNED=true" >> "$GITHUB_ENV"
+          else
+            echo "::warning::未配置签名 Secrets，本次回退为 debug 签名（仅供测试，不能覆盖正式包）"
+            echo "RELEASE_SIGNED=false" >> "$GITHUB_ENV"
+          fi
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.7
+
+      - name: Build release APK
+        run: gradle assembleRelease --no-daemon --stacktrace
+
+      - name: Verify APK signature
+        run: |
+          APK=app/build/outputs/apk/release/app-release.apk
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$APKSIGNER" verify --verbose --print-certs "$APK"
+          cp "$APK" StretchBox.apk
+
+      - name: Cleanup keystore
+        if: always()
+        run: rm -f release.keystore keystore.properties
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: StretchBox-apk-${{ env.BUILD_NUMBER }}
+          path: StretchBox.apk
+
+      # 仅在推送 v* 标签、手动勾选 publish、或默认分支提交信息含 [release] 时创建正式 Release
+      - name: Publish GitHub Release
+        if: >-
+          startsWith(github.ref, 'refs/tags/v') ||
+          (github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
+           (inputs.publish == true || contains(github.event.head_commit.message, '[release]')))
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${RELEASE_SIGNED}" != "true" ]; then
+            echo "::error::正式发布必须配置 KEYSTORE_BASE64 / KEYSTORE_PASSWORD / KEY_ALIAS / KEY_PASSWORD"
+            exit 1
+          fi
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            TAG="${GITHUB_REF_NAME}"
+          else
+            TAG="v3.1.${BUILD_NUMBER}"
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" StretchBox.apk --clobber
+          else
+            gh release create "$TAG" StretchBox.apk \
+              --title "云朵工具箱 $TAG" \
+              --notes-file app/src/main/assets/changelog.txt \
+              --latest
+          fi
+          {
+            echo "### 正式发布下载链接 ($TAG)"
+            echo "- 本次构建：https://github.com/${{ github.repository }}/releases/download/$TAG/StretchBox.apk"
+            echo "- 永远最新：https://github.com/${{ github.repository }}/releases/latest/download/StretchBox.apk"
+            echo "- 网盘（UC 网盘）：https://drive.uc.cn/s/b98ca6a4cab14?public=1"
+            echo "- 网盘（迅雷，提取码 a8qu）：https://pan.xunlei.com/s/VP5BPGBxksRvEQIURhDRq_QvA1?pwd=a8qu"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Update Gitee update.json
+        if: >-
+          startsWith(github.ref, 'refs/tags/v') ||
+          (github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
+           (inputs.publish == true || contains(github.event.head_commit.message, '[release]')))
+        env:
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+          GITEE_REPO: ${{ secrets.GITEE_REPO }}
+        run: |
+          if [ -z "$GITEE_TOKEN" ] || [ -z "$GITEE_REPO" ]; then
+            echo "未配置 GITEE_TOKEN / GITEE_REPO，跳过更新 Gitee update.json"
+            exit 0
+          fi
+          VERSION="3.1.${BUILD_NUMBER}"
+          OWNER="${GITEE_REPO%%/*}"
+          AUTH_B64=$(printf '%s:%s' "$OWNER" "$GITEE_TOKEN" | base64 -w 0)
+          rm -rf /tmp/gitee
+          git -c "http.extraHeader=Authorization: Basic ${AUTH_B64}" clone "https://gitee.com/${GITEE_REPO}.git" /tmp/gitee
+          VERSION="$VERSION" python3 - <<'PY'
+          import json, os
+          notes = ""
+          try:
+              with open("app/src/main/assets/changelog.txt", encoding="utf-8") as f:
+                  notes = "\n".join(f.read().strip().splitlines()[:12])
+          except Exception:
+              pass
+          with open("/tmp/gitee/update.json", "w", encoding="utf-8") as f:
+              json.dump({"version": os.environ["VERSION"], "notes": notes}, f, ensure_ascii=False, indent=2)
+          PY
+          cd /tmp/gitee
+          git config user.name "github-actions"
+          git config user.email "actions@users.noreply.github.com"
+          git add update.json
+          git commit -m "version $VERSION" || { echo "没有变化"; exit 0; }
+          git -c "http.extraHeader=Authorization: Basic ${AUTH_B64}" push
