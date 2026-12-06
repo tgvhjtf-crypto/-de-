@@ -296,7 +296,7 @@ fun DisplayScreen(settings: Settings, device: DeviceInfo, modifier: Modifier = M
 
   AppCard {
    SectionTitle("画质增强")
-   HintText("画面色调调节已关闭以避免闪烁，只保留锐化")
+   HintText("锐化补偿拉伸后的发糊。画面调色只在「拉伸容器」里生效，并且按游戏单独保存：换游戏自动换回它自己的参数")
    SliderRow(
     title = "锐化（画质增强）",
     valueText = "${(settings.sharpness * 100).roundToInt()}%",
@@ -304,10 +304,32 @@ fun DisplayScreen(settings: Settings, device: DeviceInfo, modifier: Modifier = M
     onValueChange = { settings.sharpness = it },
     valueRange = 0f..1f,
    )
+   SwitchRow(
+    title = "画面调色",
+    summary = "明度 / 对比度 / 饱和度 / 色温，预设一键套用；个别机型开着可能闪烁，闪就关掉",
+    checked = settings.colorAdjust,
+    onCheckedChange = { settings.colorAdjust = it },
+   )
+   if (settings.colorAdjust) {
+    ChipRow(
+     items = COLOR_FILTERS,
+     isSelected = { p -> (0..3).all { i -> abs(settings.adjust[i] - p.values[i]) < 0.001f } },
+     label = { it.name },
+     onClick = { settings.applyFilter(it) },
+    )
+    ADJUST_NAMES.forEachIndexed { i, name ->
+     SliderRow(
+      title = name,
+      valueText = (settings.adjust[i] * 100).roundToInt().toString(),
+      value = settings.adjust[i],
+      onValueChange = { settings.adjust[i] = it },
+      valueRange = -1f..1f,
+     )
+    }
+    TextButton(onClick = { settings.resetAdjust() }) { Text("全部归零") }
+   }
    Spacer(Modifier.height(12.dp))
   }
-
-  // 滤镜已关闭：避免色调闪烁
 
   AppCard {
    SectionTitle("画面翻转")

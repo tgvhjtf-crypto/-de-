@@ -379,8 +379,12 @@ uiHandler.post(tick)
  /** 从设置页读取画面调节 / 翻转 / 陀螺仪方向并应用到渲染器 */
  private fun applyUserSettings() {
 settings.reload()
-// 画面调节已关闭：强制使用原始画面，避免色调闪烁
-renderer.setColors(0f, 0f, 0f, 0f)
+// 画面调色：整个游戏画面过一次色彩变换（明度/对比度/饱和度/色温）
+if (settings.colorAdjust) {
+ renderer.setColors(settings.adjust[0], settings.adjust[1], settings.adjust[2], settings.adjust[3])
+} else {
+ renderer.setColors(0f, 0f, 0f, 0f)
+}
 renderer.setSharpness(settings.sharpness)
 flipV = settings.flipV
 flipH = settings.flipH

@@ -16,11 +16,16 @@ val ASPECT_RATIOS = listOf(
 class ColorFilterPreset(val name: String, val values: FloatArray)
 
 val COLOR_FILTERS = listOf(
- ColorFilterPreset("无", floatArrayOf(0f, 0f, 0f, 0f)),
- ColorFilterPreset("夜间护眼", floatArrayOf(-0.08f, 0f, -0.1f, 0.8f)),
- ColorFilterPreset("冷色调", floatArrayOf(0f, 0f, 0f, -0.6f)),
- ColorFilterPreset("黑白", floatArrayOf(0f, 0f, -1f, 0f)),
- ColorFilterPreset("鲜艳", floatArrayOf(0f, 0.1f, 0.4f, 0f)),
+ ColorFilterPreset("原色", floatArrayOf(0f, 0f, 0f, 0f)),
+ ColorFilterPreset("数字振动", floatArrayOf(0.02f, 0.12f, 0.45f, -0.10f)),
+ ColorFilterPreset("电竞锐目", floatArrayOf(0.06f, 0.22f, 0.28f, -0.30f)),
+ ColorFilterPreset("浓艳", floatArrayOf(0f, 0.06f, 0.65f, 0f)),
+ ColorFilterPreset("电影感", floatArrayOf(-0.02f, 0.15f, -0.12f, 0.25f)),
+ ColorFilterPreset("夜间护眼", floatArrayOf(-0.08f, 0f, -0.10f, 0.80f)),
+ ColorFilterPreset("冷冽", floatArrayOf(0f, 0.05f, -0.05f, -0.60f)),
+ ColorFilterPreset("黑白", floatArrayOf(0f, 0.05f, -1f, 0f)),
+ ColorFilterPreset("复古", floatArrayOf(0.05f, -0.05f, -0.28f, 0.45f)),
+ ColorFilterPreset("柔和", floatArrayOf(0.03f, -0.10f, -0.05f, 0.15f)),
 )
 
 /** 请求的虚拟屏帧率：0 表示自动 */

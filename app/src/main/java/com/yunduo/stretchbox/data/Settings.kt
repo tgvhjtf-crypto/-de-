@@ -140,6 +140,9 @@ RatioMath.PRESETS.getOrNull(ratioIdx)?.let { it.second / it.third } ?: ratioCust
  /** 明度 / 对比度 / 饱和度 / 色温（-1..1），第 5 项锐化（0..1） */
  val adjust = mutableStateListOf(0f, 0f, 0f, 0f, 0f)
 
+ /** 画面调色总开关：只在拉伸容器里对游戏画面做色彩变换，按游戏单独保存 */
+ var colorAdjust by mutableStateOf(false)
+
  init { reload() }
 
  fun reload() {
@@ -155,6 +158,7 @@ gyroDiag = sp.getBoolean("gyroDiag", false)
 flipV = sp.getBoolean("flipV", false)
 flipH = sp.getBoolean("flipH", false)
 for (i in 0..4) adjust[i] = sp.getFloat("adj$i", 0f)
+colorAdjust = sp.getBoolean("colorAdj", false)
 showFps = sp.getBoolean("showFps", true)
 showStats = sp.getBoolean("showStats", true)
 monet = sp.getBoolean("monet", true)
@@ -211,6 +215,7 @@ e.putBoolean("gyroDiag", gyroDiag)
 e.putBoolean("flipV", flipV)
 e.putBoolean("flipH", flipH)
 for (i in 0..4) e.putFloat("adj$i", adjust[i])
+e.putBoolean("colorAdj", colorAdjust)
 e.putBoolean("showFps", showFps)
 e.putBoolean("showStats", showStats)
 e.putBoolean("monet", monet)
@@ -311,6 +316,7 @@ e.putBoolean(k("gyroInvert"), gyroInvert)
 e.putBoolean(k("flipV"), flipV)
 e.putBoolean(k("flipH"), flipH)
 for (i in 0..4) e.putFloat(k("adj$i"), adjust[i])
+e.putBoolean(k("cadj"), colorAdjust)
 e.putFloat(k("sharp"), sharpness)
 e.putFloat(k("resScale"), resScale)
 e.putBoolean(k("boost"), boostFps)
@@ -340,6 +346,7 @@ gyroInvert = sp.getBoolean(k("gyroInvert"), gyroInvert)
 flipV = sp.getBoolean(k("flipV"), flipV)
 flipH = sp.getBoolean(k("flipH"), flipH)
 for (i in 0..4) adjust[i] = sp.getFloat(k("adj$i"), adjust[i])
+colorAdjust = sp.getBoolean(k("cadj"), colorAdjust)
 sharpness = sp.getFloat(k("sharp"), sharpness)
 resScale = sp.getFloat(k("resScale"), resScale)
 boostFps = sp.getBoolean(k("boost"), boostFps)
