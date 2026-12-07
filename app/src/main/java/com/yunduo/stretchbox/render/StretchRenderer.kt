@@ -30,6 +30,8 @@ class StretchRenderer(
  private var uContrast = 0
  private var uSaturation = 0
  private var uWarmth = 0
+ private var uVibrance = 0
+ private var uShadows = 0
  private var uSharp = 0
  private var uTexel = 0
  private var aPos = 0
@@ -39,6 +41,8 @@ class StretchRenderer(
  @Volatile private var contrast = 0f
  @Volatile private var saturation = 0f
  @Volatile private var warmth = 0f
+ @Volatile private var vibrance = 0f
+ @Volatile private var shadows = 0f
  @Volatile private var sharp = 0f
  @Volatile private var rotation = 0
  @Volatile private var flipV = false
@@ -60,6 +64,8 @@ ByteBuffer.allocateDirect(v.size * 4).order(ByteOrder.nativeOrder())
 brightness = b; contrast = c; saturation = s; warmth = w
  }
 
+ fun setVibrance(v: Float) { vibrance = v }
+ fun setShadows(v: Float) { shadows = v }
  fun setSharpness(v: Float) { sharp = v }
 
  fun setRotation(r: Int) {
@@ -90,6 +96,8 @@ uBrightness = GLES20.glGetUniformLocation(program, "uBrightness")
 uContrast = GLES20.glGetUniformLocation(program, "uContrast")
 uSaturation = GLES20.glGetUniformLocation(program, "uSaturation")
 uWarmth = GLES20.glGetUniformLocation(program, "uWarmth")
+uVibrance = GLES20.glGetUniformLocation(program, "uVibrance")
+uShadows = GLES20.glGetUniformLocation(program, "uShadows")
 uSharp = GLES20.glGetUniformLocation(program, "uSharp")
 uTexel = GLES20.glGetUniformLocation(program, "uTexel")
 aPos = GLES20.glGetAttribLocation(program, "aPos")
@@ -141,6 +149,8 @@ GLES20.glUniform1f(uBrightness, brightness)
 GLES20.glUniform1f(uContrast, contrast)
 GLES20.glUniform1f(uSaturation, saturation)
 GLES20.glUniform1f(uWarmth, warmth)
+GLES20.glUniform1f(uVibrance, vibrance)
+GLES20.glUniform1f(uShadows, shadows)
 GLES20.glUniform1f(uSharp, sharp)
 GLES20.glUniform2f(uTexel, 1f / bufW, 1f / bufH)
 
@@ -247,6 +257,8 @@ uniform float uBrightness;
 uniform float uContrast;
 uniform float uSaturation;
 uniform float uWarmth;
+uniform float uVibrance;
+uniform float uShadows;
 uniform float uSharp;
 uniform vec2 uTexel;
 varying vec2 vUV;
@@ -257,7 +269,11 @@ void main() {
                + texture2D(sTex, vUV - vec2(uTexel.x, 0.0)).rgb
                + texture2D(sTex, vUV + vec2(0.0, uTexel.y)).rgb
                + texture2D(sTex, vUV - vec2(0.0, uTexel.y)).rgb;
-        rgb = rgb + (rgb * 4.0 - n) * uSharp * 0.55;
+        vec3 detail = rgb * 4.0 - n;
+        // 自适应：平坦区域不放大噪点，高对比边缘不加白边（限幅 0.12）
+        vec3 mag = abs(detail);
+        float amt = uSharp * 0.55 * smoothstep(0.02, 0.10, max(mag.r, max(mag.g, mag.b)));
+        rgb = rgb + clamp(detail * amt, -0.12, 0.12);
     }
     if (abs(uBrightness) > 0.001 || abs(uContrast) > 0.001 || abs(uSaturation) > 0.001 || abs(uWarmth) > 0.001) {
         rgb = rgb + uBrightness;
@@ -266,6 +282,18 @@ void main() {
         rgb = mix(vec3(g), rgb, 1.0 + uSaturation);
         rgb.r += uWarmth * 0.12;
         rgb.b -= uWarmth * 0.12;
+    }
+    if (uShadows > 0.001) {
+        float luma2 = dot(rgb, vec3(0.299, 0.587, 0.114));
+        float w = 1.0 - smoothstep(0.0, 0.55, luma2);   // 只作用于暗部
+        rgb = rgb + rgb * uShadows * w * 1.4 + uShadows * w * 0.06;
+    }
+    if (abs(uVibrance) > 0.001) {
+        float maxC = max(rgb.r, max(rgb.g, rgb.b));
+        float minC = min(rgb.r, min(rgb.g, rgb.b));
+        float sat = maxC - minC;
+        float luma = dot(rgb, vec3(0.299, 0.587, 0.114));
+        rgb = mix(vec3(luma), rgb, 1.0 + uVibrance * (1.0 - sat * 0.9));
     }
     gl_FragColor = vec4(clamp(rgb, 0.0, 1.0), 1.0);
 }

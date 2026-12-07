@@ -5,6 +5,8 @@ import android.app.AlertDialog
 import android.graphics.Color
 import android.graphics.Point
 import android.hardware.display.DisplayManager
+import android.hardware.SensorManager
+import android.view.OrientationEventListener
 import android.opengl.GLSurfaceView
 import android.os.Bundle
 import android.os.Handler
@@ -75,6 +77,11 @@ const val EXTRA_GYRO_FIX = "gyroFix"
 
  @Volatile private var displayId = -1
  private var launched = false
+ /** 游戏内实时滤镜面板 */
+ private var filterPanelVisible = false
+ private var filterPanel: android.widget.FrameLayout? = null
+ /** 加速陀螺仪感应 */
+ private var orientationListener: OrientationEventListener? = null
  private var fpsView: android.widget.TextView? = null
  private var statsMonitor: StatsMonitor? = null
  private val uiHandler = Handler(Looper.getMainLooper())
@@ -161,6 +168,8 @@ if (settings.showFps) setupFpsOverlay(root)
 if (settings.showStats) {
  statsMonitor = StatsMonitor(this) { renderer.currentFps() }.also { it.start() }
 }
+setupFilterPanel(root)
+setupOrientationListener()
 
 AppLog.i("Svc", "容器启动：服务已连接=${ServiceClient.service != null}")
 ServiceClient.bind(this)
@@ -170,6 +179,7 @@ uiHandler.postDelayed({ checkServiceConnected(1) }, 4000)
  override fun onResume() {
 AppLog.i("Stretch", "回到容器（onResume）")
 super.onResume()
+orientationListener?.enable()
 glView.onResume()   // GL 重建后会再给一个新 Surface，自动重新 attach
 
 val oldInvert = gyroInvert
@@ -184,6 +194,7 @@ if (s != null && displayId >= 0) {
  }
 
  override fun onPause() {
+orientationListener?.disable()
 AppLog.i("Stretch", "离开容器（onPause）isFinishing=$isFinishing")
 // 退到后台：只暂停输出，虚拟屏和游戏继续存活
 thread { try { ServiceClient.service?.setSurface(null) } catch (_: Throwable) {} }
@@ -386,6 +397,8 @@ if (settings.colorAdjust) {
  renderer.setColors(0f, 0f, 0f, 0f)
 }
 renderer.setSharpness(settings.sharpness)
+if (settings.colorAdjust) renderer.setVibrance(settings.vibrance) else renderer.setVibrance(0f)
+if (settings.colorAdjust) renderer.setShadows(settings.shadows) else renderer.setShadows(0f)
 flipV = settings.flipV
 flipH = settings.flipH
 gyroInvert = settings.gyroInvert
@@ -534,14 +547,137 @@ val base = if (r == 1 || r == 3) r else 1
 return if (gyroInvert) 4 - base else base
  }
 
- private fun applyVdRotation() {
+ private fun applyVdRotation(fromSensor: Int = -1) {
 val id = displayId
 val s = ServiceClient.service ?: return
 if (id < 0 || !gyroFix) return
-val rot = desiredVdRotation()
+val rot = if (fromSensor in 1..3) (if (gyroInvert) 4 - fromSensor else fromSensor) else desiredVdRotation()
 if (rot == lastVdRot) return
 lastVdRot = rot
 thread { try { s.setDisplayRotation(id, rot) } catch (_: Throwable) {} }
+ }
+
+ /** 游戏内实时滤镜悬浮面板（画笔图标 → 底部滑块，拖动即生效） */
+ @Suppress("DEPRECATION")
+ private fun setupFilterPanel(root: android.widget.FrameLayout) {
+  val d = resources.displayMetrics.density
+  val panel = android.widget.FrameLayout(this)
+  panel.setBackgroundColor(0xCC1A1A1A.toInt())
+  panel.visibility = android.view.View.GONE
+  val panelLp = android.widget.FrameLayout.LayoutParams(
+   android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+   (d * 250).toInt(),
+  ).apply { gravity = android.view.Gravity.BOTTOM }
+  root.addView(panel, panelLp)
+  filterPanel = panel
+  val sv = android.widget.ScrollView(this)
+  val sliderBox = android.widget.LinearLayout(this).apply {
+   orientation = android.widget.LinearLayout.VERTICAL
+   setPadding((d * 12).toInt(), (d * 10).toInt(), (d * 12).toInt(), (d * 8).toInt())
+  }
+  sv.addView(sliderBox)
+  panel.addView(sv, android.widget.FrameLayout.LayoutParams(
+   android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+   android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+  ))
+  val titleTv = android.widget.TextView(this).apply {
+   text = "滤镜"; textSize = 13f; setTextColor(0xFFFFFFFF.toInt())
+   setPadding(0, 0, 0, (d * 6).toInt())
+  }
+  sliderBox.addView(titleTv)
+  data class SD(val label: String, val get: () -> Float, val set: (Float) -> Unit, val lo: Float, val hi: Float)
+  val defs = listOf(
+   SD("明度",      { settings.adjust[0] }, { v -> settings.adjust[0] = v }, -1f, 1f),
+   SD("对比度",    { settings.adjust[1] }, { v -> settings.adjust[1] = v }, -1f, 1f),
+   SD("饱和度",    { settings.adjust[2] }, { v -> settings.adjust[2] = v }, -1f, 1f),
+   SD("色温",      { settings.adjust[3] }, { v -> settings.adjust[3] = v }, -1f, 1f),
+   SD("Vibrance",  { settings.vibrance },   { v -> settings.vibrance = v },   -1f, 1f),
+   SD("暗部提亮",  { settings.shadows },    { v -> settings.shadows = v },     0f, 1f),
+   SD("锐化",      { settings.sharpness },  { v -> settings.sharpness = v },   0f, 1f),
+  )
+  defs.forEach { sd ->
+   val row = android.widget.LinearLayout(this).apply {
+    orientation = android.widget.LinearLayout.HORIZONTAL
+    setPadding(0, (d * 2).toInt(), 0, (d * 2).toInt())
+   }
+   val lbl = android.widget.TextView(this).apply {
+    text = sd.label; textSize = 11f; setTextColor(0xFFCCCCCC.toInt())
+    minWidth = (d * 76).toInt()
+   }
+   val seek = android.widget.SeekBar(this).apply {
+    max = 200
+    progress = ((sd.get() - sd.lo) / (sd.hi - sd.lo) * 200).toInt().coerceIn(0, 200)
+   }
+   val valTv = android.widget.TextView(this).apply {
+    text = "${(sd.get() * 100).toInt()}"; textSize = 11f; setTextColor(0xFFCCCCCC.toInt())
+    minWidth = (d * 36).toInt(); gravity = android.view.Gravity.END
+   }
+   seek.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+    override fun onStartTrackingTouch(sb: android.widget.SeekBar) {}
+    override fun onStopTrackingTouch(sb: android.widget.SeekBar) { settings.save() }
+    override fun onProgressChanged(sb: android.widget.SeekBar, prog: Int, fromUser: Boolean) {
+     if (!fromUser) return
+     val v = sd.lo + prog.toFloat() / 200f * (sd.hi - sd.lo)
+     sd.set(v); valTv.text = "${(v * 100).toInt()}"
+     settings.colorAdjust = true
+     renderer.setColors(settings.adjust[0], settings.adjust[1], settings.adjust[2], settings.adjust[3])
+     renderer.setVibrance(settings.vibrance)
+     renderer.setShadows(settings.shadows)
+     renderer.setSharpness(settings.sharpness)
+     glView.requestRender()
+    }
+   })
+   row.addView(lbl, android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT))
+   row.addView(seek, android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+   row.addView(valTv, android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT))
+   sliderBox.addView(row)
+  }
+  val fab = android.widget.ImageButton(this).apply {
+   setImageResource(android.R.drawable.ic_menu_edit)
+   setBackgroundColor(0xCC333333.toInt())
+   val p2 = (d * 10).toInt(); setPadding(p2, p2, p2, p2)
+  }
+  val fabLp = android.widget.FrameLayout.LayoutParams((d * 44).toInt(), (d * 44).toInt()).apply {
+   gravity = android.view.Gravity.BOTTOM or android.view.Gravity.END
+   setMargins(0, 0, (d * 16).toInt(), (d * 80).toInt())
+  }
+  fab.setOnClickListener {
+   filterPanelVisible = !filterPanelVisible
+   panel.visibility = if (filterPanelVisible) android.view.View.VISIBLE else android.view.View.GONE
+   if (filterPanelVisible) {
+    var idx = 0
+    for (i in 0 until sliderBox.childCount) {
+     val r_ = sliderBox.getChildAt(i) as? android.widget.LinearLayout ?: continue
+     val s_ = r_.getChildAt(1) as? android.widget.SeekBar ?: continue
+     val v_ = r_.getChildAt(2) as? android.widget.TextView ?: continue
+     val sd_ = defs.getOrNull(idx++) ?: break
+     val cur = sd_.get()
+     s_.progress = ((cur - sd_.lo) / (sd_.hi - sd_.lo) * 200).toInt().coerceIn(0, 200)
+     v_.text = "${(cur * 100).toInt()}"
+    }
+   }
+  }
+  root.addView(fab, fabLp)
+ }
+
+ /** OrientationEventListener：加速度计直读，比 DisplayListener 早 100-300ms 感知旋转 */
+ private fun setupOrientationListener() {
+  if (!gyroFix) return
+  var lastLandscape = -1
+  orientationListener = object : OrientationEventListener(this, SensorManager.SENSOR_DELAY_GAME) {
+   override fun onOrientationChanged(orientation: Int) {
+    if (orientation == ORIENTATION_UNKNOWN) return
+    val landscape = when {
+     orientation in 60..120  -> 1
+     orientation in 240..300 -> 3
+     else -> return
+    }
+    if (landscape != lastLandscape) {
+     lastLandscape = landscape
+     applyVdRotation(landscape)   // 直接用传感器方向，不等滞后的 DisplayListener
+    }
+   }
+  }.also { if (it.canDetectOrientation()) it.enable() }
  }
 
  private fun showGyroDiag() {

@@ -142,6 +142,10 @@ RatioMath.PRESETS.getOrNull(ratioIdx)?.let { it.second / it.third } ?: ratioCust
 
  /** 画面调色总开关：只在拉伸容器里对游戏画面做色彩变换，按游戏单独保存 */
  var colorAdjust by mutableStateOf(false)
+ /** 自然饱和度（Vibrance），-1..1；独立于 adjust[] */
+ var vibrance by mutableStateOf(0f)
+ /** 暗部提亮（Shadows），0..1：让暗处敌人更清晰 */
+ var shadows by mutableStateOf(0f)
 
  init { reload() }
 
@@ -159,6 +163,8 @@ flipV = sp.getBoolean("flipV", false)
 flipH = sp.getBoolean("flipH", false)
 for (i in 0..4) adjust[i] = sp.getFloat("adj$i", 0f)
 colorAdjust = sp.getBoolean("colorAdj", false)
+vibrance = sp.getFloat("vibrance", 0f)
+shadows = sp.getFloat("shadows", 0f)
 showFps = sp.getBoolean("showFps", true)
 showStats = sp.getBoolean("showStats", true)
 monet = sp.getBoolean("monet", true)
@@ -216,6 +222,8 @@ e.putBoolean("flipV", flipV)
 e.putBoolean("flipH", flipH)
 for (i in 0..4) e.putFloat("adj$i", adjust[i])
 e.putBoolean("colorAdj", colorAdjust)
+e.putFloat("vibrance", vibrance)
+e.putFloat("shadows", shadows)
 e.putBoolean("showFps", showFps)
 e.putBoolean("showStats", showStats)
 e.putBoolean("monet", monet)
@@ -274,10 +282,13 @@ if (dpiText.toIntOrNull() == null) dpiText = baseDpi.toString()
 
  fun applyFilter(preset: ColorFilterPreset) {
 for (i in 0..3) adjust[i] = preset.values[i]
+vibrance = preset.values.getOrElse(4) { 0f }
  }
 
  fun resetAdjust() {
 for (i in 0..4) adjust[i] = 0f
+vibrance = 0f
+shadows = 0f
  }
 
  fun applyPerfMode(mode: Int) {
@@ -317,6 +328,8 @@ e.putBoolean(k("flipV"), flipV)
 e.putBoolean(k("flipH"), flipH)
 for (i in 0..4) e.putFloat(k("adj$i"), adjust[i])
 e.putBoolean(k("cadj"), colorAdjust)
+e.putFloat(k("vibr"), vibrance)
+e.putFloat(k("shadow"), shadows)
 e.putFloat(k("sharp"), sharpness)
 e.putFloat(k("resScale"), resScale)
 e.putBoolean(k("boost"), boostFps)
@@ -347,6 +360,8 @@ flipV = sp.getBoolean(k("flipV"), flipV)
 flipH = sp.getBoolean(k("flipH"), flipH)
 for (i in 0..4) adjust[i] = sp.getFloat(k("adj$i"), adjust[i])
 colorAdjust = sp.getBoolean(k("cadj"), colorAdjust)
+vibrance = sp.getFloat(k("vibr"), vibrance)
+shadows = sp.getFloat(k("shadow"), shadows)
 sharpness = sp.getFloat(k("sharp"), sharpness)
 resScale = sp.getFloat(k("resScale"), resScale)
 boostFps = sp.getBoolean(k("boost"), boostFps)
@@ -365,6 +380,7 @@ loadProfile(newPkg)
 
  /** 当前调节值正好等于哪个滤镜预设，没有则返回 -1 */
  fun matchedFilterIndex(): Int = COLOR_FILTERS.indexOfFirst { p ->
-(0..3).all { i -> kotlin.math.abs(adjust[i] - p.values[i]) < 0.001f }
+(0..3).all { i -> kotlin.math.abs(adjust[i] - p.values[i]) < 0.001f } &&
+kotlin.math.abs(vibrance - p.values.getOrElse(4) { 0f }) < 0.001f
  }
 }

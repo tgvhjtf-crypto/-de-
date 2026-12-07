@@ -65,6 +65,7 @@ import com.yunduo.stretchbox.shizuku.ShizukuState
 import com.yunduo.stretchbox.ui.screens.AdvancedScreen
 import com.yunduo.stretchbox.ui.screens.DisplayScreen
 import com.yunduo.stretchbox.ui.screens.HomeScreen
+import com.yunduo.stretchbox.ui.screens.FiltersScreen
 import com.yunduo.stretchbox.ui.screens.ModulesScreen
 import com.yunduo.stretchbox.ui.screens.ToolsScreen
 
@@ -74,7 +75,7 @@ private class TabItem(val label: String, val hint: String, val icon: ImageVector
 private val TABS = listOf(
  TabItem("首页", "状态 · 选游戏 · 启动", Icons.Filled.Home),
  TabItem("画面", "分辨率 · 刷新率 · 插帧 · 画质", Icons.Filled.Settings),
- TabItem("模块", "刷入脚本 · 点击运行 · 长按建快捷方式", Icons.Filled.Build),
+ TabItem("滤镜", "N 卡风格色彩预设 · 游戏内实时调节", Icons.Filled.Star),
  TabItem("设置", "更新 · 连接方式 · 显示 · 关于", Icons.Filled.Settings),
 )
 
@@ -218,7 +219,7 @@ fun MainScreen(
     ) { p ->
      when (p) {
       1 -> DisplayScreen(settings, device, content)
-      2 -> ModulesScreen(settings, content)
+      2 -> FiltersScreen(settings, apps, content)
       3 -> AdvancedScreen(settings, device, onCopy, content)
       PAGE_DISPLAY -> DisplayScreen(settings, device, content)
       PAGE_TOOLS -> ToolsScreen(settings, onCopy, content)

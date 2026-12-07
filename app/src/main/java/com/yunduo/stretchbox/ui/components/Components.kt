@@ -49,7 +49,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 
-val CardShape = RoundedCornerShape(24.dp)
+val CardShape = RoundedCornerShape(20.dp)
 
 /** 统一使用标准不透明卡片样式 */
 @Composable
@@ -64,7 +64,7 @@ fun AppCard(
  val cardShape = CardShape
  val cardModifier = modifier
  val cardColor = containerColor
- val cardElevation = 1.dp
+ val cardElevation = 0.dp   // KSU 风格：扁平无阴影，靠圆角和底色区分层级
  if (onClick != null) {
   androidx.compose.material3.ElevatedCard(
    onClick = onClick,
