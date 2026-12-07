@@ -585,7 +585,7 @@ thread { try { s.setDisplayRotation(id, rot) } catch (_: Throwable) {} }
    setPadding(0, 0, 0, (d * 6).toInt())
   }
   sliderBox.addView(titleTv)
-  data class SD(val label: String, val get: () -> Float, val set: (Float) -> Unit, val lo: Float, val hi: Float)
+  class SD(val label: String, val get: () -> Float, val set: (Float) -> Unit, val lo: Float, val hi: Float)
   val defs = listOf(
    SD("明度",      { settings.adjust[0] }, { v -> settings.adjust[0] = v }, -1f, 1f),
    SD("对比度",    { settings.adjust[1] }, { v -> settings.adjust[1] = v }, -1f, 1f),
