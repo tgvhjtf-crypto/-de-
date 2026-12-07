@@ -262,12 +262,12 @@ fun FiltersScreen(
             }
         }
 
-        // ── 5. 游戏内实时调节说明 ────────────────────────────
+        // ── 5. 滤镜说明 ─────────────────────────────────────
         AppCard(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
-                SectionTitle("游戏内实时调节")
+                SectionTitle("滤镜说明")
                 Text(
-                    "启动游戏后右下角有一个画笔按钮，点开底部滑块面板，拖动立刻生效，不用退出游戏。\n\n" +
+                    "在滤镜页调整完参数后，切回游戏容器立即生效，按游戏独立保存。\n\n" +
                         "Vibrance 只提升低饱和颜色，不会让肤色和已饱和的画面过曝；" +
                         "自适应锐化只在边缘生效，平坦区域不放大噪点。",
                     style = MaterialTheme.typography.bodySmall,

@@ -76,7 +76,7 @@ private class TabItem(val label: String, val hint: String, val icon: ImageVector
 private val TABS = listOf(
  TabItem("首页", "状态 · 选游戏 · 启动", Icons.Filled.Home),
  TabItem("画面", "分辨率 · 刷新率 · 插帧 · 画质", Icons.Filled.Settings),
- TabItem("滤镜", "N 卡风格色彩预设 · 游戏内实时调节", Icons.Filled.Star),
+ TabItem("滤镜", "N 卡风格色彩预设 · 按游戏独立保存", Icons.Filled.Star),
  TabItem("设置", "更新 · 连接方式 · 显示 · 关于", Icons.Filled.Settings),
 )
 
