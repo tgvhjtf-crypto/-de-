@@ -90,8 +90,16 @@ object TouchFix {
     MotionEvent.PointerCoords().also { c ->
      ev.getPointerCoords(i, c)
      // 优先用 raw 坐标减去 view 位置，得到干净的 view 坐标，再做映射
-     val rx = ev.rawX - vloc[0]
-     val ry = ev.rawY - vloc[1]
+     val rx = if (android.os.Build.VERSION.SDK_INT >= 29) {
+      ev.getRawX(i) - vloc[0]
+     } else {
+      c.x + (ev.rawX - ev.x) - vloc[0]
+     }
+     val ry = if (android.os.Build.VERSION.SDK_INT >= 29) {
+      ev.getRawY(i) - vloc[1]
+     } else {
+      c.y + (ev.rawY - ev.y) - vloc[1]
+     }
      c.x = rx * sx + ox
      c.y = ry * sy + oy
     }
