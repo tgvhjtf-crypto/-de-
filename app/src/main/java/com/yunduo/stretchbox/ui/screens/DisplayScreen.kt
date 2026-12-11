@@ -76,7 +76,7 @@ fun DisplayScreen(settings: Settings, device: DeviceInfo, modifier: Modifier = M
                 isSelected = { it.first == settings.ratioIdx },
                 label = { it.second },
                 onClick = { idx ->
-                    settings.ratioIdx = idx
+                    settings.ratioIdx = idx.first
                     applyRatioToDisplay(settings, device)
                 },
             )
