@@ -113,6 +113,25 @@ override fun run() {
 }
  }
  private var hzChecked = false
+
+ /** 画面相关的偏好键：任何一个变了都立刻热更新，避免「改了没反应」或「打着打着滤镜没了」 */
+ private val visualKeys = setOf(
+  "colorAdj", "vibrance", "shadows", "sharp2", "flipV", "flipH", "gyroInvert",
+ )
+
+ private val prefsListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+  if (key != null && (key.startsWith("adj") || visualKeys.contains(key))) {
+   uiHandler.post { applyUserSettings() }
+  }
+ }
+
+ /** 兜底：每 2 秒对一次设置（上下文重建、被系统回收等极端情况下也能自己恢复，不用点一下屏幕） */
+ private val visualTick = object : Runnable {
+  override fun run() {
+   applyUserSettings()
+   uiHandler.postDelayed(this, 2000)
+  }
+ }
  private var outputSurface: Surface? = null
 
  private var dm: DisplayManager? = null
@@ -219,6 +238,8 @@ if (settings.showStats) {
  statsMonitor = StatsMonitor(this) { renderer?.currentFps() ?: 0 }.also { it.start() }
 }
 setupOrientationListener()
+try { settings.prefs.registerOnSharedPreferenceChangeListener(prefsListener) } catch (_: Throwable) {}
+uiHandler.postDelayed(visualTick, 2000)
 
 AppLog.i("Svc", "容器启动：服务已连接=${ServiceClient.service != null}")
 ServiceClient.bind(this)
@@ -265,6 +286,7 @@ super.onPause()
 
  override fun onDestroy() {
 super.onDestroy()
+try { settings.prefs.unregisterOnSharedPreferenceChangeListener(prefsListener) } catch (_: Throwable) {}
 try { dm?.unregisterDisplayListener(displayListener) } catch (_: Throwable) {}
 FpsRecorder.finish(this)
 AppLog.i("Stretch", "容器关闭")
@@ -518,7 +540,7 @@ uiHandler.post(tick)
 
  /** 从设置页读取画面调节 / 翻转 / 陀螺仪方向并应用到渲染器 */
  private fun applyUserSettings() {
-settings.reload()
+settings.reloadVisual()
 // 画面调色：整个游戏画面过一次色彩变换（明度/对比度/饱和度/色温）
 val r = renderer
 if (r != null) {
@@ -563,6 +585,14 @@ outputSurface = s
 ServiceClient.whenReady { svc ->
  thread {
   try {
+   // GL 上下文重建（锁屏、切后台回来等）：复用原来的虚拟屏，只把新 Surface 接上去。
+   // 以前这里会再创建一块新虚拟屏，游戏却还在旧的上面跑，表现出来就是画面/滤镜突然没了。
+   if (displayId >= 0) {
+    svc.setSurface(s)
+    runOnUiThread { applyUserSettings() }
+    AppLog.i("Display", "GL 上下文重建：复用 displayId=$displayId 并重新接上输出，未重复创建虚拟屏")
+    return@thread
+   }
    waitForMaxRefreshRate()
  AppLog.i("Display", "真屏刷新率 ${display?.refreshRate}Hz，开始创建虚拟屏")
 

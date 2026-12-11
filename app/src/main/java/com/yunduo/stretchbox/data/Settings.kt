@@ -305,6 +305,7 @@ com.yunduo.stretchbox.lsp.LspConfig.write(appCtx, this)
  fun applyFilter(preset: ColorFilterPreset) {
 for (i in 0..3) adjust[i] = preset.values[i]
 vibrance = preset.values.getOrElse(4) { 0f }
+shadows = preset.values.getOrElse(5) { 0f }
  }
 
  fun resetAdjust() {
@@ -402,9 +403,26 @@ pkg = newPkg
 loadProfile(newPkg)
  }
 
+ /** 供容器注册监听：设置一变就能立刻热更新画面，不用重启游戏 */
+ val prefs get() = sp
+
+ /** 只重新读取「画面」相关字段（滤镜/锐化/翻转），用于容器内热更新，避免把分辨率等一起覆盖掉。
+  *  读不到时保留当前值，绝不会把已经开着的滤镜重置回关闭。 */
+ fun reloadVisual() {
+for (i in 0..4) adjust[i] = sp.getFloat("adj$i", adjust[i])
+colorAdjust = sp.getBoolean("colorAdj", colorAdjust)
+vibrance = sp.getFloat("vibrance", vibrance)
+shadows = sp.getFloat("shadows", shadows)
+sharpness = sp.getFloat("sharp2", sharpness)
+flipV = sp.getBoolean("flipV", flipV)
+flipH = sp.getBoolean("flipH", flipH)
+gyroInvert = sp.getBoolean("gyroInvert", gyroInvert)
+ }
+
  /** 当前调节值正好等于哪个滤镜预设，没有则返回 -1 */
  fun matchedFilterIndex(): Int = COLOR_FILTERS.indexOfFirst { p ->
 (0..3).all { i -> kotlin.math.abs(adjust[i] - p.values[i]) < 0.001f } &&
-kotlin.math.abs(vibrance - p.values.getOrElse(4) { 0f }) < 0.001f
+kotlin.math.abs(vibrance - p.values.getOrElse(4) { 0f }) < 0.001f &&
+kotlin.math.abs(shadows - p.values.getOrElse(5) { 0f }) < 0.01f
  }
 }
