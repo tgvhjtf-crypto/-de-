@@ -100,10 +100,19 @@ override fun run() {
  }
  private val statusTick = object : Runnable {
 override fun run() {
- AppLog.i("状态", "帧率=${renderer?.currentFps() ?: 0} 1%L=${renderer?.low1Fps() ?: 0} 直通=$directMode displayId=$displayId 真屏=${display?.refreshRate}Hz")
+ val vdHz = try { ServiceClient.service?.displayRefreshRate(displayId) ?: 0f } catch (_: Throwable) { 0f }
+ val target = targetRefreshHz()
+ AppLog.i("状态", "帧率=${renderer?.currentFps() ?: 0} 1%L=${renderer?.low1Fps() ?: 0} 直通=$directMode displayId=$displayId 虚拟屏=${vdHz}Hz 真屏=${display?.refreshRate}Hz 目标=${target}Hz")
+ if (!hzChecked) {
+  hzChecked = true
+  if (vdHz > 0f && target >= 90 && vdHz < target * 0.9f) {
+   AppLog.w("状态", "虚拟屏只有 ${vdHz}Hz，高刷没生效：游戏会被它压在这个帧率上（不是性能不够）。可在「画面 → 帧率」把目标帧率设成和真屏一样，或在「系统屏幕刷新率」把真屏锁到高刷")
+  }
+ }
  uiHandler.postDelayed(this, 10000)
 }
  }
+ private var hzChecked = false
  private var outputSurface: Surface? = null
 
  private var dm: DisplayManager? = null

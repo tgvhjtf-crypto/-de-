@@ -90,7 +90,7 @@ if (settings.changelogSeen != device.appVersion && com.yunduo.stretchbox.data.Ch
  settings.showChangelog = true
 }
 if (settings.widthText.isEmpty() || settings.heightText.isEmpty()) {
- settings.applyRatio(16.0 / 9, device.screenLong, device.densityDpi)
+ settings.applyRatio(16.0 / 9, device.screenLong, device.screenShort, device.densityDpi)
 }
 loadApps()
 RatioControl.restoreIfStale(this)

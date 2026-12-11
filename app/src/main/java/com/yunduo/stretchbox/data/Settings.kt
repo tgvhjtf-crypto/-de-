@@ -287,13 +287,16 @@ com.yunduo.stretchbox.lsp.LspConfig.write(appCtx, this)
 
  // ---------------- 便捷操作 ----------------
 
- /** 按比例设置虚拟屏分辨率；已有的 DPI 会保留，没有才用真屏 DPI */
- fun applyRatio(ratio: Double, longSide: Int, baseDpi: Int) {
-val w = longSide.coerceAtMost(3200)
-val h = (w / ratio / 2).roundToInt() * 2
-widthText = w.toString()
-heightText = h.toString()
-if (dpiText.toIntOrNull() == null) dpiText = baseDpi.toString()
+ /** 按比例设置虚拟屏分辨率：长边取「真屏长边」与「真屏短边 × 比例」中更大的那个，
+  *  这样换到更宽的比例（如 21:9）时短边也不会低于真屏短边（以前会缩成 2400×1028 → 被放大糊掉）。
+  *  已有的 DPI 会保留，没有才用真屏 DPI */
+ fun applyRatio(ratio: Double, longSide: Int, shortSide: Int, baseDpi: Int) {
+  val fromRatio = (shortSide * ratio).roundToInt()
+  val w = maxOf(longSide, fromRatio, 1280).coerceAtMost(3840)
+  val h = ((w / ratio / 2).roundToInt() * 2).coerceAtLeast(720)
+  widthText = w.toString()
+  heightText = h.toString()
+  if (dpiText.toIntOrNull() == null) dpiText = baseDpi.toString()
  }
 
  fun applyFilter(preset: ColorFilterPreset) {

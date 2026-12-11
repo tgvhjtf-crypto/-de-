@@ -118,6 +118,7 @@ fun DisplayScreen(settings: Settings, device: DeviceInfo, modifier: Modifier = M
                         if (r.k < settings.resScale) "（已按像素上限自动降低，避免掉帧）" else "",
                 )
             }
+            HintText("画面糊：先把上面的「清晰度倍率」开到 1.25×（超采样，界面大小不变，只是更清晰）；如果掉帧明显，就调回「关」，或去「渲染方式」打开直通模式。")
             Spacer(Modifier.height(8.dp))
         }
 
@@ -137,6 +138,7 @@ fun DisplayScreen(settings: Settings, device: DeviceInfo, modifier: Modifier = M
                 checked = settings.boostFps,
                 onCheckedChange = { settings.boostFps = it },
             )
+            HintText("帧率上不去时，先确认两件事：真屏是不是真的在高刷（下面那张卡），以及运行日志里「虚拟屏=?Hz」这个数——它才是游戏被允许跑到的上限，比 CPU/GPU 占用更能说明问题。")
             Spacer(Modifier.height(8.dp))
         }
 
@@ -352,7 +354,12 @@ fun DisplayScreen(settings: Settings, device: DeviceInfo, modifier: Modifier = M
 
 /** 选比例时同步写虚拟屏宽高（虚拟屏用宽高，LSP / Root 用比例值，这里让两边保持一致） */
 private fun applyRatioToDisplay(settings: Settings, device: DeviceInfo) {
-    settings.applyRatio(settings.ratioValue().toDouble(), device.screenLong, device.densityDpi)
+    settings.applyRatio(
+        settings.ratioValue().toDouble(),
+        device.screenLong,
+        device.screenShort,
+        device.densityDpi,
+    )
     settings.save()
 }
 
