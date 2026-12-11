@@ -37,6 +37,7 @@ import com.yunduo.stretchbox.data.COLOR_FILTERS
 import com.yunduo.stretchbox.data.Settings
 import com.yunduo.stretchbox.ui.components.AppCard
 import com.yunduo.stretchbox.ui.components.AppPickerDialog
+import com.yunduo.stretchbox.ui.components.FilterPreviewCard
 import com.yunduo.stretchbox.ui.components.SectionTitle
 import com.yunduo.stretchbox.ui.components.SliderRow
 import kotlin.math.roundToInt
@@ -89,6 +90,9 @@ fun FiltersScreen(
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        // ── 0. 画面预览（滤镜效果 + 帧率小窗位置）───────────────
+        FilterPreviewCard(settings, Modifier.fillMaxWidth())
+
         // ── 1. 当前游戏（按游戏单独保存）──────────────────────
         AppCard(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {

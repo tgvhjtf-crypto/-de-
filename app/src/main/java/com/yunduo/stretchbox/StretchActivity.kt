@@ -217,6 +217,7 @@ FpsRecorder.finish(this)
 AppLog.i("Stretch", "容器关闭")
 AppLog.listener = null
 uiHandler.removeCallbacksAndMessages(null)
+try { touchThread.quitSafely() } catch (_: Throwable) {}
 statsMonitor?.stop()
 if (isFinishing) {
  val s = ServiceClient.service
@@ -303,12 +304,26 @@ lp.leftMargin = (48 * d).toInt()
 lp.bottomMargin = (16 * d).toInt()
 root.addView(panel, lp)
 sv.post { sv.fullScroll(View.FOCUS_DOWN) }
-AppLog.listener = { line ->
- runOnUiThread {
-  tv.append(line + "\n")
+// 批量刷新：日志多的时候逐行 append 会把主线程拖死（影响帧率和触摸响应）
+val pending = java.lang.StringBuilder()
+val scheduled = java.util.concurrent.atomic.AtomicBoolean(false)
+val flush = object : Runnable {
+ override fun run() {
+  scheduled.set(false)
+  val batch = synchronized(pending) {
+   val t = pending.toString()
+   pending.setLength(0)
+   t
+  }
+  if (batch.isEmpty()) return
+  tv.append(batch)
   if (tv.length() > 30000) tv.text = tv.text.toString().takeLast(20000)
   sv.post { sv.fullScroll(View.FOCUS_DOWN) }
  }
+}
+AppLog.listener = { line ->
+ synchronized(pending) { pending.append(line).append('\n') }
+ if (scheduled.compareAndSet(false, true)) uiHandler.postDelayed(flush, 400)
 }
  }
 
@@ -359,19 +374,37 @@ val tv = android.widget.TextView(this).apply {
 }
 val lp = FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
 lp.gravity = android.view.Gravity.TOP or android.view.Gravity.START
-lp.leftMargin = (48 * d).toInt()
-lp.topMargin = (16 * d).toInt()
-var dx = 0f
-var dy = 0f
-tv.setOnTouchListener { v, ev ->
- when (ev.actionMasked) {
-  MotionEvent.ACTION_DOWN -> { dx = v.x - ev.rawX; dy = v.y - ev.rawY }
-  MotionEvent.ACTION_MOVE -> { v.x = ev.rawX + dx; v.y = ev.rawY + dy }
- }
- true
-}
 root.addView(tv, lp)
 fpsView = tv
+
+// 按保存的相对位置复位（等布局完成后再算，避免宽高还是 0）
+root.post {
+ val maxX = (root.width - tv.width).coerceAtLeast(1)
+ val maxY = (root.height - tv.height).coerceAtLeast(1)
+ tv.x = (settings.fpsX * maxX).coerceIn(0f, maxX.toFloat())
+ tv.y = (settings.fpsY * maxY).coerceIn(0f, maxY.toFloat())
+}
+
+// 锁定位置时完全不响应触摸，避免游戏中误拖
+if (!settings.fpsLock) {
+ var dx = 0f
+ var dy = 0f
+ tv.setOnTouchListener { v, ev ->
+  when (ev.actionMasked) {
+   MotionEvent.ACTION_DOWN -> { dx = v.x - ev.rawX; dy = v.y - ev.rawY }
+   MotionEvent.ACTION_MOVE -> { v.x = ev.rawX + dx; v.y = ev.rawY + dy }
+   MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+    // 松手保存位置，下次进游戏还是放在这里
+    val maxX = (root.width - v.width).coerceAtLeast(1)
+    val maxY = (root.height - v.height).coerceAtLeast(1)
+    settings.fpsX = (v.x / maxX).coerceIn(0f, 1f)
+    settings.fpsY = (v.y / maxY).coerceIn(0f, 1f)
+    settings.save()
+   }
+  }
+  true
+ }
+}
 val tick = object : Runnable {
  override fun run() {
   tv.text = "${renderer.currentFps()} FPS · 1%L ${renderer.low1Fps()}"
@@ -483,6 +516,12 @@ while (System.currentTimeMillis() - t0 < 3000 && (display?.refreshRate ?: 0f) < 
  private val touchPropsPool = Array(10) { MotionEvent.PointerProperties() }
  private val touchCoordsPool = Array(10) { MotionEvent.PointerCoords() }
 
+ /** 触摸注入走独立线程：每个事件一次 Binder 调用，放主线程会拖慢输入响应 */
+ private val touchThread by lazy {
+  android.os.HandlerThread("touch-inject").apply { start() }
+ }
+ private val touchHandler by lazy { Handler(touchThread.looper) }
+
  private fun forwardTouch(v: View, ev: MotionEvent) {
 val svc = ServiceClient.service ?: return
 val id = displayId
@@ -504,7 +543,11 @@ val out = MotionEvent.obtain(
  ev.metaState, ev.buttonState, 1f, 1f, ev.deviceId, ev.edgeFlags,
  InputDevice.SOURCE_TOUCHSCREEN, ev.flags
 )
-try { svc.injectTouch(id, out) } catch (_: Throwable) {} finally { out.recycle() }
+ touchHandler.post {
+  try { svc.injectTouch(id, out) } catch (_: Throwable) {} finally {
+   out.recycle()
+  }
+ }
  }
 
  private fun sendKey(code: Int) {

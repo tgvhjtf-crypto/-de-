@@ -98,9 +98,16 @@ fun AdvancedScreen(
    SectionTitle("游戏中显示")
    SwitchRow(
     title = "悬浮显示帧率",
-    summary = "容器内的小窗，可拖动位置",
+    summary = "进游戏后显示帧率小窗；位置可在「滤镜」页的预览里拖动调整",
     checked = settings.showFps,
     onCheckedChange = { settings.showFps = it },
+   )
+   SwitchRow(
+    title = "局内锁定帧率窗位置",
+    summary = "锁定后小窗不能被拖走，只显示、不误触",
+    checked = settings.fpsLock,
+    enabled = settings.showFps,
+    onCheckedChange = { settings.fpsLock = it },
    )
    SwitchRow(
     title = "通知栏显示性能",
