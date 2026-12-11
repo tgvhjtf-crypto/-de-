@@ -80,6 +80,8 @@ const val EXTRA_GYRO_FIX = "gyroFix"
  /** 加速陀螺仪感应 */
  private var orientationListener: OrientationEventListener? = null
  private var fpsView: android.widget.TextView? = null
+ /** 进容器前的系统峰值刷新率，退出时还原 */
+ private var prevPeakRefresh: String? = null
  private var statsMonitor: StatsMonitor? = null
  private val uiHandler = Handler(Looper.getMainLooper())
  private val fpsTick = object : Runnable {
@@ -218,6 +220,7 @@ AppLog.i("Stretch", "容器关闭")
 AppLog.listener = null
 uiHandler.removeCallbacksAndMessages(null)
 try { touchThread.quitSafely() } catch (_: Throwable) {}
+restorePeakRefresh()
 statsMonitor?.stop()
 if (isFinishing) {
  val s = ServiceClient.service
@@ -327,23 +330,65 @@ AppLog.listener = { line ->
 }
  }
 
- // ---------------- 提升帧率 ----------------
+ // ---------------- 刷新率 / 提升帧率 ----------------
 
- /** 持续性能模式 + 向系统声明目标帧率，避免系统把真屏刷新率压低 */
+ /** 目标刷新率：用户指定优先，否则跟随真屏最高 */
+ private fun targetRefreshHz(): Float =
+  if (hz > 0) hz.toFloat() else (display?.supportedModes?.maxOfOrNull { it.refreshRate } ?: 60f)
+
+ /**
+  * 无条件向系统声明本容器的目标帧率。
+  * 这一步很多机型都必须做：不声明的话，即使虚拟屏是 120Hz，合成到真屏也会被压到 60Hz，
+  * 表现就是「怎么调都只有 60 帧」。
+  */
+ private fun installSurfaceFrameRate() {
+  val target = targetRefreshHz()
+  val cb = object : android.view.SurfaceHolder.Callback {
+   override fun surfaceCreated(h: android.view.SurfaceHolder) = frameRateHint(h.surface, target)
+   override fun surfaceChanged(h: android.view.SurfaceHolder, f: Int, w: Int, hh: Int) = frameRateHint(h.surface, target)
+   override fun surfaceDestroyed(h: android.view.SurfaceHolder) {}
+  }
+  glView.holder.addCallback(cb)
+  try {
+   if (glView.holder.surface?.isValid == true) frameRateHint(glView.holder.surface, target)
+  } catch (_: Throwable) {}
+  AppLog.i("Boost", "容器帧率声明 ${target}Hz（真屏当前 ${display?.refreshRate}Hz，用户指定 ${hz}Hz）")
+ }
+
+ /** 持续性能模式 +（可选）抬高系统峰值刷新率上限 */
  private fun applyBoost() {
-val maxHz = display?.supportedModes?.maxOfOrNull { it.refreshRate } ?: 60f
-try {
- android.view.Window::class.java
-  .getMethod("setSustainedPerformanceMode", Boolean::class.javaPrimitiveType)
-  .invoke(window, true)
- AppLog.i("Boost", "已请求持续性能模式")
-} catch (t: Throwable) { AppLog.w("Boost", "持续性能模式不可用：$t") }
-AppLog.i("Boost", "提升帧率模式：目标刷新率 ${maxHz}Hz")
-glView.holder.addCallback(object : android.view.SurfaceHolder.Callback {
- override fun surfaceCreated(h: android.view.SurfaceHolder) = frameRateHint(h.surface, maxHz)
- override fun surfaceChanged(h: android.view.SurfaceHolder, f: Int, w: Int, hh: Int) = frameRateHint(h.surface, maxHz)
- override fun surfaceDestroyed(h: android.view.SurfaceHolder) {}
-})
+  val maxHz = display?.supportedModes?.maxOfOrNull { it.refreshRate } ?: 60f
+  try {
+   android.view.Window::class.java
+    .getMethod("setSustainedPerformanceMode", Boolean::class.javaPrimitiveType)
+    .invoke(window, true)
+   AppLog.i("Boost", "已请求持续性能模式")
+  } catch (t: Throwable) { AppLog.w("Boost", "持续性能模式不可用：$t") }
+  // 只抬高峰值刷新率（系统允许的最高值），不改最低值，避免影响触控/息屏策略
+  thread {
+   try {
+    val svc = ServiceClient.service ?: return@thread
+    val cur = svc.exec("settings get system peak_refresh_rate").trim()
+    if (prevPeakRefresh == null) prevPeakRefresh = cur
+    svc.exec("settings put system peak_refresh_rate ${maxHz.toInt()}")
+    AppLog.i("Boost", "系统峰值刷新率 $cur → ${maxHz.toInt()}Hz")
+   } catch (_: Throwable) {}
+  }
+ }
+
+ /** 退出容器时把峰值刷新率改回原值 */
+ private fun restorePeakRefresh() {
+  val prev = prevPeakRefresh ?: return
+  prevPeakRefresh = null
+  val v = if (prev.isEmpty() || prev == "null") "" else prev
+  thread {
+   try {
+    val svc = ServiceClient.service ?: return@thread
+    if (v.isEmpty()) svc.exec("settings delete system peak_refresh_rate")
+    else svc.exec("settings put system peak_refresh_rate $v")
+    AppLog.i("Boost", "已恢复系统峰值刷新率（${if (v.isEmpty()) "默认" else v}）")
+   } catch (_: Throwable) {}
+  }
  }
 
  private fun frameRateHint(s: Surface, hz: Float) {
@@ -468,6 +513,8 @@ ServiceClient.whenReady { svc ->
    val dispH = if (gyroFix) vdW else vdH
    val first = !launched
    svc.configure(gyroFix)
+   // 先给虚拟屏的输入面声明帧率，SurfaceFlinger 才会按高刷调度合成
+   frameRateHint(s, targetRefreshHz())
    val t0 = android.os.SystemClock.elapsedRealtime()
  displayId = svc.createDisplay(dispW, dispH, dpi, hz.toFloat(), s)
  AppLog.i("Display", "创建虚拟屏 ${dispW}x$dispH dpi=$dpi 请求${hz}Hz → displayId=$displayId（${android.os.SystemClock.elapsedRealtime() - t0}ms）")
@@ -502,12 +549,16 @@ ServiceClient.whenReady { svc ->
 }
  }
 
- /** 真屏刷新率升到最高再创建虚拟屏，最多等 3 秒，避免虚拟屏被锁在低刷新率 */
+ /** 等真屏把刷新率抬到目标值（我们已经声明过帧率，通常几百毫秒内到位） */
  private fun waitForMaxRefreshRate() {
-val maxHz = display?.supportedModes?.maxOfOrNull { it.refreshRate } ?: 0f
+val want = targetRefreshHz()
 val t0 = System.currentTimeMillis()
-while (System.currentTimeMillis() - t0 < 3000 && (display?.refreshRate ?: 0f) < maxHz - 1f) {
- Thread.sleep(100)
+while (System.currentTimeMillis() - t0 < 1500 && (display?.refreshRate ?: 0f) < want - 1f) {
+ Thread.sleep(80)
+}
+val got = display?.refreshRate ?: 0f
+if (got < want - 1f) {
+ AppLog.w("Display", "真屏仍在 ${got}Hz（目标 ${want}Hz），系统没放开高刷；虚拟屏仍按目标创建")
 }
  }
 

@@ -37,6 +37,9 @@ interface IStretchService {
     /** 执行少量系统命令（只放行 settings / cmd display），返回输出 */
     String exec(String cmd) = 13;
 
+/** 查询虚拟屏实际刷新率（Hz），读不到返回 0 */
+    float displayRefreshRate(int displayId) = 15;
+
 /** 以服务进程的权限（shell / root）运行模块脚本：path 必须在本应用的 modules 目录下，sha256 为脚本内容哈希（防篡改校验），返回合并后的输出 */
 String runScript(String path, int timeoutSec, String sha256) = 14;
 }

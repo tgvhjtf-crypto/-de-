@@ -67,33 +67,39 @@ p.waitFor()
 out.trim()
  } catch (t: Throwable) { "ERR: $t" }
 
- /** Android 14+：请求高刷新率；失败返回 null，调用方会回退到普通创建方式 */
+ /** 创建带刷新率的虚拟屏：不同 Android 版本隐藏 API 名字不同，逐个尝试，能设就设 */
  private fun createWithRefreshRate(
 dm: DisplayManager, width: Int, height: Int, dpi: Int, refreshRate: Float, surface: Surface?, flags: Int
  ): VirtualDisplay? {
-// 只要设备支持高于 60Hz 就尝试；不再限制 Android 14+
+// 目标刷新率：用户指定优先，否则跟随真屏最高
 val maxSupported = dm.getDisplay(0)?.supportedModes?.maxOfOrNull { it.refreshRate } ?: 60f
-val rate = when {
- refreshRate > 0f -> refreshRate
- maxSupported > 60f -> maxSupported
- else -> return null
-}
+val rate = if (refreshRate > 0f) refreshRate else maxSupported
 return try {
  val bCls = Class.forName("android.hardware.display.VirtualDisplayConfig\$Builder")
  val i = Int::class.javaPrimitiveType
  val b = bCls.getConstructor(String::class.java, i, i, i).newInstance("StretchBox", width, height, dpi)
  bCls.getMethod("setFlags", i).invoke(b, flags)
  bCls.getMethod("setSurface", Surface::class.java).invoke(b, surface)
- try {
-  bCls.getMethod("setRequestedRefreshRate", Float::class.javaPrimitiveType).invoke(b, rate)
- } catch (_: Throwable) {
-  // Android 14 之前：用 setDisplayModeSpecs 设置刷新率范围
-  try {
-   val mi = Int::class.javaPrimitiveType
-   val m = bCls.getMethod("setDisplayModeSpecs", mi, mi, mi, mi, mi, mi)
-   m.invoke(b, rate.toInt(), rate.toInt(), rate.toInt(), rate.toInt(), 0, 0)
-  } catch (_: Throwable) {
-   return null
+
+ // 逐个尝试不同版本的隐藏方法，成功一个即可
+ var rateSet = ""
+ if (rate > 0f) {
+  for (name in arrayOf("setRequestedRefreshRate", "setRefreshRate")) {
+   try {
+    bCls.getMethod(name, Float::class.javaPrimitiveType).invoke(b, rate)
+    rateSet = "$name(${rate}Hz)"
+    break
+   } catch (_: Throwable) {
+   }
+  }
+  if (rateSet.isEmpty()) {
+   try {
+    val mi = Int::class.javaPrimitiveType
+    bCls.getMethod("setDisplayModeSpecs", mi, mi, mi, mi, mi, mi)
+     .invoke(b, rate.toInt(), rate.toInt(), rate.toInt(), rate.toInt(), 0, 0)
+    rateSet = "setDisplayModeSpecs(${rate.toInt()}Hz)"
+   } catch (_: Throwable) {
+   }
   }
  }
  val cfg = bCls.getMethod("build").invoke(b)
@@ -103,9 +109,14 @@ return try {
   .minByOrNull { it.parameterCount } ?: return null
  m.isAccessible = true
  val args = m.parameterTypes.map { if (it == cfgCls) cfg else null }.toTypedArray()
- m.invoke(dm, *args) as? VirtualDisplay
+ val d = m.invoke(dm, *args) as? VirtualDisplay
+ if (d != null) {
+  val actual = try { d.display.refreshRate } catch (_: Throwable) { -1f }
+  Log.i(TAG, "虚拟屏创建成功 刷新率设置=$rateSet 目标=${rate}Hz 实际=${actual}Hz")
+ }
+ d
 } catch (t: Throwable) {
- Log.e(TAG, "高刷新率创建失败，回退", t); null
+ Log.e(TAG, "高刷新率创建失败，回退普通创建", t); null
 }
  }
 
@@ -138,6 +149,8 @@ return try {
 vd?.let { // 已存在：复用，只换 Surface / 尺寸
  it.surface = surface
  it.resize(width, height, dpi)
+ val hz0 = try { it.display.refreshRate } catch (_: Throwable) { -1f }
+ Log.i(TAG, "复用已有虚拟屏 displayId=" + it.display.displayId + " 刷新率=" + hz0 + "Hz")
  return it.display.displayId
 }
 val dm = displayManager ?: throw IllegalStateException(initError ?: "DisplayManager 不可用")
@@ -160,9 +173,7 @@ vd = d
 try {
  if (Build.VERSION.SDK_INT >= 31 && surface != null) {
   val hz = if (refreshRate > 0f) refreshRate else (dm.getDisplay(0)?.supportedModes?.maxOfOrNull { it.refreshRate } ?: 60f)
-  if (hz > 60f) {
-   surface.setFrameRate(hz, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT, Surface.CHANGE_FRAME_RATE_ALWAYS)
-  }
+  surface.setFrameRate(hz, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT, Surface.CHANGE_FRAME_RATE_ALWAYS)
  }
 } catch (_: Throwable) {}
 
@@ -195,6 +206,11 @@ this.rotatesWithContent = rotatesWithContent
 
  override fun setDisplayRotation(displayId: Int, rotation: Int): String =
 sh("cmd", "window", "user-rotation", "-d", displayId.toString(), "lock", rotation.toString())
+
+ /** 虚拟屏实际刷新率（Hz），读不到返回 0 */
+ override fun displayRefreshRate(displayId: Int): Float = try {
+  vd?.display?.refreshRate ?: 0f
+ } catch (_: Throwable) { 0f }
 
  @Synchronized
  override fun resizeDisplay(width: Int, height: Int, dpi: Int) {
