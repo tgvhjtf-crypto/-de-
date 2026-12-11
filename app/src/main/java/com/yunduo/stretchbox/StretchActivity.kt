@@ -54,8 +54,12 @@ const val EXTRA_GYRO_FIX = "gyroFix"
  }
 
  private lateinit var settings: Settings
- private lateinit var glView: GLSurfaceView
- private lateinit var renderer: StretchRenderer
+ private var glView: GLSurfaceView? = null
+ /** 直通模式的输出视图：虚拟屏直接画在它上面 */
+ private var directView: android.view.SurfaceView? = null
+ private var renderer: StretchRenderer? = null
+ /** 直通模式：跳过一次 GL 重绘，代价是滤镜/锐化/翻转/陀螺仪旋转不可用 */
+ private var directMode = false
  private lateinit var pkg: String
 
  private var vdW = 1920
@@ -87,7 +91,7 @@ const val EXTRA_GYRO_FIX = "gyroFix"
  private val fpsTick = object : Runnable {
 override fun run() {
  val temp = batteryTemp()
- FpsRecorder.sample(renderer.currentFps(), temp)
+ renderer?.let { FpsRecorder.sample(it.currentFps(), temp) }
  if (settings.tempAlert && temp >= settings.tempLimit) {
   HeatAlert.check(this@StretchActivity, temp, settings.tempLimit.toInt())
  }
@@ -96,7 +100,7 @@ override fun run() {
  }
  private val statusTick = object : Runnable {
 override fun run() {
- AppLog.i("状态", "帧率=${renderer.currentFps()} displayId=$displayId 真屏=${display?.refreshRate}Hz")
+ AppLog.i("状态", "帧率=${renderer?.currentFps() ?: 0} 1%L=${renderer?.low1Fps() ?: 0} 直通=$directMode displayId=$displayId 真屏=${display?.refreshRate}Hz")
  uiHandler.postDelayed(this, 10000)
 }
  }
@@ -141,31 +145,60 @@ AppLog.i("Stretch", "虚拟屏 ${vdW}x$vdH dpi=$dpi 请求帧率=${hz}Hz（倍�
 AppLog.i("Stretch", "设备 ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} Android ${android.os.Build.VERSION.RELEASE}(API ${android.os.Build.VERSION.SDK_INT}) ${android.os.Build.DISPLAY}")
 AppLog.i("Stretch", "真屏 ${display?.mode?.physicalWidth}x${display?.mode?.physicalHeight} 当前 ${display?.refreshRate}Hz 最高 ${display?.supportedModes?.maxOfOrNull { it.refreshRate }}Hz")
 
-// 陀螺仪修复模式下虚拟屏是竖屏，缓冲区宽高对调
-renderer = StretchRenderer(if (gyroFix) vdH else vdW, if (gyroFix) vdW else vdH) { s -> onOutputSurfaceReady(s) }
-applyUserSettings()
-
-glView = GLSurfaceView(this).apply {
- setEGLConfigChooser(8, 8, 8, 8, 0, 0)
- setEGLContextClientVersion(2)
- preserveEGLContextOnPause = true
- setRenderer(renderer)
- renderMode = GLSurfaceView.RENDERMODE_WHEN_DIRTY
- setOnTouchListener { v, ev -> forwardTouch(v, ev); true }
+// 直通模式：虚拟屏直接输出到 SurfaceView，由系统合成器缩放，省掉一整轮 GL 重绘。
+// 代价：滤镜、锐化、翻转、陀螺仪旋转都需要 GL，所以这些功能在直通模式下自动失效。
+directMode = settings.directMode && !gyroFix
+if (settings.directMode && !directMode) {
+ Toast.makeText(this, "陀螺仪修复需要 GL 渲染，已跳过直通模式", Toast.LENGTH_LONG).show()
+ AppLog.w("Direct", "陀螺仪修复与直通模式冲突，本次使用 GL 渲染")
 }
-renderer.setView(glView)
 
 val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
-root.addView(glView, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+if (directMode) {
+ val sv = android.view.SurfaceView(this)
+ sv.holder.addCallback(object : android.view.SurfaceHolder.Callback {
+  override fun surfaceCreated(h: android.view.SurfaceHolder) {
+   frameRateHint(h.surface, targetRefreshHz())
+   onOutputSurfaceReady(h.surface)
+  }
+  override fun surfaceChanged(h: android.view.SurfaceHolder, f: Int, w: Int, hh: Int) {
+   frameRateHint(h.surface, targetRefreshHz())
+  }
+  override fun surfaceDestroyed(h: android.view.SurfaceHolder) {
+   thread { try { ServiceClient.service?.setSurface(null) } catch (_: Throwable) {} }
+  }
+ })
+ sv.setOnTouchListener { v, ev -> forwardTouch(v, ev); true }
+ directView = sv
+ root.addView(sv, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+ AppLog.i("Stretch", "直通模式：虚拟屏直接输出，系统缩放（无滤镜/锐化/翻转）")
+} else {
+ // 陀螺仪修复模式下虚拟屏是竖屏，缓冲区宽高对调
+ val r = StretchRenderer(if (gyroFix) vdH else vdW, if (gyroFix) vdW else vdH) { s -> onOutputSurfaceReady(s) }
+ renderer = r
+ applyUserSettings()
+ val gv = GLSurfaceView(this).apply {
+  setEGLConfigChooser(8, 8, 8, 8, 0, 0)
+  setEGLContextClientVersion(2)
+  preserveEGLContextOnPause = true
+  setRenderer(r)
+  renderMode = GLSurfaceView.RENDERMODE_WHEN_DIRTY
+  setOnTouchListener { v, ev -> forwardTouch(v, ev); true }
+ }
+ r.setView(gv)
+ glView = gv
+ root.addView(gv, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+}
 setContentView(root)
 
 if (settings.showLog) setupLogPanel(root)
 uiHandler.postDelayed(statusTick, 3000)
 uiHandler.postDelayed(fpsTick, 3000)
+installSurfaceFrameRate()
 if (settings.boostFps) applyBoost()
 if (settings.showFps) setupFpsOverlay(root)
 if (settings.showStats) {
- statsMonitor = StatsMonitor(this) { renderer.currentFps() }.also { it.start() }
+ statsMonitor = StatsMonitor(this) { renderer?.currentFps() ?: 0 }.also { it.start() }
 }
 setupOrientationListener()
 
@@ -178,7 +211,7 @@ uiHandler.postDelayed({ checkServiceConnected(1) }, 4000)
 AppLog.i("Stretch", "回到容器（onResume）")
 super.onResume()
 orientationListener?.enable()
-glView.onResume()   // GL 重建后会再给一个新 Surface，自动重新 attach
+glView?.onResume()   // GL 重建后会再给一个新 Surface，自动重新 attach
 
 val oldInvert = gyroInvert
 applyUserSettings()
@@ -187,7 +220,7 @@ if (gyroFix && gyroInvert != oldInvert) applyVdRotation()
 val s = outputSurface
 if (s != null && displayId >= 0) {
  thread { try { ServiceClient.service?.setSurface(s) } catch (_: Throwable) {} }
- glView.requestRender()
+ glView?.requestRender()
 }
  }
 
@@ -196,7 +229,7 @@ orientationListener?.disable()
 AppLog.i("Stretch", "离开容器（onPause）isFinishing=$isFinishing")
 // 退到后台：只暂停输出，虚拟屏和游戏继续存活
 thread { try { ServiceClient.service?.setSurface(null) } catch (_: Throwable) {} }
-glView.onPause()
+glView?.onPause()
 super.onPause()
  }
 
@@ -348,9 +381,11 @@ AppLog.listener = { line ->
    override fun surfaceChanged(h: android.view.SurfaceHolder, f: Int, w: Int, hh: Int) = frameRateHint(h.surface, target)
    override fun surfaceDestroyed(h: android.view.SurfaceHolder) {}
   }
-  glView.holder.addCallback(cb)
+  val holder = glView?.holder ?: directView?.holder
+  if (holder == null) return
+  holder.addCallback(cb)
   try {
-   if (glView.holder.surface?.isValid == true) frameRateHint(glView.holder.surface, target)
+   if (holder.surface?.isValid == true) frameRateHint(holder.surface, target)
   } catch (_: Throwable) {}
   AppLog.i("Boost", "容器帧率声明 ${target}Hz（真屏当前 ${display?.refreshRate}Hz，用户指定 ${hz}Hz）")
  }
@@ -452,7 +487,9 @@ if (!settings.fpsLock) {
 }
 val tick = object : Runnable {
  override fun run() {
-  tv.text = "${renderer.currentFps()} FPS · 1%L ${renderer.low1Fps()}"
+  val r = renderer
+  tv.text = if (r == null) "直通 · ${(display?.refreshRate ?: 60f).toInt()}Hz"
+  else "${r.currentFps()} FPS · 1%L ${r.low1Fps()}"
   uiHandler.postDelayed(this, 500)
  }
 }
@@ -465,19 +502,22 @@ uiHandler.post(tick)
  private fun applyUserSettings() {
 settings.reload()
 // 画面调色：整个游戏画面过一次色彩变换（明度/对比度/饱和度/色温）
-if (settings.colorAdjust) {
- renderer.setColors(settings.adjust[0], settings.adjust[1], settings.adjust[2], settings.adjust[3])
-} else {
- renderer.setColors(0f, 0f, 0f, 0f)
+val r = renderer
+if (r != null) {
+ if (settings.colorAdjust) {
+  r.setColors(settings.adjust[0], settings.adjust[1], settings.adjust[2], settings.adjust[3])
+ } else {
+  r.setColors(0f, 0f, 0f, 0f)
+ }
+ r.setSharpness(settings.sharpness)
+ if (settings.colorAdjust) r.setVibrance(settings.vibrance) else r.setVibrance(0f)
+ if (settings.colorAdjust) r.setShadows(settings.shadows) else r.setShadows(0f)
 }
-renderer.setSharpness(settings.sharpness)
-if (settings.colorAdjust) renderer.setVibrance(settings.vibrance) else renderer.setVibrance(0f)
-if (settings.colorAdjust) renderer.setShadows(settings.shadows) else renderer.setShadows(0f)
 flipV = settings.flipV
 flipH = settings.flipH
 gyroInvert = settings.gyroInvert
-renderer.setFlip(flipH, flipV)
-if (::glView.isInitialized) glView.requestRender()
+renderer?.setFlip(flipH, flipV)
+glView?.requestRender()
  }
 
  private fun goImmersive() {
@@ -625,8 +665,8 @@ d.getRealSize(p)
 logicalW = p.x
 logicalH = p.y
 if (gyroFix) {
- renderer.setRotation(d.rotation)
- glView.requestRender()
+ renderer?.setRotation(d.rotation)
+ glView?.requestRender()
 }
  }
 

@@ -280,6 +280,13 @@ fun DisplayScreen(settings: Settings, device: DeviceInfo, modifier: Modifier = M
     HintText("实际虚拟屏：${r.w}×${r.h} · ${r.dpi} dpi" + if (r.k < settings.resScale) "（已按像素上限自动降低，避免掉帧）" else "")
    }
    SwitchRow(
+    title = "直通模式（最低延迟）",
+    summary = "虚拟屏直接输出到屏幕，由系统合成器缩放，省掉一整轮 GL 重绘，帧率最高。" +
+     "代价：滤镜、锐化、翻转和陀螺仪旋转在直通模式下不生效；与「陀螺仪修复」同时开时会自动退回 GL 渲染",
+    checked = settings.directMode,
+    onCheckedChange = { settings.directMode = it },
+   )
+   SwitchRow(
     title = "提升帧率模式",
     summary = "锁定真屏最高刷新率、开启持续性能模式、向系统声明目标帧率；更费电、更热，不能超过游戏自身的帧率上限",
     checked = settings.boostFps,
