@@ -5,25 +5,19 @@ import android.graphics.Paint
 import android.graphics.Shader
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -31,35 +25,24 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.yunduo.stretchbox.data.Settings
-import kotlin.math.roundToInt
 
 /**
- * 画面预览卡片：
- *  - 用一张示意画面（天空/地面/暗部/高饱和色块/肤色/细节线）近似展示滤镜效果
- *  - 上面的帧率小窗就是局内那个悬浮窗的替身，拖动它即可设置局内位置
- *  - 两个开关：显示帧率悬浮窗 / 局内锁定位置（锁定后不能被手指拖走，避免误触）
+ * 画面预览（只预览滤镜效果）：
+ *  - 一张 16:9 示意画面（天空/地面/暗部/高饱和色块/肤色/细节线）近似展示当前调色与锐化
+ *  - 帧率小窗的开关和位置已经独立成 [HudOverlayCard]，这里不再重复，避免两处都在改同一个设置
  *
  * 颜色变换与 GPU 管线保持同一套思路（明度→对比度→饱和度→色温→暗部），
- * 只是预览是近似结果，最终以容器里 GPU 渲染为准。
+ * 预览是近似结果，最终以容器里 GPU 渲染为准。
  */
 @Composable
 fun FilterPreviewCard(settings: Settings, modifier: Modifier = Modifier) {
     val scene = remember { buildScene().asImageBitmap() }
     val filter = if (settings.colorAdjust) buildFilter(settings) else null
-    var boxSize by remember { mutableStateOf(IntSize.Zero) }
-    var pillSize by remember { mutableStateOf(IntSize.Zero) }
-    val maxX = (boxSize.width - pillSize.width).coerceAtLeast(1)
-    val maxY = (boxSize.height - pillSize.height).coerceAtLeast(1)
 
     AppCard(modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
@@ -69,7 +52,7 @@ fun FilterPreviewCard(settings: Settings, modifier: Modifier = Modifier) {
                 fontWeight = FontWeight.SemiBold,
             )
             Text(
-                "拖动上面的小窗，就是设置局内帧率的显示位置；开关即时影响游戏容器。",
+                "拖动下面的滑块，这张示意画面会跟着变（近似效果，实际以容器内 GPU 渲染为准）。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -80,8 +63,7 @@ fun FilterPreviewCard(settings: Settings, modifier: Modifier = Modifier) {
                     .fillMaxWidth()
                     .aspectRatio(16f / 9f)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(Color.Black)
-                    .onSizeChanged { boxSize = it },
+                    .background(Color.Black),
             ) {
                 Image(
                     bitmap = scene,
@@ -98,56 +80,11 @@ fun FilterPreviewCard(settings: Settings, modifier: Modifier = Modifier) {
                         modifier = Modifier.align(Alignment.BottomStart).padding(8.dp),
                     )
                 }
-                if (settings.showFps) {
-                    Box(
-                        Modifier
-                            .offset {
-                                IntOffset(
-                                    (settings.fpsX * maxX).roundToInt(),
-                                    (settings.fpsY * maxY).roundToInt(),
-                                )
-                            }
-                            .clip(RoundedCornerShape(7.dp))
-                            .background(Color(0x96000000))
-                            .padding(horizontal = 7.dp, vertical = 3.dp)
-                            .onSizeChanged { pillSize = it }
-                            .pointerInput(settings.fpsLock, maxX, maxY) {
-                                if (settings.fpsLock) return@pointerInput
-                                detectDragGestures(
-                                    onDragEnd = { settings.save() },
-                                ) { change, drag ->
-                                    change.consume()
-                                    settings.fpsX = ((settings.fpsX * maxX + drag.x) / maxX).coerceIn(0f, 1f)
-                                    settings.fpsY = ((settings.fpsY * maxY + drag.y) / maxY).coerceIn(0f, 1f)
-                                }
-                            },
-                    ) {
-                        Text(
-                            "60 FPS · 1%L 58",
-                            color = Color(0xFF78FFA0),
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 10.sp,
-                        )
-                    }
-                }
             }
 
-            Spacer(Modifier.height(12.dp))
-            SwitchRow(
-                title = "显示帧率悬浮窗",
-                summary = "进游戏后在小窗里实时显示帧率和 1% Low",
-                checked = settings.showFps,
-                onCheckedChange = { settings.showFps = it; settings.save() },
-            )
-            SwitchRow(
-                title = "局内锁定位置",
-                summary = "锁定后小窗不能被拖走，只显示、不误触（位置仍可在上面的预览里调）",
-                checked = settings.fpsLock,
-                enabled = settings.showFps,
-                onCheckedChange = { settings.fpsLock = it; settings.save() },
-            )
+            Spacer(Modifier.height(8.dp))
             Text(
-                "预览是近似效果，实际画面由容器内 GPU 逐帧处理，不降分辨率。",
+                "帧率小窗的开关和位置在「画面」页的悬浮帧率窗里调。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

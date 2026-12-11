@@ -90,7 +90,7 @@ fun FiltersScreen(
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // ── 0. 画面预览（滤镜效果 + 帧率小窗位置）───────────────
+        // ── 0. 画面预览（只看滤镜效果；帧率小窗在「画面」页）─────
         FilterPreviewCard(settings, Modifier.fillMaxWidth())
 
         // ── 1. 当前游戏（按游戏单独保存）──────────────────────
@@ -207,6 +207,13 @@ fun FiltersScreen(
         if (settings.colorAdjust) {
             AppCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(horizontal = 4.dp, vertical = 8.dp)) {
+                    SectionTitle("精细调节")
+                    Text(
+                        "锐化也在这里调（「画面」页不再重复出现），改完即写盘、按游戏单独保存。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                    )
                     SliderRow(
                         title = "明度",
                         valueText = (settings.adjust[0] * 100).roundToInt().toString(),
