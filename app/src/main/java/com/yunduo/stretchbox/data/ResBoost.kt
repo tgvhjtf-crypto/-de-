@@ -20,6 +20,6 @@ object ResBoost {
   return Result(even(w * kk), even(h * kk), Math.round(dpi * kk), kk)
  }
 
- /** 可选倍率 */
- val SCALES = listOf(1f to "关", 1.25f to "1.25×", 1.5f to "1.5×", 2f to "2×")
+ /** 可选倍率：创建虚拟屏时直接按这个尺寸申请（不是渲染后放大），所以画面是真清晰 */
+ val SCALES = listOf(1f to "跟随真屏", 1.25f to "1.25×", 1.5f to "1.5×", 2f to "2×")
 }

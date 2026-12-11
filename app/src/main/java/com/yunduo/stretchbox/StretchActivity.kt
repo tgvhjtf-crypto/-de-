@@ -146,6 +146,15 @@ ResBoost.apply(vdW, vdH, dpi, settings.resScale).let { vdW = it.w; vdH = it.h; d
 if (settings.boostFps && hz == 0) {
  hz = (display?.supportedModes?.maxOfOrNull { it.refreshRate } ?: 0f).toInt()
 }
+// 用户选的档位这台设备如果没有，落到最接近的支持档，避免系统直接退回 60Hz
+if (hz > 0) {
+ val modes = display?.supportedModes?.map { Math.round(it.refreshRate) }?.distinct() ?: emptyList()
+ if (modes.isNotEmpty() && hz !in modes) {
+  val nearest = modes.minByOrNull { kotlin.math.abs(it - hz) } ?: hz
+  android.util.Log.w("Stretch", "设备没有 ${hz}Hz 档位，改用最接近的 ${nearest}Hz（支持：${modes.sorted()}）")
+  hz = nearest
+ }
+}
 
 AppLog.init(this)
 FpsRecorder.start(pkg)

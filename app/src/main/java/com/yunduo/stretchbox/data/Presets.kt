@@ -28,7 +28,5 @@ val COLOR_FILTERS = listOf(
  ColorFilterPreset("柔和", floatArrayOf(0.03f, -0.10f, -0.05f, 0.15f, 0f)),
 )
 
-/** 请求的虚拟屏帧率：0 表示自动 */
-val REFRESH_RATES = listOf(0 to "自动", 120 to "120 Hz", 144 to "144 Hz", 165 to "165 Hz", 185 to "185 Hz")
-
-fun refreshRateLabel(hz: Int): String = REFRESH_RATES.firstOrNull { it.first == hz }?.second ?: "自动"
+/** 请求的虚拟屏帧率：0 表示自动（跟随真屏最高） */
+fun refreshRateLabel(hz: Int): String = if (hz <= 0) "自动" else "$hz Hz"

@@ -13,6 +13,8 @@ data class DeviceInfo(
  val densityDpi: Int,
  val maxRefreshRate: Float,
  val appVersion: String,
+ /** 这台设备真实支持的刷新率档位（去重、升序），用于帧率选项动态生成 */
+ val refreshRates: List<Int> = emptyList(),
 ) {
  companion object {
 @Suppress("DEPRECATION")
@@ -31,6 +33,12 @@ fun read(activity: Activity): DeviceInfo {
  } catch (_: Throwable) {
   null
  }
+ val rates = activity.display?.supportedModes
+  ?.map { Math.round(it.refreshRate) }
+  ?.filter { it in 30..240 }
+  ?.distinct()
+  ?.sorted()
+  ?: emptyList()
  return DeviceInfo(
   model = model,
   androidVersion = "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
@@ -39,6 +47,7 @@ fun read(activity: Activity): DeviceInfo {
   densityDpi = activity.resources.displayMetrics.densityDpi,
   maxRefreshRate = hz,
   appVersion = version ?: "?",
+  refreshRates = rates.ifEmpty { listOf(Math.round(hz)) },
  )
 }
  }

@@ -24,7 +24,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.yunduo.stretchbox.data.DeviceInfo
-import com.yunduo.stretchbox.data.REFRESH_RATES
 import com.yunduo.stretchbox.data.RatioControl
 import com.yunduo.stretchbox.data.RatioMath
 import com.yunduo.stretchbox.data.ResBoost
@@ -101,7 +100,7 @@ fun DisplayScreen(settings: Settings, device: DeviceInfo, modifier: Modifier = M
                 NumberField("DPI", settings.dpiText, { settings.dpiText = it }, Modifier.weight(1f))
             }
             Spacer(Modifier.height(6.dp))
-            HintText("清晰度倍率：把虚拟屏按倍率超采样，DPI 同步放大，界面大小不变、画面更细腻。倍率越高越吃 GPU。")
+            HintText("虚拟屏分辨率：这三档是创建虚拟屏时直接按更大的尺寸申请（不是先渲染再放大），所以是真的更清晰。档位越高越吃 GPU。")
             ChipRow(
                 items = ResBoost.SCALES,
                 isSelected = { it.first == settings.resScale },
@@ -118,7 +117,7 @@ fun DisplayScreen(settings: Settings, device: DeviceInfo, modifier: Modifier = M
                         if (r.k < settings.resScale) "（已按像素上限自动降低，避免掉帧）" else "",
                 )
             }
-            HintText("画面糊：先把上面的「清晰度倍率」开到 1.25×（超采样，界面大小不变，只是更清晰）；如果掉帧明显，就调回「关」，或去「渲染方式」打开直通模式。")
+            HintText("画面糊：把上面的分辨率档位调到 1.5× 或 2×（同样只是申请更大的虚拟屏，不需要缩放补偿）；如果掉帧明显，就回到「跟随真屏」，或去「渲染方式」打开直通模式。")
             Spacer(Modifier.height(8.dp))
         }
 
@@ -126,19 +125,23 @@ fun DisplayScreen(settings: Settings, device: DeviceInfo, modifier: Modifier = M
         AppCard {
             SectionTitle("帧率")
             HintText("虚拟屏的目标帧率。「自动」= 跟随真屏最高刷新率；游戏里实际跑多少，看悬浮帧率窗。")
+            val rates = remember(device) { listOf(0) + device.refreshRates.distinct().sorted() }
             ChipRow(
-                items = REFRESH_RATES,
-                isSelected = { it.first == settings.refreshHz },
-                label = { it.second },
-                onClick = { settings.refreshHz = it.first },
+                items = rates,
+                isSelected = { it == settings.refreshHz },
+                label = { if (it == 0) "自动（最高）" else "$it Hz" },
+                onClick = { settings.refreshHz = it },
             )
+            if (settings.refreshHz > 0 && settings.refreshHz !in device.refreshRates) {
+                HintText("这台设备没有 ${settings.refreshHz}Hz 档位，虚拟屏会用最接近的一档")
+            }
             SwitchRow(
                 title = "提升帧率模式",
                 summary = "锁定真屏最高刷新率、开启持续性能调度，并一直向系统声明目标帧率；更费电更热，不会超过游戏自身的帧率上限",
                 checked = settings.boostFps,
                 onCheckedChange = { settings.boostFps = it },
             )
-            HintText("帧率上不去时，先确认两件事：真屏是不是真的在高刷（下面那张卡），以及运行日志里「虚拟屏=?Hz」这个数——它才是游戏被允许跑到的上限，比 CPU/GPU 占用更能说明问题。")
+            HintText("帧率上不去时，先确认两件事：真屏是不是真的在高刷（下面那张卡），以及运行日志里「虚拟屏=?Hz」这个数——它才是游戏被允许跑到的上限，比 CPU/GPU 占用更能说明问题。上面的档位是按这台设备真实支持的模式生成的（60/90/120/144/165/185 有多少就显示多少）。")
             Spacer(Modifier.height(8.dp))
         }
 
