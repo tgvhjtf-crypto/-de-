@@ -78,25 +78,7 @@ jobs:
           gradle-version: 8.7
 
       - name: Build release APK
-        run: |
-          set -o pipefail
-          gradle assembleRelease --no-daemon --stacktrace 2>&1 | tee /tmp/build.log
-
-      - name: Dump build errors (temporary)
-        if: failure()
-        run: |
-          set +e
-          {
-            echo "# CI build errors"
-            echo '```'
-            grep -nE "^e: |error:|Unresolved|FAILED|Execution failed|Caused by|What went wrong" /tmp/build.log | head -80
-            echo '```'
-          } > ci-errors.md
-          git config user.name ci-bot
-          git config user.email ci-bot@local
-          git add ci-errors.md
-          git commit -m "ci: build errors [skip ci]"
-          git push origin HEAD:main
+        run: gradle assembleRelease --no-daemon --stacktrace
 
       - name: Verify APK signature
         run: |
