@@ -200,13 +200,19 @@ if (settings.directMode && !directMode) {
 val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
 if (directMode) {
  val sv = android.view.SurfaceView(this)
+ // 关键：把 SurfaceView 的缓冲区固定为虚拟屏尺寸 vdW×vdH。
+ // 不设的话缓冲默认等于真屏大小，VirtualDisplay 输出进去会被系统等比缩放并留一大块黑边（看着像没拉伸）。
+ // 设成 vdW×vdH 后，VirtualDisplay 严丝合缝填满缓冲，再由 SurfaceFlinger 直接非等比拉伸铺满整个屏幕。
+ sv.holder.setFixedSize(vdW, vdH)
  sv.holder.addCallback(object : android.view.SurfaceHolder.Callback {
   override fun surfaceCreated(h: android.view.SurfaceHolder) {
+   h.setFixedSize(vdW, vdH)
    frameRateHint(h.surface, targetRefreshHz())
    onOutputSurfaceReady(h.surface)
   }
   override fun surfaceChanged(h: android.view.SurfaceHolder, f: Int, w: Int, hh: Int) {
    frameRateHint(h.surface, targetRefreshHz())
+   AppLog.i("Direct", "直通缓冲 ${w}x$hh → 拉伸铺满 ${sv.width}x${sv.height}")
   }
   override fun surfaceDestroyed(h: android.view.SurfaceHolder) {
    thread { try { ServiceClient.service?.setSurface(null) } catch (_: Throwable) {} }
@@ -215,7 +221,7 @@ if (directMode) {
  sv.setOnTouchListener { v, ev -> forwardTouch(v, ev); true }
  directView = sv
  root.addView(sv, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
- AppLog.i("Stretch", "直通模式：虚拟屏直接输出，系统缩放（无滤镜/锐化/翻转）")
+ AppLog.i("Stretch", "直通模式：缓冲固定 ${vdW}x$vdH，系统硬件拉伸铺满（无滤镜/锐化/翻转）")
 } else {
  // 陀螺仪修复模式下虚拟屏是竖屏，缓冲区宽高对调
  val r = StretchRenderer(if (gyroFix) vdH else vdW, if (gyroFix) vdW else vdH) { s -> onOutputSurfaceReady(s) }

@@ -158,7 +158,7 @@ fun DisplayScreen(settings: Settings, device: DeviceInfo, modifier: Modifier = M
                 onCheckedChange = { settings.directMode = it },
             )
             if (settings.directMode) {
-                HintText("直通模式已开启：滤镜、锐化、翻转、陀螺仪旋转都不生效（和「陀螺仪修复」同开时会自动退回 GL 渲染）")
+                HintText("直通模式已开启：滤镜、锐化、翻转、陀螺仪旋转都不生效（和「陀螺仪修复」同开时会自动退回 GL 渲染）。如果个别机型直通下仍有黑边，关闭直通即可强制铺满。")
             }
             SwitchRow(
                 title = "上下翻转",
