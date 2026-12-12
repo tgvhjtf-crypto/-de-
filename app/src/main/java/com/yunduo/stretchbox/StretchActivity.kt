@@ -78,6 +78,10 @@ const val EXTRA_GYRO_FIX = "gyroFix"
  @Volatile private var logicalH = 0
  private var gyroLog = ""
  private var lastVdRot = -1
+ /** 上一次真正下发旋转命令的时间：传感器与 DisplayListener 会连续报同一方向，用它做防抖 */
+ private var lastVdAppliedAt = 0L
+ /** 传感器最近一次报方向的时间（用于压掉 DisplayListener 的重复/相反方向） */
+ private var lastSensorRotAt = 0L
 
  @Volatile private var displayId = -1
  private var launched = false
@@ -125,11 +129,11 @@ override fun run() {
   }
  }
 
- /** 兜底：每 2 秒对一次设置（上下文重建、被系统回收等极端情况下也能自己恢复，不用点一下屏幕） */
+ /** 兜底：每 800ms 对一次设置（上下文重建、被系统回收、别处把值清零等极端情况下也能自己恢复，不用点一下屏幕） */
  private val visualTick = object : Runnable {
   override fun run() {
    applyUserSettings()
-   uiHandler.postDelayed(this, 2000)
+   uiHandler.postDelayed(this, 800)
   }
  }
  private var outputSurface: Surface? = null
@@ -140,7 +144,10 @@ override fun onDisplayAdded(id: Int) {}
 override fun onDisplayRemoved(id: Int) {}
 override fun onDisplayChanged(id: Int) {
  if (id == displayId) syncDisplayState()
- else if (gyroFix && id == (display?.displayId ?: -1)) applyVdRotation()   // 真屏转向时，虚拟屏跟着转
+ // 真屏转向时让虚拟屏跟着转；但如果传感器刚刚报过方向，就以传感器为准，避免两路来回打架（画面会转一圈）
+ else if (gyroFix && id == (display?.displayId ?: -1) &&
+  android.os.SystemClock.elapsedRealtime() - lastSensorRotAt > 1500
+ ) applyVdRotation()
 }
  }
 
@@ -544,6 +551,12 @@ settings.reloadVisual()
 // 画面调色：整个游戏画面过一次色彩变换（明度/对比度/饱和度/色温）
 val r = renderer
 if (r != null) {
+ // 自检：设置是「开着滤镜」但渲染器里的值全为零 → 说明中途被别的路径清零了，这里自动拉回来
+ if (settings.colorAdjust && r.stateColors().all { it == 0f } &&
+  (settings.adjust.any { it != 0f } || settings.vibrance != 0f || settings.shadows != 0f)
+ ) {
+  AppLog.w("Filter", "检测到滤镜值被清零，自动恢复（调色=${settings.colorAdjust} 锐化=${settings.sharpness}）")
+ }
  if (settings.colorAdjust) {
   r.setColors(settings.adjust[0], settings.adjust[1], settings.adjust[2], settings.adjust[3])
  } else {
@@ -713,8 +726,13 @@ d.getRealSize(p)
 logicalW = p.x
 logicalH = p.y
 if (gyroFix) {
- renderer?.setRotation(d.rotation)
- glView?.requestRender()
+ // 只在 1/3（两个横屏方向）时才改渲染旋转：旋转过程中系统会短暂报 0/2，
+ // 如果照着 0/2 去转，画面会先转 90° 再转回来，看起来就像「转了一圈」
+ val rot = d.rotation
+ if (rot == 1 || rot == 3) {
+  renderer?.setRotation(rot)
+  glView?.requestRender()
+ }
 }
  }
 
@@ -731,6 +749,10 @@ val s = ServiceClient.service ?: return
 if (id < 0 || !gyroFix) return
 val rot = if (fromSensor in 1..3) (if (gyroInvert) 4 - fromSensor else fromSensor) else desiredVdRotation()
 if (rot == lastVdRot) return
+// 防抖：传感器和 DisplayListener 会先后报同一个方向，太快连发会让画面「转一圈」
+val now = android.os.SystemClock.elapsedRealtime()
+if (now - lastVdAppliedAt < 600) return
+lastVdAppliedAt = now
 lastVdRot = rot
 thread { try { s.setDisplayRotation(id, rot) } catch (_: Throwable) {} }
  }
@@ -749,6 +771,7 @@ thread { try { s.setDisplayRotation(id, rot) } catch (_: Throwable) {} }
     }
     if (landscape != lastLandscape) {
      lastLandscape = landscape
+     lastSensorRotAt = android.os.SystemClock.elapsedRealtime()
      applyVdRotation(landscape)   // 直接用传感器方向，不等滞后的 DisplayListener
     }
    }

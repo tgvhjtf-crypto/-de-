@@ -178,6 +178,11 @@ if (SystemClock.elapsedRealtime() - lastFrameAt > 1500) 0 else fpsValue
  fun low1Fps(): Int =
 if (SystemClock.elapsedRealtime() - lastFrameAt > 1500) 0 else low1FpsValue
 
+ /** 当前着色器里实际生效的画面参数（明度/对比/饱和/色温/vibrance/暗部/锐化），用于自检是否被清零 */
+ fun stateColors(): FloatArray = floatArrayOf(
+  brightness, contrast, saturation, warmth, vibrance, shadows, sharp,
+ )
+
  override fun onFrameAvailable(st: SurfaceTexture) {
 val nowNs = SystemClock.elapsedRealtimeNanos()
 val now = nowNs / 1_000_000L

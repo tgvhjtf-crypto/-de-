@@ -6,7 +6,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.yunduo.stretchbox.data.DeviceInfo
 import com.yunduo.stretchbox.data.Settings
@@ -40,6 +42,8 @@ fun AdvancedScreen(
     onOpenTools: () -> Unit = {},
 ) {
     val monetOk = android.os.Build.VERSION.SDK_INT >= 31
+    val ctx = LocalContext.current
+    val fingerprint = remember { certSha256(ctx) }
 
     AdaptiveColumn(
         modifier = modifier
@@ -218,6 +222,16 @@ fun AdvancedScreen(
                 summary = device.appVersion,
             )
             ClickRow(
+                title = "开源地址",
+                summary = "github.com/tgvhjtf-crypto/-de-（点一下用浏览器打开）",
+                onClick = { openUrl(ctx, "https://github.com/tgvhjtf-crypto/-de-") },
+            )
+            ClickRow(
+                title = "签名指纹（核对官方版本）",
+                summary = fingerprint + "（点一下复制，和作者公布的一致才是官方包）",
+                onClick = { onCopy(fingerprint) },
+            )
+            ClickRow(
                 title = "更新日志",
                 summary = null,
                 onClick = { settings.showChangelog = true },
@@ -232,6 +246,7 @@ fun AdvancedScreen(
                 summary = "支持开发，感谢你的鼓励",
                 onClick = { settings.showSponsor = true },
             )
+            HintText("本项目以 GPL-3.0 开源：可以自由使用、修改，但分发时必须同样开源并保留版权声明。名称和图标不在授权范围内，二次分发请改名换图标。非官方渠道的付费版本与本项目无关，也不是上面的官方签名。")
             Spacer(Modifier.height(8.dp))
         }
 
@@ -248,4 +263,31 @@ fun AdvancedScreen(
 
         Spacer(Modifier.height(16.dp))
     }
+}
+
+/** 用浏览器打开链接；打不开就把链接显示出来，方便手动复制 */
+private fun openUrl(ctx: android.content.Context, url: String) {
+    try {
+        ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)))
+    } catch (_: Throwable) {
+        android.widget.Toast.makeText(ctx, url, android.widget.Toast.LENGTH_LONG).show()
+    }
+}
+
+/** 本机安装包的签名证书 SHA-256 指纹：盗版/重签包这里会不一样，用户可据此辨认官方版本 */
+private fun certSha256(ctx: android.content.Context): String = try {
+    val info = ctx.packageManager.getPackageInfo(
+        ctx.packageName,
+        android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES,
+    )
+    val cert = info.signingInfo?.apkContentsSigners?.firstOrNull()
+    if (cert == null) {
+        "读取失败"
+    } else {
+        java.security.MessageDigest.getInstance("SHA-256")
+            .digest(cert.toByteArray())
+            .joinToString(":") { "%02X".format(it) }
+    }
+} catch (_: Throwable) {
+    "读取失败"
 }
