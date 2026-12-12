@@ -23,7 +23,7 @@ import com.yunduo.stretchbox.ui.components.SliderRow
 import com.yunduo.stretchbox.ui.components.SwitchRow
 import kotlin.math.roundToInt
 
-const val FEEDBACK_GROUP = "1132886263"
+const val FEEDBACK_GROUP = "119723570"
 
 /**
  * 「设置」页。一卡一主题：
@@ -238,7 +238,7 @@ fun AdvancedScreen(
             )
             ClickRow(
                 title = "反馈 bug，获取最新版",
-                summary = "QQ 群：$FEEDBACK_GROUP（点击复制群号）",
+                summary = "QQ 三群：$FEEDBACK_GROUP（点击复制群号）",
                 onClick = { onCopy(FEEDBACK_GROUP) },
             )
             ClickRow(
