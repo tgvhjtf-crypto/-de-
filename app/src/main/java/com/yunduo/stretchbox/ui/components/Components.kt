@@ -287,6 +287,7 @@ fun SliderRow(
  onValueChange: (Float) -> Unit,
  valueRange: ClosedFloatingPointRange<Float>,
  modifier: Modifier = Modifier,
+ steps: Int = 0,
 ) {
  Column(modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -301,7 +302,7 @@ Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
   color = MaterialTheme.colorScheme.primary,
  )
 }
-Slider(value = value, onValueChange = onValueChange, valueRange = valueRange)
+Slider(value = value, onValueChange = onValueChange, valueRange = valueRange, steps = steps)
  }
 }
 

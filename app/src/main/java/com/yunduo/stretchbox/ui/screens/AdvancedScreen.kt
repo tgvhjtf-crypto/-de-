@@ -222,6 +222,10 @@ fun AdvancedScreen(
                 summary = device.appVersion,
             )
             ClickRow(
+                title = "特别鸣谢（赞助）",
+                summary = "LuxJ_，光汐",
+            )
+            ClickRow(
                 title = "开源地址",
                 summary = "github.com/tgvhjtf-crypto/-de-（点一下用浏览器打开）",
                 onClick = { openUrl(ctx, "https://github.com/tgvhjtf-crypto/-de-") },

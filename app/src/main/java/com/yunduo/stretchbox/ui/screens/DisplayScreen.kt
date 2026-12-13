@@ -100,12 +100,14 @@ fun DisplayScreen(settings: Settings, device: DeviceInfo, modifier: Modifier = M
                 NumberField("DPI", settings.dpiText, { settings.dpiText = it }, Modifier.weight(1f))
             }
             Spacer(Modifier.height(6.dp))
-            HintText("虚拟屏分辨率：这三档是创建虚拟屏时直接按更大的尺寸申请（不是先渲染再放大），所以是真的更清晰。档位越高越吃 GPU。")
-            ChipRow(
-                items = ResBoost.SCALES,
-                isSelected = { it.first == settings.resScale },
-                label = { it.second },
-                onClick = { settings.resScale = it.first },
+            HintText("清晰度倍率：把虚拟屏按倍率超采样，DPI 同步放大，界面大小不变、画面更细腻。按需滑动，越高越吃 GPU。")
+            SliderRow(
+                title = "清晰度倍率",
+                valueText = if (settings.resScale <= 1.01f) "跟随真屏" else "%.2f×".format(settings.resScale),
+                value = settings.resScale,
+                onValueChange = { settings.resScale = it },
+                valueRange = 0.5f..4f,
+                steps = ((4f - 0.5f) / 0.05f).roundToInt() - 1,
             )
             val w = settings.widthText.toIntOrNull()
             val h = settings.heightText.toIntOrNull()
@@ -117,7 +119,7 @@ fun DisplayScreen(settings: Settings, device: DeviceInfo, modifier: Modifier = M
                         if (r.k < settings.resScale) "（已按像素上限自动降低，避免掉帧）" else "",
                 )
             }
-            HintText("画面糊：把上面的分辨率档位调到 1.5× 或 2×（同样只是申请更大的虚拟屏，不需要缩放补偿）；如果掉帧明显，就回到「跟随真屏」，或去「渲染方式」打开直通模式。")
+            HintText("画面糊：先把上面的清晰度倍率滑块往右拖（1.5× 到 3× 按需调节）；如果掉帧明显，就滑回左侧，或去「渲染方式」打开直通模式。")
             Spacer(Modifier.height(8.dp))
         }
 
