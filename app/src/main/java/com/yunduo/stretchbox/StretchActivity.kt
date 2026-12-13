@@ -106,7 +106,13 @@ override fun run() {
 override fun run() {
  val vdHz = try { ServiceClient.service?.displayRefreshRate(displayId) ?: 0f } catch (_: Throwable) { 0f }
  val target = targetRefreshHz()
- AppLog.i("状态", "帧率=${renderer?.currentFps() ?: 0} 1%L=${renderer?.low1Fps() ?: 0} 直通=$directMode displayId=$displayId 虚拟屏=${vdHz}Hz 真屏=${display?.refreshRate}Hz 目标=${target}Hz")
+ val fps = renderer?.currentFps() ?: 0
+ val low1 = renderer?.low1Fps() ?: 0
+ AppLog.i(
+  "状态",
+  if (directMode) "直通（GL FPS 不可测）displayId=$displayId 虚拟屏=${vdHz}Hz 真屏=${display?.refreshRate}Hz 目标=${target}Hz"
+  else "帧率=$fps 1%L=$low1 直通=false displayId=$displayId 虚拟屏=${vdHz}Hz 真屏=${display?.refreshRate}Hz 目标=${target}Hz"
+ )
  if (!hzChecked) {
   hzChecked = true
   if (vdHz > 0f && target >= 90 && vdHz < target * 0.9f) {
@@ -541,8 +547,12 @@ if (!settings.fpsLock) {
 val tick = object : Runnable {
  override fun run() {
   val r = renderer
-  tv.text = if (r == null) "直通 · ${(display?.refreshRate ?: 60f).toInt()}Hz"
-  else "${r.currentFps()} FPS · 1%L ${r.low1Fps()}"
+  tv.text = if (r == null) {
+   // 直通模式没有 GL 采样点，这里只显示屏幕刷新率，不冒充游戏 FPS
+   "直通 · 屏幕 ${(display?.refreshRate ?: 60f).toInt()}Hz"
+  } else {
+   "${r.currentFps()} FPS · 1%L ${r.low1Fps()}"
+  }
   uiHandler.postDelayed(this, 500)
  }
 }
@@ -564,13 +574,13 @@ if (r != null) {
   AppLog.w("Filter", "检测到滤镜值被清零，自动恢复（调色=${settings.colorAdjust} 锐化=${settings.sharpness}）")
  }
  if (settings.colorAdjust) {
-  r.setColors(settings.adjust[0], settings.adjust[1], settings.adjust[2], settings.adjust[3])
+  r.setAll(
+   settings.adjust[0], settings.adjust[1], settings.adjust[2], settings.adjust[3],
+   settings.vibrance, settings.shadows, settings.sharpness,
+  )
  } else {
-  r.setColors(0f, 0f, 0f, 0f)
+  r.setAll(0f, 0f, 0f, 0f, 0f, 0f, settings.sharpness)
  }
- r.setSharpness(settings.sharpness)
- if (settings.colorAdjust) r.setVibrance(settings.vibrance) else r.setVibrance(0f)
- if (settings.colorAdjust) r.setShadows(settings.shadows) else r.setShadows(0f)
 }
 flipV = settings.flipV
 flipH = settings.flipH
@@ -702,10 +712,18 @@ val out = MotionEvent.obtain(
  InputDevice.SOURCE_TOUCHSCREEN, ev.flags
 )
  touchHandler.post {
-  try { svc.injectTouch(id, out) } catch (_: Throwable) {} finally {
-   out.recycle()
+   try {
+    val t0 = android.os.SystemClock.elapsedRealtimeNanos()
+    svc.injectTouch(id, out)
+    val dt = (android.os.SystemClock.elapsedRealtimeNanos() - t0) / 1_000_000.0
+    // 只在异常慢时记录，避免高频 ACTION_MOVE 刷爆日志
+    if (dt > 33.0) {
+     AppLog.w("Touch", "注入耗时 ${dt}ms（>33ms，可能有卡顿感）")
+    }
+   } catch (_: Throwable) {} finally {
+    out.recycle()
+   }
   }
- }
  }
 
  private fun sendKey(code: Int) {

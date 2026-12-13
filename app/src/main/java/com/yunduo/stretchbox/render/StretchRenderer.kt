@@ -37,14 +37,21 @@ class StretchRenderer(
  private var aPos = 0
  private var aUV = 0
 
- @Volatile private var brightness = 0f
- @Volatile private var contrast = 0f
- @Volatile private var saturation = 0f
- @Volatile private var warmth = 0f
- @Volatile private var vibrance = 0f
- @Volatile private var shadows = 0f
- @Volatile private var sharp = 0f
- @Volatile private var rotation = 0
+ /**
+ * 画面参数快照（不可变）：明度/对比/饱和/色温/Vibrance/暗部/锐化 七项一次替换。
+ * 以前七个 @Volatile 字段各自更新，渲染线程可能读到「新明度+旧饱和度」的半新半旧组合，
+ * 表现就是画面闪一下、滤镜跳变；现在一帧只读一个完整快照，参数永远自洽。
+ */
+private class ColorState(
+ val b: Float, val c: Float, val s: Float, val w: Float,
+ val v: Float, val sh: Float, val sharp: Float,
+) {
+ fun same(o: ColorState): Boolean =
+  b == o.b && c == o.c && s == o.s && w == o.w && v == o.v && sh == o.sh && sharp == o.sharp
+}
+
+@Volatile private var colors = ColorState(0f, 0f, 0f, 0f, 0f, 0f, 0f)
+@Volatile private var rotation = 0
  @Volatile private var flipV = false
  @Volatile private var flipH = false
  @Volatile private var geometryDirty = true
@@ -61,12 +68,32 @@ ByteBuffer.allocateDirect(v.size * 4).order(ByteOrder.nativeOrder())
  fun setView(v: GLSurfaceView) { view = v }
 
  fun setColors(b: Float, c: Float, s: Float, w: Float) {
-brightness = b; contrast = c; saturation = s; warmth = w
+updateColors(b = b, c = c, s = s, w = w)
  }
 
- fun setVibrance(v: Float) { vibrance = v }
- fun setShadows(v: Float) { shadows = v }
- fun setSharpness(v: Float) { sharp = v }
+ /** 一次给全七个值：只产生一次快照替换，比逐项 set 更不容易出现半新半旧 */
+ fun setAll(b: Float, c: Float, s: Float, w: Float, v: Float, sh: Float, sharp: Float) {
+  val n = ColorState(b, c, s, w, v, sh, sharp)
+  if (!n.same(colors)) colors = n
+ }
+
+ fun setVibrance(v: Float) = updateColors(v = v)
+ fun setShadows(v: Float) = updateColors(sh = v)
+ fun setSharpness(v: Float) = updateColors(sharp = v)
+
+ /** 换一个完整快照：只有某个字段真变了才换对象，避免无谓的引用替换 */
+ private fun updateColors(
+  b: Float = colors.b,
+  c: Float = colors.c,
+  s: Float = colors.s,
+  w: Float = colors.w,
+  v: Float = colors.v,
+  sh: Float = colors.sh,
+  sharp: Float = colors.sharp,
+ ) {
+  val n = ColorState(b, c, s, w, v, sh, sharp)
+  if (!n.same(colors)) colors = n
+ }
 
  fun setRotation(r: Int) {
 val nr = r and 3
@@ -144,14 +171,15 @@ if (geometryDirty) {
 }
 
 GLES20.glUseProgram(program)
+val cs = colors
 GLES20.glUniformMatrix4fv(uTexMatrix, 1, false, texMatrix, 0)
-GLES20.glUniform1f(uBrightness, brightness)
-GLES20.glUniform1f(uContrast, contrast)
-GLES20.glUniform1f(uSaturation, saturation)
-GLES20.glUniform1f(uWarmth, warmth)
-GLES20.glUniform1f(uVibrance, vibrance)
-GLES20.glUniform1f(uShadows, shadows)
-GLES20.glUniform1f(uSharp, sharp)
+GLES20.glUniform1f(uBrightness, cs.b)
+GLES20.glUniform1f(uContrast, cs.c)
+GLES20.glUniform1f(uSaturation, cs.s)
+GLES20.glUniform1f(uWarmth, cs.w)
+GLES20.glUniform1f(uVibrance, cs.v)
+GLES20.glUniform1f(uShadows, cs.sh)
+GLES20.glUniform1f(uSharp, cs.sharp)
 GLES20.glUniform2f(uTexel, 1f / bufW, 1f / bufH)
 
 GLES20.glEnableVertexAttribArray(aPos)
@@ -179,9 +207,10 @@ if (SystemClock.elapsedRealtime() - lastFrameAt > 1500) 0 else fpsValue
 if (SystemClock.elapsedRealtime() - lastFrameAt > 1500) 0 else low1FpsValue
 
  /** 当前着色器里实际生效的画面参数（明度/对比/饱和/色温/vibrance/暗部/锐化），用于自检是否被清零 */
- fun stateColors(): FloatArray = floatArrayOf(
-  brightness, contrast, saturation, warmth, vibrance, shadows, sharp,
- )
+ fun stateColors(): FloatArray {
+  val cs = colors
+  return floatArrayOf(cs.b, cs.c, cs.s, cs.w, cs.v, cs.sh, cs.sharp)
+ }
 
  override fun onFrameAvailable(st: SurfaceTexture) {
 val nowNs = SystemClock.elapsedRealtimeNanos()
