@@ -242,7 +242,7 @@ fun AdvancedScreen(
             )
             ClickRow(
                 title = "反馈 bug，获取最新版",
-                summary = "QQ 三群：$FEEDBACK_GROUP（点击复制群号）",
+                summary = "QQ 新群：$FEEDBACK_GROUP（点击复制群号）",
                 onClick = { onCopy(FEEDBACK_GROUP) },
             )
             ClickRow(
