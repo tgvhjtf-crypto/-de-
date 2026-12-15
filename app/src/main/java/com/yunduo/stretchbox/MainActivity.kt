@@ -18,6 +18,8 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import com.yunduo.stretchbox.ui.appearance.AppearanceStore
+import com.yunduo.stretchbox.ui.appearance.AppearanceStoreHolder
 import com.yunduo.stretchbox.data.AppInfo
 import com.yunduo.stretchbox.data.AppRepository
 import com.yunduo.stretchbox.data.DeviceInfo
@@ -84,6 +86,7 @@ enableEdgeToEdge(
 )
 
 settings = Settings(this)
+AppearanceStoreHolder.store = AppearanceStore(applicationContext)
 device = DeviceInfo.read(this)
 if (savedInstanceState == null) handleModuleIntent(intent)
 if (settings.changelogSeen != device.appVersion && com.yunduo.stretchbox.data.Changelog.read(this).isNotBlank()) {

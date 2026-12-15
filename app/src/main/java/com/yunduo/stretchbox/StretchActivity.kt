@@ -24,6 +24,9 @@ import android.widget.FrameLayout
 import android.widget.Toast
 import com.yunduo.stretchbox.data.Settings
 import com.yunduo.stretchbox.data.ResBoost
+import androidx.compose.ui.platform.ComposeView
+import com.yunduo.stretchbox.ui.appearance.AppearanceStoreHolder
+import com.yunduo.stretchbox.ui.appearance.CrosshairOverlay
 import com.yunduo.stretchbox.render.StretchRenderer
 import com.yunduo.stretchbox.shizuku.ServiceClient
 import com.yunduo.stretchbox.util.AppLog
@@ -246,6 +249,15 @@ if (directMode) {
  root.addView(gv, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
 }
 setContentView(root)
+
+val crosshairConfig = AppearanceStoreHolder.store?.loadAppearance()?.crosshair
+if (crosshairConfig != null && crosshairConfig.enabled) {
+ val cv = ComposeView(this).apply {
+  setContent { CrosshairOverlay(crosshairConfig) }
+ }
+ root.addView(cv, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+ AppLog.i("Stretch", "加载图片准星 (size=${crosshairConfig.sizeDp}dp alpha=${crosshairConfig.alpha})")
+}
 
 if (settings.showLog) setupLogPanel(root)
 uiHandler.postDelayed(statusTick, 3000)

@@ -40,6 +40,7 @@ fun AdvancedScreen(
     onCopy: (String) -> Unit,
     modifier: Modifier = Modifier,
     onOpenTools: () -> Unit = {},
+    onOpenAppearance: () -> Unit = {},
 ) {
     val monetOk = android.os.Build.VERSION.SDK_INT >= 31
     val ctx = LocalContext.current
@@ -125,7 +126,12 @@ fun AdvancedScreen(
 
         // ---------- 4. 工具与监控（原底部「工具箱」入口） ----------
         AppCard {
-            SectionTitle("工具")
+            SectionTitle("个性化与工具")
+            ClickRow(
+                title = "外观与全局背景",
+                summary = "自定义准星图片、应用背景、沉浸透明化",
+                onClick = onOpenAppearance,
+            )
             ClickRow(
                 title = "工具箱与监控",
                 summary = "监控概览、屏幕测试、诊断包、恢复比例、备忘",

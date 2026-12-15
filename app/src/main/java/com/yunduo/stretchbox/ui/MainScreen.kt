@@ -39,6 +39,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -56,6 +57,11 @@ import com.yunduo.stretchbox.data.AppInfo
 import com.yunduo.stretchbox.data.DeviceInfo
 import com.yunduo.stretchbox.data.Settings
 import com.yunduo.stretchbox.shizuku.ShizukuState
+import com.yunduo.stretchbox.ui.appearance.AppearanceConfig
+import com.yunduo.stretchbox.ui.appearance.AppearanceSettingsScreen
+import com.yunduo.stretchbox.ui.appearance.AppearanceStoreHolder
+import com.yunduo.stretchbox.ui.appearance.CrosshairStudioScreen
+import com.yunduo.stretchbox.ui.appearance.GlobalAppearanceBackground
 import com.yunduo.stretchbox.ui.screens.AdvancedScreen
 import com.yunduo.stretchbox.ui.screens.DisplayScreen
 import com.yunduo.stretchbox.ui.screens.HomeScreen
@@ -82,6 +88,8 @@ private val TABS = listOf(
 
 /** 工具与监控是二级页，从「设置 → 工具」进入；编号比 Tab 大，用来决定切换动画方向 */
 private const val PAGE_TOOLS = 20
+private const val PAGE_APPEARANCE = 21
+private const val PAGE_CROSSHAIR = 22
 
 /** 有新版本时，设置入口右上角显示红点（仿 KernelSU） */
 @Composable
@@ -122,14 +130,32 @@ fun MainScreen(
     val inSub = page >= PAGE_TOOLS
     val tabIndex = if (inSub) TABS.lastIndex else page.coerceIn(0, TABS.lastIndex)
     val hasUpdate = settings.updateAvailable.isNotEmpty() || settings.updateSkips > 0
-    val title = if (inSub) "工具与监控" else TABS[tabIndex].label
-    val hint = if (inSub) "监控概览 · 工具箱 · 备忘" else TABS[tabIndex].hint
+    val title = when (page) {
+        PAGE_APPEARANCE -> "外观与全局背景"
+        PAGE_CROSSHAIR -> "自定义准星"
+        else -> if (inSub) "工具与监控" else TABS[tabIndex].label
+    }
+    val hint = when (page) {
+        PAGE_APPEARANCE -> "背景图 · 沉浸透明 · 颜色提取"
+        PAGE_CROSSHAIR -> "在容器中覆盖显示准星图片"
+        else -> if (inSub) "监控概览 · 工具箱 · 备忘" else TABS[tabIndex].hint
+    }
 
-    // 返回键：二级页回设置，其它 Tab 回首页
-    BackHandler(enabled = page != 0) { page = if (inSub) TABS.lastIndex else 0 }
+    // 返回键：二级页回上级，其它 Tab 回首页
+    BackHandler(enabled = page != 0) {
+        page = when (page) {
+            PAGE_CROSSHAIR -> PAGE_APPEARANCE
+            PAGE_APPEARANCE -> TABS.lastIndex
+            else -> if (inSub) TABS.lastIndex else 0
+        }
+    }
 
+    var appearanceConfig by remember {
+        mutableStateOf(AppearanceStoreHolder.store?.loadAppearance() ?: AppearanceConfig())
+    }
+    GlobalAppearanceBackground(config = appearanceConfig) {
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
                 title = {
@@ -144,7 +170,9 @@ fun MainScreen(
                 },
                 navigationIcon = {
                     if (inSub) {
-                        IconButton(onClick = { page = TABS.lastIndex }) {
+                        IconButton(onClick = {
+                            page = if (page == PAGE_CROSSHAIR) PAGE_APPEARANCE else TABS.lastIndex
+                        }) {
                             Icon(Icons.Filled.ArrowBack, contentDescription = "返回")
                         }
                     }
@@ -157,7 +185,7 @@ fun MainScreen(
                         }
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
             )
         },
         bottomBar = {
@@ -222,6 +250,25 @@ fun MainScreen(
                             onCopy = onCopy,
                             modifier = content,
                             onOpenTools = { page = PAGE_TOOLS },
+                            onOpenAppearance = { page = PAGE_APPEARANCE },
+                        )
+                        PAGE_APPEARANCE -> AppearanceSettingsScreen(
+                            initial = appearanceConfig,
+                            onSave = { saved ->
+                                appearanceConfig = saved
+                                AppearanceStoreHolder.store?.saveAppearance(saved)
+                            },
+                            onOpenCrosshairStudio = { page = PAGE_CROSSHAIR },
+                            modifier = content
+                        )
+                        PAGE_CROSSHAIR -> CrosshairStudioScreen(
+                            initial = appearanceConfig.crosshair,
+                            onSave = { crosshair ->
+                                val updated = appearanceConfig.copy(crosshair = crosshair)
+                                appearanceConfig = updated
+                                AppearanceStoreHolder.store?.saveAppearance(updated)
+                            },
+                            modifier = content
                         )
                         PAGE_TOOLS -> ToolsScreen(settings, onCopy, content)
                         else -> HomeScreen(
@@ -231,5 +278,6 @@ fun MainScreen(
                 }
             }
         }
+    }
     }
 }
