@@ -57,6 +57,18 @@ class FloatingPanelService : Service(), SensorEventListener {
         fun stop(ctx: Context) {
             ctx.stopService(Intent(ctx, FloatingPanelService::class.java))
         }
+
+        // 内部常量
+        private const val CHANNEL_ID = "floating_panel"
+        private const val NOTIF_ID = 7002
+
+        private val GPU_PATHS = listOf(
+            "/sys/class/kgsl/kgsl-3d0/gpu_busy_percentage",
+            "/sys/class/kgsl/kgsl-3d0/gpubusy",
+            "/sys/class/misc/mali0/device/utilisation",
+            "/sys/kernel/gpu/gpu_busy",
+            "/sys/kernel/ged/hal/gpu_utilization",
+        )
     }
 
     // ── 窗口管理 ──
@@ -69,19 +81,11 @@ class FloatingPanelService : Service(), SensorEventListener {
     private var gyroSensor: Sensor? = null
 
     // ── 陀螺仪滤波后数据 ──
-    @Volatile private var smoothPitch = 0f   // 前后倾（X轴旋转）
-    @Volatile private var smoothRoll = 0f    // 左右倾（Y轴旋转）
-
-    // 上次时间戳
+    @Volatile private var smoothPitch = 0f
+    @Volatile private var smoothRoll = 0f
     private var lastSensorTs = 0L
-
-    // 滤波系数 (0~1, 越小越平滑)
     private val filterAlpha = 0.12f
-
-    // 视差灵敏度 (像素/弧度)
     private val parallaxFactor = 280f
-
-    // 最大偏移像素
     private val maxOffset = 60f
 
     // ── 性能监控 ──
@@ -89,32 +93,26 @@ class FloatingPanelService : Service(), SensorEventListener {
     private var monitorHandler: Handler? = null
     private val mainHandler = Handler(Looper.getMainLooper())
 
-    // 性能数据
     @Volatile private var curFps = 0
     @Volatile private var curTemp = 0f
-    @Volatile private var curCpu = -1   // -1 = 不可用
+    @Volatile private var curCpu = -1
     @Volatile private var curGpu = -1
 
-    // 曲线历史（最近 60 个点）
     val fpsHistory = ArrayDeque<Int>(60)
     val tempHistory = ArrayDeque<Float>(60)
     val cpuHistory = ArrayDeque<Int>(60)
     val gpuHistory = ArrayDeque<Int>(60)
 
-    // CPU 采样
     private var lastCpuTotal = 0L
     private var lastCpuIdle = 0L
     private var gpuPath: String? = null
     private var gpuProbed = false
 
-    // 液态玻璃开关
     @Volatile var liquidGlassEnabled = true
         private set
 
-    // 刷新回调
     var onDataUpdated: (() -> Unit)? = null
 
-    // ── 三击音量键 ──
     private lateinit var volumeKeyTrigger: VolumeKeyTrigger
 
     // ═══════════ 生命周期 ═══════════
@@ -131,7 +129,6 @@ class FloatingPanelService : Service(), SensorEventListener {
             togglePanel()
         }
 
-        // 前台服务通知
         startForeground(NOTIF_ID, buildNotification())
         isRunning = true
     }
@@ -232,15 +229,12 @@ class FloatingPanelService : Service(), SensorEventListener {
         val dt = (now - lastSensorTs) / 1_000_000_000f
         lastSensorTs = now
 
-        // 积分陀螺仪角速度 → 角度
-        val rawPitch = event.values[0] * dt   // X 轴角速度 → 前后倾
-        val rawRoll = event.values[1] * dt    // Y 轴角速度 → 左右倾
+        val rawPitch = event.values[0] * dt
+        val rawRoll = event.values[1] * dt
 
-        // 低通滤波
         smoothPitch += (rawPitch - smoothPitch) * filterAlpha
         smoothRoll += (rawRoll - smoothRoll) * filterAlpha
 
-        // 应用视差变换
         applyParallax()
     }
 
@@ -250,16 +244,11 @@ class FloatingPanelService : Service(), SensorEventListener {
         val view = panelView ?: return
         val lp = view.layoutParams as? WindowManager.LayoutParams ?: return
 
-        // 计算偏移
         val dx = (-smoothRoll * parallaxFactor).coerceIn(-maxOffset, maxOffset)
         val dy = (smoothPitch * parallaxFactor).coerceIn(-maxOffset, maxOffset)
 
-        // 缩放：倾斜越大，轻微缩小模拟远近距离
         val tilt = abs(smoothRoll) + abs(smoothPitch)
         val scale = (1.0f - tilt * 0.3f).coerceIn(0.92f, 1.0f)
-
-        // 倾斜角（视觉立体效果）
-        val skewX = (smoothRoll * 0.15f).coerceIn(-0.08f, 0.08f)
 
         mainHandler.post {
             lp.x = dx.toInt()
@@ -296,27 +285,20 @@ class FloatingPanelService : Service(), SensorEventListener {
     }
 
     private fun sampleStats() {
-        // 温度
         val bat = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         curTemp = (bat?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0) / 10f
 
-        // CPU
         curCpu = readCpuUsage() ?: -1
-
-        // GPU
         curGpu = readGpuUsage() ?: -1
 
-        // FPS（通过 Choreographer 或其他方式，这里先取屏幕刷新率作为参考）
         val display = wm.defaultDisplay
         curFps = display?.refreshRate?.toInt() ?: 60
 
-        // 推入历史
         pushHistory(fpsHistory, curFps)
         pushHistory(tempHistory, curTemp)
         pushHistory(cpuHistory, curCpu)
         pushHistory(gpuHistory, curGpu)
 
-        // 通知 UI 刷新
         mainHandler.post { onDataUpdated?.invoke() }
     }
 
@@ -401,19 +383,4 @@ class FloatingPanelService : Service(), SensorEventListener {
     fun getTempText(): String = "%.1f".format(curTemp)
     fun getCpuText(): String = if (curCpu >= 0) "$curCpu" else "--"
     fun getGpuText(): String = if (curGpu >= 0) "$curGpu" else "--"
-
-    // ═══════════ 常量 ═══════════
-
-    private companion object {
-        const val CHANNEL_ID = "floating_panel"
-        const val NOTIF_ID = 7002
-
-        val GPU_PATHS = listOf(
-            "/sys/class/kgsl/kgsl-3d0/gpu_busy_percentage",
-            "/sys/class/kgsl/kgsl-3d0/gpubusy",
-            "/sys/class/misc/mali0/device/utilisation",
-            "/sys/kernel/gpu/gpu_busy",
-            "/sys/kernel/ged/hal/gpu_utilization",
-        )
-    }
 }
