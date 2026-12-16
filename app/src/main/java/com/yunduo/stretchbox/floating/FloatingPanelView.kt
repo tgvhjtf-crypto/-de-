@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -18,10 +17,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.WaterDrop
+import androidx.compose.material.icons.filled.BlurOn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -34,11 +32,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -51,7 +46,7 @@ import androidx.compose.ui.unit.sp
  *
  * 布局：
  *  ┌─────────────────────────────────┐
- *  │  ● 悬浮面板          [玻璃] [×] │
+ *  │  ☁️ 悬浮面板          [玻璃] [×] │
  *  │  FPS: 120   温度: 36.5°C        │
  *  │  CPU: 45%   GPU: 62%            │
  *  │  ╱╲╱╲╱╲  FPS 曲线              │
@@ -63,7 +58,6 @@ fun FloatingPanelContent(
     service: FloatingPanelService,
     onClose: () -> Unit
 ) {
-    // 强制 Compose 重组的计数器
     var refreshTick by remember { mutableIntStateOf(0) }
 
     DisposableEffect(Unit) {
@@ -71,10 +65,8 @@ fun FloatingPanelContent(
         onDispose { service.onDataUpdated = null }
     }
 
-    // 液态玻璃开关状态
     var glassOn by remember { mutableStateOf(service.liquidGlassEnabled) }
 
-    // 背景色动画
     val bgColor by animateColorAsState(
         targetValue = if (glassOn) Color(0x33FFFFFF) else Color(0xCC1A1A2E),
         animationSpec = tween(300),
@@ -107,7 +99,7 @@ fun FloatingPanelContent(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     // 液态玻璃开关
                     Icon(
-                        imageVector = Icons.Default.WaterDrop,
+                        imageVector = Icons.Default.BlurOn,
                         contentDescription = "液态玻璃",
                         tint = if (glassOn) Color(0xFF64B5F6) else Color(0x66FFFFFF),
                         modifier = Modifier.size(18.dp)
@@ -126,7 +118,6 @@ fun FloatingPanelContent(
                         modifier = Modifier.height(28.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    // 关闭按钮
                     IconButton(
                         onClick = onClose,
                         modifier = Modifier.size(28.dp)
@@ -143,8 +134,7 @@ fun FloatingPanelContent(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // ── 数据区 ──
-            // 第一行：FPS + 温度
+            // ── 数据区 第一行 ──
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceEvenly
@@ -165,7 +155,7 @@ fun FloatingPanelContent(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // 第二行：CPU + GPU
+            // ── 数据区 第二行 ──
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceEvenly
@@ -294,8 +284,7 @@ fun CurveChart(
                 data.forEachIndexed { i, v ->
                     val x = i * stepX
                     val y = h - (v / maxValue).coerceIn(0f, 1f) * h
-                    if (i == 0) fillPath.lineTo(x, y)
-                    else fillPath.lineTo(x, y)
+                    fillPath.lineTo(x, y)
                 }
                 fillPath.lineTo(w, h)
                 fillPath.close()
@@ -320,7 +309,7 @@ fun CurveChart(
 
 // ─── 温度颜色 ───
 private fun tempColor(temp: Float): Color = when {
-    temp < 35f -> Color(0xFF4CAF50)  // 绿
-    temp < 42f -> Color(0xFFFFC107)  // 黄
-    else -> Color(0xFFF44336)         // 红
+    temp < 35f -> Color(0xFF4CAF50)
+    temp < 42f -> Color(0xFFFFC107)
+    else -> Color(0xFFF44336)
 }
