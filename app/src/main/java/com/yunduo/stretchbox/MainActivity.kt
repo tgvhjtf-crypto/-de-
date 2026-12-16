@@ -18,6 +18,8 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.SpanStyle
 import com.yunduo.stretchbox.ui.appearance.AppearanceStore
 import com.yunduo.stretchbox.ui.appearance.AppearanceStoreHolder
 import com.yunduo.stretchbox.data.AppInfo
@@ -260,13 +262,26 @@ setContent {
   }
   if (settings.showLogDialog) {
    val logText = androidx.compose.runtime.remember { AppLog.readTail(60000) }
+   val annotatedLog = androidx.compose.runtime.remember(logText) {
+       androidx.compose.ui.text.buildAnnotatedString {
+           logText.split("\n").forEach { line ->
+               if (line.contains(" E/") || line.contains("Exception") || line.contains("error", ignoreCase = true) || line.contains("失败")) {
+                   withStyle(SpanStyle(color = androidx.compose.ui.graphics.Color.Red)) {
+                       append(line + "\n")
+                   }
+               } else {
+                   append(line + "\n")
+               }
+           }
+       }
+   }
    val sc = rememberScrollState(Int.MAX_VALUE)
    AlertDialog(
     onDismissRequest = { settings.showLogDialog = false },
     title = { Text("日志") },
     text = {
      Text(
-      logText.ifBlank { "（暂无日志）" },
+      text = if (logText.isBlank()) androidx.compose.ui.text.AnnotatedString("（暂无日志）") else annotatedLog,
       fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
       fontSize = 11.sp,
       modifier = Modifier.verticalScroll(sc),
