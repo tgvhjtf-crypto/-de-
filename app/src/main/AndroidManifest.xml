@@ -58,7 +58,10 @@ android:theme="@style/Theme.StretchBox">
     android:name=".floating.FloatingPanelService"
     android:enabled="true"
     android:exported="false"
-    android:foregroundServiceType="specialUse" />
+    android:foregroundServiceType="specialUse">
+    <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+              android:value="Floating window for performance monitoring" />
+</service>
 
 <provider
     android:name="rikka.shizuku.ShizukuProvider"
