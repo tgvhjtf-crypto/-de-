@@ -55,7 +55,7 @@ fun FloatingPanelContent(
     var glassOn by remember { mutableStateOf(false) }
 
     val bgColor by animateColorAsState(
-        targetValue = if (glassOn) Color(0x33FFFFFF) else Color(0xFF1E1E1E) // 纯色背景,
+        targetValue = if (glassOn) Color(0x33FFFFFF) else Color(0xFF1E1E1E),
         animationSpec = tween(300),
         label = "bg"
     )
