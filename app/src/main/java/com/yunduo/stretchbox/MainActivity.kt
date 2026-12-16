@@ -102,6 +102,8 @@ if (android.os.Build.VERSION.SDK_INT >= 33 &&
  checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
  requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 100)   // 通知栏性能监控需要
 
+}
+
 // ── FluidHover 悬浮窗 ──
 // 请求悬浮窗权限
 if (!android.provider.Settings.canDrawOverlays(this)) {
@@ -111,8 +113,6 @@ if (!android.provider.Settings.canDrawOverlays(this)) {
 } else {
     // 已有权限，直接启动悬浮窗服务
     FloatingPanelService.start(this)
-}
-
 }
 
 Shizuku.addBinderReceivedListenerSticky(binderListener)
