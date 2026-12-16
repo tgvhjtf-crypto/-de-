@@ -3,15 +3,16 @@
 
     <uses-permission android:name="moe.shizuku.manager.permission.API_V23" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-<!-- 内置无线 ADB（保证 APK、更新日志、Gitee 上的版本号一致 -->
+<!-- 内置无线 ADB：连本机 adbd（127.0.0.1）和读取无线调试端口 -->
 <uses-permission android:name="android.permission.INTERNET" />
 <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
 <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
-<!-- 接及宮（次技期高安） -->
+<!-- 悬浮窗权限（游戏内唤出面板） -->
 <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
 <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
+    <!-- 查询其他应用（不用 QUERY_ALL_PACKAGES） -->
     <queries>
 <intent>
     <action android:name="android.intent.action.MAIN" />
@@ -27,7 +28,7 @@ android:icon="@drawable/icon"
 android:label="@string/app_name"
 android:theme="@style/Theme.StretchBox">
 
-<!-- LSPosed / Xposed 模块声明（LSP 启动檡式） -->
+<!-- LSPosed / Xposed 模块声明（LSP 用户必读说明） -->
 <meta-data android:name="xposedmodule" android:value="true" />
 <meta-data android:name="xposeddescription" android:value="@string/xposed_description" />
 <meta-data android:name="xposedminversion" android:value="93" />
@@ -48,11 +49,11 @@ android:theme="@style/Theme.StretchBox">
     android:exported="false"
     android:launchMode="singleTask"
     android:screenOrientation="sensorLandscape"
-    android:resizableActivity="true"
+    android:resizeableActivity="true"
     android:theme="@style/Theme.StretchBox.Container"
     android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|density" />
 
-<!-- FluidHover 淮漂窗即（三击音量锻问题） -->
+<!-- FluidHover 悬浮面板服务（三击音量键唤出） -->
 <service
     android:name=".floating.FloatingPanelService"
     android:enabled="true"
