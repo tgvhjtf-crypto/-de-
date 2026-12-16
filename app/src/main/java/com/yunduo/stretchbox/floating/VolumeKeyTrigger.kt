@@ -1,73 +1,49 @@
 package com.yunduo.stretchbox.floating
 
 import android.content.Context
-import android.media.AudioManager
+import android.media.VolumeProvider
+import android.media.session.MediaSession
+import android.media.session.PlaybackState
 import android.os.Handler
 import android.os.Looper
-import android.view.KeyEvent
 
 /**
- * 三击音量键唤出/隐藏悬浮面板
- *
- * 原理：监听音量变化事件，在 800ms 内连续 3 次触发即切换面板。
- * 注：此方案基于音量变化回调，兼容所有 Android 版本，无需 Root。
+ * 实时拦截音量键的三击操作
+ * 使用 MediaSession 可以完美截获音量键操作，即使用户音量已经最大/最小
  */
 class VolumeKeyTrigger(
     private val context: Context,
     private val onTripleTap: () -> Unit
 ) {
-    private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    private var mediaSession: MediaSession? = null
     private val handler = Handler(Looper.getMainLooper())
-
-    // 上次音量值
-    private var lastVolume = -1
-
-    // 连击计数
     private var tapCount = 0
-
-    // 上次触发时间
     private var lastTapTime = 0L
+    private val tapWindow = 1200L // 放宽三击时间窗口到1.2秒
 
-    // 连击窗口（毫秒）
-    private val tapWindow = 800L
-
-    // 监听轮询间隔
-    private val pollInterval = 100L
-
-    private var running = false
-
-    private val pollRunnable = object : Runnable {
-        override fun run() {
-            if (!running) return
-            checkVolume()
-            handler.postDelayed(this, pollInterval)
+    fun start() {
+        if (mediaSession != null) return
+        try {
+            mediaSession = MediaSession(context, "StretchBoxVolumeTrigger").apply {
+                val playbackState = PlaybackState.Builder()
+                    .setState(PlaybackState.STATE_PLAYING, 0, 1f)
+                    .build()
+                setPlaybackState(playbackState)
+                setPlaybackToRemote(object : VolumeProvider(VOLUME_CONTROL_RELATIVE, 100, 50) {
+                    override fun onAdjustVolume(direction: Int) {
+                        handleTap()
+                    }
+                })
+                isActive = true
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
         }
     }
 
-    fun start() {
-        if (running) return
-        running = true
-        lastVolume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
-        handler.post(pollRunnable)
-    }
-
-    fun stop() {
-        running = false
-        handler.removeCallbacks(pollRunnable)
-    }
-
-    fun destroy() {
-        stop()
-    }
-
-    private fun checkVolume() {
-        val cur = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
-        if (cur == lastVolume) return
-        lastVolume = cur
-
+    private fun handleTap() {
         val now = System.currentTimeMillis()
         if (now - lastTapTime > tapWindow) {
-            // 超时，重新计数
             tapCount = 1
         } else {
             tapCount++
@@ -76,8 +52,19 @@ class VolumeKeyTrigger(
 
         if (tapCount >= 3) {
             tapCount = 0
-            // 三击触发！
             handler.post { onTripleTap() }
         }
+    }
+
+    fun stop() {
+        try {
+            mediaSession?.isActive = false
+            mediaSession?.release()
+        } catch (e: Exception) {}
+        mediaSession = null
+    }
+
+    fun destroy() {
+        stop()
     }
 }
