@@ -52,15 +52,15 @@ fun FloatingPanelContent(
         onDispose { service.onDataUpdated = null }
     }
 
-    var glassOn by remember { mutableStateOf(service.liquidGlassEnabled) }
+    var glassOn by remember { mutableStateOf(false) }
 
     val bgColor by animateColorAsState(
-        targetValue = if (glassOn) Color(0x33FFFFFF) else Color(0xCC1A1A2E),
+        targetValue = if (glassOn) Color(0x33FFFFFF) else Color(0xFF1E1E1E) // 纯色背景,
         animationSpec = tween(300),
         label = "bg"
     )
 
-    val borderColor = if (glassOn) Color(0x55FFFFFF) else Color(0x33FFFFFF)
+    val borderColor = if (glassOn) Color(0x55FFFFFF) else Color(0xFF333333)
 
     Box(
         modifier = Modifier
