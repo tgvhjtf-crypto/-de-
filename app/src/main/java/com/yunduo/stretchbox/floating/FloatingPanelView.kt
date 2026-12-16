@@ -15,14 +15,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.BlurOn
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -43,15 +39,6 @@ import androidx.compose.ui.unit.sp
 
 /**
  * FluidHover 悬浮面板 UI（Compose）
- *
- * 布局：
- *  ┌─────────────────────────────────┐
- *  │  ☁️ 悬浮面板          [玻璃] [×] │
- *  │  FPS: 120   温度: 36.5°C        │
- *  │  CPU: 45%   GPU: 62%            │
- *  │  ╱╲╱╲╱╲  FPS 曲线              │
- *  │  ╲╱╲╱╲╱  温度曲线               │
- *  └─────────────────────────────────┘
  */
 @Composable
 fun FloatingPanelContent(
@@ -98,11 +85,9 @@ fun FloatingPanelContent(
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     // 液态玻璃开关
-                    Icon(
-                        imageVector = Icons.Default.BlurOn,
-                        contentDescription = "液态玻璃",
-                        tint = if (glassOn) Color(0xFF64B5F6) else Color(0x66FFFFFF),
-                        modifier = Modifier.size(18.dp)
+                    Text(
+                        text = "💧",
+                        fontSize = 14.sp
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Switch(
@@ -118,15 +103,15 @@ fun FloatingPanelContent(
                         modifier = Modifier.height(28.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    IconButton(
+                    // 关闭按钮
+                    TextButton(
                         onClick = onClose,
-                        modifier = Modifier.size(28.dp)
+                        modifier = Modifier.size(32.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "关闭",
-                            tint = Color.White,
-                            modifier = Modifier.size(18.dp)
+                        Text(
+                            text = "✕",
+                            color = Color.White,
+                            fontSize = 16.sp
                         )
                     }
                 }
