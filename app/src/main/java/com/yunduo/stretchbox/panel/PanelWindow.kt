@@ -66,8 +66,8 @@ class ContainerPanelWindow(private val root: FrameLayout) : PanelWindow {
 
     override fun attach(view: View, widthPx: Int, heightPx: Int) {
         val lp = FrameLayout.LayoutParams(widthPx, heightPx, Gravity.TOP or Gravity.START).apply {
-            this.x = this@ContainerPanelWindow.x
-            this.y = this@ContainerPanelWindow.y
+            this.leftMargin = this@ContainerPanelWindow.x
+            this.topMargin = this@ContainerPanelWindow.y
         }
         root.addView(view, lp)
         this.view = view
@@ -77,7 +77,7 @@ class ContainerPanelWindow(private val root: FrameLayout) : PanelWindow {
         x = nx; y = ny
         val v = view ?: return
         val lp = v.layoutParams as? FrameLayout.LayoutParams ?: return
-        lp.x = nx; lp.y = ny
+        lp.leftMargin = nx; lp.topMargin = ny
         v.layoutParams = lp
     }
 

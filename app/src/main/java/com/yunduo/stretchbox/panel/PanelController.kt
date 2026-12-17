@@ -82,8 +82,8 @@ class PanelController(
 
     /** 拖动结束：把位置按比例保存。 */
     fun commitDrag() {
-        settings.panelX = (curX.toFloat() / (screenW - wPx).coerceAtLeast(1f)).coerceIn(0f, 1f)
-        settings.panelY = (curY.toFloat() / (screenH - hPx).coerceAtLeast(1f)).coerceIn(0f, 1f)
+        settings.panelX = (curX.toFloat() / (screenW - wPx).coerceAtLeast(1)).coerceIn(0f, 1f)
+        settings.panelY = (curY.toFloat() / (screenH - hPx).coerceAtLeast(1)).coerceIn(0f, 1f)
         settings.savePanel()
     }
 

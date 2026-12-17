@@ -603,12 +603,12 @@ uiHandler.post(tick)
   val hub = MetricsHub(
    this,
    directMode,
-   { renderer?.currentFps() ?: 0f },
-   { renderer?.low1Fps() ?: 0f },
+   { renderer?.currentFps()?.toFloat() ?: 0f },
+   { renderer?.low1Fps()?.toFloat() ?: 0f },
    { display?.refreshRate ?: 60f },
   )
   val tilt = GyroTilt(this) { display?.rotation ?: Surface.ROTATION_0 }
-  val snap = FrameSnapshot { directView ?: glView }
+  val snap = FrameSnapshot(source = { directView ?: glView })
   val canOverlay = android.provider.Settings.canDrawOverlays(this)
   if (settings.panelSysOverlay && !canOverlay) {
    AppLog.w("Panel", "未授予悬浮窗权限，控制面板退回容器内层承载（不影响使用）")
