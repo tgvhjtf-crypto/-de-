@@ -4,10 +4,11 @@ import java.util.Properties
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
 }
 android {
     namespace = "com.yunduo.stretchbox"
-    compileSdk = 34
+    compileSdk = 36
 
     // 从 keystore.properties 读取签名配置（支持覆盖安装升级）
     val keystoreProps = File(rootProject.projectDir, "keystore.properties")
@@ -44,13 +45,10 @@ versionName = "3.1.$buildNumber"
 aidl = true
 compose = true
     }
-    // Kotlin 1.9.24 对应的 Compose 编译器版本
-    composeOptions { kotlinCompilerExtensionVersion = "1.5.14" }
     compileOptions {
 sourceCompatibility = JavaVersion.VERSION_17
 targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions { jvmTarget = "17" }
 
     buildTypes {
         release {
@@ -64,6 +62,11 @@ targetCompatibility = JavaVersion.VERSION_17
     packaging {
 resources.excludes += listOf("/META-INF/{AL2.0,LGPL2.1}", "/META-INF/versions/**", "/META-INF/DEPENDENCIES", "/META-INF/LICENSE*", "/META-INF/NOTICE*", "/META-INF/*.version")
     }
+}
+
+// Kotlin 2.x：kotlinOptions 已移除，改用 compilerOptions
+kotlin {
+    compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
 }
 
 // libadb-android 会传递依赖 bcprov-jdk15to18，和下面声明的 jdk18on 重复类，所以整体排除 jdk15to18 系列
@@ -85,7 +88,7 @@ dependencies {
     implementation("org.bouncycastle:bcprov-jdk18on:1.78.1")
     implementation("org.bouncycastle:bcpkix-jdk18on:1.78.1")
 
-    implementation(platform("androidx.compose:compose-bom:2024.06.00"))
+    implementation(platform("androidx.compose:compose-bom:2026.02.00"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
