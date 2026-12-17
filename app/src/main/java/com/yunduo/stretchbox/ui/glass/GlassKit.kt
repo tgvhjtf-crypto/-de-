@@ -77,3 +77,55 @@ fun Modifier.glassChrome(
         )
         .border(0.8.dp, rim, shape)
 }
+
+/**
+ * 给游戏内面板加玻璃效果（看穿游戏画面快照这一层）。
+ * - [backdrop]：为 null 时退回半透明深色底
+ * - [lensDp]：折射高度，0 = 不折射；面板建议给 14~18dp
+ * - [sheen]：高光水平偏移（-0.5..0.5），用陀螺仪角度可以让反光跟着转
+ */
+fun Modifier.glassPanel(
+    backdrop: Backdrop?,
+    shape: Shape,
+    tint: Color,
+    blurDp: Float = 10f,
+    lensDp: Float = 16f,
+    sheen: (() -> Float)? = null,
+): Modifier {
+    val rim = Brush.linearGradient(
+        listOf(Color.White.copy(alpha = 0.55f), Color.White.copy(alpha = 0.06f), Color.White.copy(alpha = 0.30f)),
+    )
+    if (backdrop == null) {
+        return this
+            .background(tint.copy(alpha = maxOf(tint.alpha, 0.62f)), shape)
+            .border(0.8.dp, rim, shape)
+    }
+    return this
+        .drawBackdrop(
+            backdrop = backdrop,
+            shape = { shape },
+            effects = {
+                if (Build.VERSION.SDK_INT >= 33) vibrancy()
+                if (Build.VERSION.SDK_INT >= 31) blur(blurDp.dp.toPx())
+                if (lensDp > 0f && Build.VERSION.SDK_INT >= 33) {
+                    lens(lensDp.dp.toPx(), (lensDp * 1.8f).dp.toPx(), chromaticAberration = true)
+                }
+            },
+            onDrawSurface = {
+                drawRect(tint)
+                val k = sheen?.invoke() ?: 0f
+                drawRect(
+                    Brush.linearGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0f),
+                            Color.White.copy(alpha = 0.16f),
+                            Color.White.copy(alpha = 0f),
+                        ),
+                        start = androidx.compose.ui.geometry.Offset(size.width * (0.05f + k), 0f),
+                        end = androidx.compose.ui.geometry.Offset(size.width * (0.65f + k), size.height),
+                    ),
+                )
+            },
+        )
+        .border(0.8.dp, rim, shape)
+}

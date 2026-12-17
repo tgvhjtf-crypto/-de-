@@ -33,6 +33,14 @@ import com.yunduo.stretchbox.util.AppLog
 import com.yunduo.stretchbox.util.FpsRecorder
 import com.yunduo.stretchbox.util.HeatAlert
 import com.yunduo.stretchbox.util.StatsMonitor
+import com.yunduo.stretchbox.panel.ContainerPanelWindow
+import com.yunduo.stretchbox.panel.FrameSnapshot
+import com.yunduo.stretchbox.panel.GyroTilt
+import com.yunduo.stretchbox.panel.MetricsHub
+import com.yunduo.stretchbox.panel.OverlayPanelWindow
+import com.yunduo.stretchbox.panel.PanelController
+import com.yunduo.stretchbox.panel.PanelWindow
+import com.yunduo.stretchbox.panel.VolumeTripleTrigger
 import kotlin.concurrent.thread
 
 /**
@@ -94,6 +102,9 @@ const val EXTRA_GYRO_FIX = "gyroFix"
  /** 进容器前的系统峰值刷新率，退出时还原 */
  private var prevPeakRefresh: String? = null
  private var statsMonitor: StatsMonitor? = null
+ /** 游戏内控制面板（三击音量键唤出） */
+ private var panelController: PanelController? = null
+ private var volumeTrigger: VolumeTripleTrigger? = null
  private val uiHandler = Handler(Looper.getMainLooper())
  private val fpsTick = object : Runnable {
 override fun run() {
@@ -269,6 +280,7 @@ if (settings.showStats) {
  statsMonitor = StatsMonitor(this) { renderer?.currentFps() ?: 0 }.also { it.start() }
 }
 setupOrientationListener()
+setupGamePanel(root)
 try { settings.prefs.registerOnSharedPreferenceChangeListener(prefsListener) } catch (_: Throwable) {}
 uiHandler.postDelayed(visualTick, 2000)
 
@@ -305,6 +317,7 @@ super.onPause()
 
  override fun onStop() {
   super.onStop()
+  panelController?.hide()
   AppLog.i("Stretch", "容器不可见（onStop），游戏仍在后台虚拟屏上运行；isFinishing=$isFinishing")
  }
 
@@ -317,6 +330,9 @@ super.onPause()
 
  override fun onDestroy() {
 super.onDestroy()
+panelController?.release()
+panelController = null
+volumeTrigger = null
 try { settings.prefs.unregisterOnSharedPreferenceChangeListener(prefsListener) } catch (_: Throwable) {}
 try { dm?.unregisterDisplayListener(displayListener) } catch (_: Throwable) {}
 FpsRecorder.finish(this)
@@ -332,8 +348,17 @@ if (isFinishing) {
 }
  }
 
+ override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+  if (volumeTrigger?.onKey(event) == true) return true
+  return super.dispatchKeyEvent(event)
+ }
+
  @Deprecated("Deprecated in Java")
- override fun onBackPressed() = sendKey(KeyEvent.KEYCODE_BACK)
+ override fun onBackPressed() {
+  val c = panelController
+  if (c != null && c.visible) { c.hide(); return }
+  sendKey(KeyEvent.KEYCODE_BACK)
+ }
 
  /** 电池温度（℃） */
  private fun batteryTemp(): Float {
@@ -569,6 +594,36 @@ val tick = object : Runnable {
  }
 }
 uiHandler.post(tick)
+ }
+
+ // ---------------- 游戏内控制面板 ----------------
+
+ /** 三击音量键唤出控制面板。有悬浮窗权限用 B（系统悬浮窗），否则退回 A（容器内层）。 */
+ private fun setupGamePanel(root: FrameLayout) {
+  val hub = MetricsHub(
+   this,
+   directMode,
+   { renderer?.currentFps() ?: 0f },
+   { renderer?.low1Fps() ?: 0f },
+   { display?.refreshRate ?: 60f },
+  )
+  val tilt = GyroTilt(this) { display?.rotation ?: Surface.ROTATION_0 }
+  val snap = FrameSnapshot { directView ?: glView }
+  val canOverlay = android.provider.Settings.canDrawOverlays(this)
+  if (settings.panelSysOverlay && !canOverlay) {
+   AppLog.w("Panel", "未授予悬浮窗权限，控制面板退回容器内层承载（不影响使用）")
+  }
+  val win: PanelWindow = if (settings.panelSysOverlay && canOverlay) {
+   OverlayPanelWindow(this)
+  } else {
+   ContainerPanelWindow(root)
+  }
+  val pc = PanelController(this, settings, hub, tilt, snap, directMode, win)
+  panelController = pc
+  volumeTrigger = VolumeTripleTrigger(this) { pc.toggle() }
+  hub.start()
+  pc.bind(ComposeView(this))
+  AppLog.i("Panel", "控制面板已就绪：承载=${if (win is OverlayPanelWindow) "系统悬浮窗(B)" else "容器内层(A)"}，三击音量键唤出=${settings.panelEnabled}")
  }
 
  // ---------------- 用户设置 ----------------

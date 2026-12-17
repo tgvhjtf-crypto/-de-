@@ -53,15 +53,7 @@ android:theme="@style/Theme.StretchBox">
     android:theme="@style/Theme.StretchBox.Container"
     android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|density" />
 
-<!-- FluidHover 悬浮面板服务（三击音量键唤出） -->
-<service
-    android:name=".floating.FloatingPanelService"
-    android:enabled="true"
-    android:exported="false"
-    android:foregroundServiceType="specialUse">
-    <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-              android:value="Floating window for performance monitoring" />
-</service>
+<!-- FluidHover 悬浮面板服务已移除：游戏内控制面板由 StretchActivity 直接承载（系统悬浮窗或容器内层） -->
 
 <provider
     android:name="rikka.shizuku.ShizukuProvider"

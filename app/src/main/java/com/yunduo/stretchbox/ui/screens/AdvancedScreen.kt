@@ -224,6 +224,34 @@ fun AdvancedScreen(
                 onCheckedChange = { settings.liquidGlass = it; settings.save() },
                 supporting = true,
             )
+            SwitchRow(
+                title = "游戏内控制面板",
+                summary = "游戏里三击音量键唤出悬浮控制面板（帧率/温度/占用曲线、画面调色、液态玻璃与陀螺仪倾斜）",
+                checked = settings.panelEnabled,
+                onCheckedChange = { settings.panelEnabled = it; settings.save() },
+                supporting = true,
+            )
+            SwitchRow(
+                title = "系统悬浮窗承载",
+                summary = "面板可盖在游戏和其他应用上（需悬浮窗权限）；关闭时只显示在游戏容器内",
+                checked = settings.panelSysOverlay,
+                onCheckedChange = {
+                    settings.panelSysOverlay = it
+                    settings.save()
+                    if (it && !android.provider.Settings.canDrawOverlays(ctx)) {
+                        try {
+                            ctx.startActivity(
+                                android.content.Intent(
+                                    android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                    android.net.Uri.parse("package:${ctx.packageName}"),
+                                )
+                            )
+                        } catch (_: Throwable) {}
+                    }
+                },
+                enabled = settings.panelEnabled,
+                supporting = true,
+            )
             Spacer(Modifier.height(8.dp))
         }
 

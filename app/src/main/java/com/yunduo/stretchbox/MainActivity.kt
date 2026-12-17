@@ -39,7 +39,6 @@ import com.yunduo.stretchbox.ui.SetupDialog
 import com.yunduo.stretchbox.ui.SponsorDialog
 import com.yunduo.stretchbox.util.AppLog
 import com.yunduo.stretchbox.util.CrashReporter
-import com.yunduo.stretchbox.floating.FloatingPanelService
 import androidx.compose.ui.unit.sp
 import rikka.shizuku.Shizuku
 import kotlin.concurrent.thread
@@ -106,16 +105,9 @@ if (android.os.Build.VERSION.SDK_INT >= 33 &&
 
 }
 
-// ── FluidHover 悬浮窗 ──
-// 请求悬浮窗权限
-if (!android.provider.Settings.canDrawOverlays(this)) {
-    Toast.makeText(this, "请授予悬浮窗权限以使用游戏内面板", Toast.LENGTH_LONG).show()
-    startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-        android.net.Uri.parse("package:$packageName")))
-} else {
-    // 已有权限，直接启动悬浮窗服务
-    FloatingPanelService.start(this)
-}
+// 注意：游戏内控制面板不再在这里请求悬浮窗权限或启动服务。
+// 面板由 StretchActivity 在进游戏时按需创建：有悬浮窗权限用系统悬浮窗(B)，没有则退回容器内层(A)。
+// 需要在「设置 → 外观」里手动打开「系统悬浮窗承载」时才会请求悬浮窗权限。
 
 Shizuku.addBinderReceivedListenerSticky(binderListener)
 Shizuku.addBinderDeadListener(deadListener)

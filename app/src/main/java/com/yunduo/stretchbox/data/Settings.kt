@@ -87,6 +87,25 @@ class Settings(context: Context) {
  /** 全局液态玻璃：整个界面（底部导航条/卡片）与游戏内控制面板的磨砂+折射效果 */
  var liquidGlass by mutableStateOf(true)
 
+ /** 游戏内控制面板：三击音量键唤出 */
+ var panelEnabled by mutableStateOf(true)
+ /** 面板形态：true = 系统悬浮窗（B，主）；false = 容器内悬浮层（A，辅助） */
+ var panelSysOverlay by mutableStateOf(true)
+ /** 面板位置（0..1 相对比例）与大小/圆角/底色透明度 */
+ var panelX by mutableStateOf(0.5f)
+ var panelY by mutableStateOf(0.08f)
+ var panelScale by mutableStateOf(1f)
+ var panelCorner by mutableStateOf(24f)
+ var panelAlpha by mutableStateOf(0.55f)
+ /** 玻璃背后游戏画面的刷新间隔（毫秒，0 = 仅打开时抓一次） */
+ var panelSnapMs by mutableStateOf(2000)
+ /** 陀螺仪倾斜（空间感知） */
+ var panelTilt by mutableStateOf(true)
+ var panelTiltStrength by mutableStateOf(0.6f)
+ var panelTiltInvX by mutableStateOf(false)
+ var panelTiltInvY by mutableStateOf(false)
+ var panelAutoCenter by mutableStateOf(true)
+
  /** 说明中心（helpIndex = 默认展开第几条）/ 下载渠道选择对话框 */
  var showHelp by mutableStateOf(false)
  var helpIndex by mutableStateOf(0)
@@ -217,6 +236,19 @@ tempLimit = sp.getFloat("tempLimit", 42f)
 setupDone = sp.getBoolean("setupDone", false)
 amoled = sp.getBoolean("amoled", false)
 liquidGlass = sp.getBoolean("liquidGlass", true)
+panelEnabled = sp.getBoolean("panelEnabled", true)
+panelSysOverlay = sp.getBoolean("panelSys", true)
+panelX = sp.getFloat("panelX", 0.5f)
+panelY = sp.getFloat("panelY", 0.08f)
+panelScale = sp.getFloat("panelScale", 1f)
+panelCorner = sp.getFloat("panelCorner", 24f)
+panelAlpha = sp.getFloat("panelAlpha", 0.55f)
+panelSnapMs = sp.getInt("panelSnapMs", 2000)
+panelTilt = sp.getBoolean("panelTilt", true)
+panelTiltStrength = sp.getFloat("panelTiltStrength", 0.6f)
+panelTiltInvX = sp.getBoolean("panelTiltInvX", false)
+panelTiltInvY = sp.getBoolean("panelTiltInvY", false)
+panelAutoCenter = sp.getBoolean("panelAutoCenter", true)
 downloadChoice = sp.getInt("downloadChoice", 0)
 annAgreed = sp.getInt("annAgreed", 0)
 updateSkips = sp.getInt("updateSkips", 0)
@@ -291,6 +323,44 @@ if (perGame) pkg?.let { writeProfile(e, it) }
 e.apply()
 // 同步一份给 LSP 模块读取（模块在游戏进程里，读不到应用的私有设置）
 com.yunduo.stretchbox.lsp.LspConfig.write(appCtx, this)
+ }
+
+ /** 只写控制面板相关字段（在面板里改动时调用） */
+ fun savePanel() {
+val e = sp.edit()
+e.putBoolean("panelEnabled", panelEnabled)
+e.putBoolean("panelSys", panelSysOverlay)
+e.putFloat("panelX", panelX)
+e.putFloat("panelY", panelY)
+e.putFloat("panelScale", panelScale)
+e.putFloat("panelCorner", panelCorner)
+e.putFloat("panelAlpha", panelAlpha)
+e.putInt("panelSnapMs", panelSnapMs)
+e.putBoolean("panelTilt", panelTilt)
+e.putFloat("panelTiltStrength", panelTiltStrength)
+e.putBoolean("panelTiltInvX", panelTiltInvX)
+e.putBoolean("panelTiltInvY", panelTiltInvY)
+e.putBoolean("panelAutoCenter", panelAutoCenter)
+e.putBoolean("liquidGlass", liquidGlass)
+e.apply()
+ }
+
+ /** 只写画面调节字段（面板里拖动时实时生效，[finish] 松手后把按游戏配置也落盘） */
+ fun saveVisual(finish: Boolean = false) {
+val e = sp.edit()
+for (i in 0..4) e.putFloat("adj$i", adjust[i])
+e.putBoolean("colorAdj", colorAdjust)
+e.putFloat("vibrance", vibrance)
+e.putFloat("shadows", shadows)
+e.putFloat("sharp2", sharpness)
+e.apply()
+if (finish && perGame) {
+ pkg?.let { p ->
+  val pe = sp.edit()
+  writeProfile(pe, p)
+  pe.apply()
+ }
+}
  }
 
  // ---------------- 便捷操作 ----------------
