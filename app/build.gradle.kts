@@ -96,4 +96,7 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.9.0")
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("com.google.mlkit:segmentation-selfie:16.0.0-beta6")
+
+    // 液态玻璃（Kyant0/AndroidLiquidGlass，Apache-2.0，与 GPL-3.0 兼容）
+    implementation("io.github.kyant0:backdrop:1.0.6")
 }

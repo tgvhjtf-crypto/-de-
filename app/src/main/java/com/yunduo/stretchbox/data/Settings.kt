@@ -84,6 +84,9 @@ class Settings(context: Context) {
  var showLicenses by mutableStateOf(false)
  var showSetup by mutableStateOf(false)
 
+ /** 全局液态玻璃：整个界面（底部导航条/卡片）与游戏内控制面板的磨砂+折射效果 */
+ var liquidGlass by mutableStateOf(true)
+
  /** 说明中心（helpIndex = 默认展开第几条）/ 下载渠道选择对话框 */
  var showHelp by mutableStateOf(false)
  var helpIndex by mutableStateOf(0)
@@ -213,6 +216,7 @@ tempAlert = sp.getBoolean("tempAlert", true)
 tempLimit = sp.getFloat("tempLimit", 42f)
 setupDone = sp.getBoolean("setupDone", false)
 amoled = sp.getBoolean("amoled", false)
+liquidGlass = sp.getBoolean("liquidGlass", true)
 downloadChoice = sp.getInt("downloadChoice", 0)
 annAgreed = sp.getInt("annAgreed", 0)
 updateSkips = sp.getInt("updateSkips", 0)
@@ -277,6 +281,7 @@ e.putBoolean("tempAlert", tempAlert)
 e.putFloat("tempLimit", tempLimit)
 e.putBoolean("setupDone", setupDone)
 e.putBoolean("amoled", amoled)
+e.putBoolean("liquidGlass", liquidGlass)
 e.putInt("downloadChoice", downloadChoice)
 e.putInt("annAgreed", annAgreed)
 e.putInt("updateSkips", updateSkips)

@@ -217,6 +217,13 @@ fun AdvancedScreen(
                 checked = settings.amoled,
                 onCheckedChange = { settings.amoled = it },
             )
+            SwitchRow(
+                title = "液态玻璃",
+                summary = "底部导航条、顶部栏与游戏内控制面板的磨砂+折射效果；Android 13+ 有边缘折射，低版本只有模糊；老机型卡顿可关闭",
+                checked = settings.liquidGlass,
+                onCheckedChange = { settings.liquidGlass = it; settings.save() },
+                supporting = true,
+            )
             Spacer(Modifier.height(8.dp))
         }
 

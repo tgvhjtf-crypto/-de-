@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Home
@@ -62,6 +64,10 @@ import com.yunduo.stretchbox.ui.appearance.AppearanceSettingsScreen
 import com.yunduo.stretchbox.ui.appearance.AppearanceStoreHolder
 import com.yunduo.stretchbox.ui.appearance.CrosshairStudioScreen
 import com.yunduo.stretchbox.ui.appearance.GlobalAppearanceBackground
+import com.yunduo.stretchbox.ui.glass.LocalGlassBackdrop
+import com.yunduo.stretchbox.ui.glass.glassBackdropLayer
+import com.yunduo.stretchbox.ui.glass.glassChrome
+import com.yunduo.stretchbox.ui.glass.rememberGlassBackdrop
 import com.yunduo.stretchbox.ui.screens.AdvancedScreen
 import com.yunduo.stretchbox.ui.screens.DisplayScreen
 import com.yunduo.stretchbox.ui.screens.HomeScreen
@@ -153,11 +159,21 @@ fun MainScreen(
     var appearanceConfig by remember {
         mutableStateOf(AppearanceStoreHolder.store?.loadAppearance() ?: AppearanceConfig())
     }
+    val glassEnabled = settings.liquidGlass
+    val glassBackdrop = if (glassEnabled) rememberGlassBackdrop() else null
+
     GlobalAppearanceBackground(config = appearanceConfig) {
+    CompositionLocalProvider(LocalGlassBackdrop provides glassBackdrop) {
     Scaffold(
         containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
+                modifier = if (glassBackdrop != null) Modifier.glassChrome(
+                    backdrop = glassBackdrop,
+                    shape = RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp),
+                    tint = MaterialTheme.colorScheme.surface.copy(alpha = 0.5f),
+                    blurDp = 20f,
+                ) else Modifier,
                 title = {
                     Column {
                         Text(title, fontWeight = FontWeight.SemiBold)
@@ -190,7 +206,17 @@ fun MainScreen(
         },
         bottomBar = {
             if (!wide) {
-                NavigationBar {
+                NavigationBar(
+                    modifier = if (glassBackdrop != null) Modifier
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                        .glassChrome(
+                            backdrop = glassBackdrop,
+                            shape = RoundedCornerShape(22.dp),
+                            tint = MaterialTheme.colorScheme.surface.copy(alpha = 0.5f),
+                            blurDp = 22f,
+                        ) else Modifier,
+                    containerColor = if (glassBackdrop != null) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer,
+                ) {
                     TABS.forEachIndexed { index, item ->
                         NavigationBarItem(
                             selected = tabIndex == index,
@@ -214,7 +240,17 @@ fun MainScreen(
     ) { inner ->
         Row(Modifier.fillMaxSize().padding(inner)) {
             if (wide) {
-                NavigationRail(containerColor = Color.Transparent) {
+                NavigationRail(
+                    modifier = if (glassBackdrop != null) Modifier
+                        .padding(vertical = 12.dp)
+                        .glassChrome(
+                            backdrop = glassBackdrop,
+                            shape = RoundedCornerShape(topEnd = 22.dp, bottomEnd = 22.dp),
+                            tint = MaterialTheme.colorScheme.surface.copy(alpha = 0.5f),
+                            blurDp = 22f,
+                        ) else Modifier,
+                    containerColor = if (glassBackdrop != null) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer,
+                ) {
                     TABS.forEachIndexed { index, item ->
                         NavigationRailItem(
                             selected = tabIndex == index,
@@ -226,7 +262,7 @@ fun MainScreen(
                 }
             }
             Box(
-                modifier = Modifier.weight(1f).fillMaxHeight(),
+                modifier = Modifier.weight(1f).fillMaxHeight().glassBackdropLayer(glassBackdrop),
                 contentAlignment = Alignment.TopCenter,
             ) {
                 val content = Modifier.widthIn(max = 1280.dp).fillMaxSize()
@@ -278,6 +314,7 @@ fun MainScreen(
                 }
             }
         }
+    }
     }
     }
 }

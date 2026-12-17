@@ -7,10 +7,9 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 
@@ -28,12 +27,9 @@ fun GlobalAppearanceBackground(
         AppearanceStoreHolder.store?.decode(config.backgroundPath)
     }
     Box(modifier.fillMaxSize()) {
+        // 纯色背景：跟随当前主题底色（浅色白 / 深色 #121212 / AMOLED 黑 / 莫奈取色），不再用渐变色
         Box(
-            Modifier.fillMaxSize().background(
-                Brush.linearGradient(
-                    listOf(Color(0xFF071A2C), Color(0xFF07565B), Color(0xFF10243B))
-                )
-            )
+            Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
         )
         if (bitmap != null) {
             Image(
