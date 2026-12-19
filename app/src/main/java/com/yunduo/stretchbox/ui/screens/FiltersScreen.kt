@@ -124,14 +124,20 @@ fun FiltersScreen(
                 Column(Modifier.weight(1f)) {
                     Text("画面调色", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     Text(
-                        "GPU 逐帧处理，零延迟、不降分辨率；关闭则完全原始画面",
+                        when {
+                            settings.launchMode == 3 -> "LSP 直启不支持滤镜，请切换到虚拟屏。"
+                            (settings.launchMode == 2 && settings.rootDirect) || settings.effectiveDirect ->
+                                "当前启动方式会跳过滤镜。在「画面」选择「原比例」后重新进入游戏。"
+                            settings.originalRatio -> "原比例 · 保持屏幕宽高比，仅处理画面。"
+                            else -> "在 GL 虚拟屏中实时生效，锐化独立于调色开关。"
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 Switch(
                     checked = settings.colorAdjust,
-                    onCheckedChange = { settings.colorAdjust = it; settings.save() },
+                    onCheckedChange = { settings.colorAdjust = it; settings.saveVisual(true) },
                 )
             }
         }
@@ -166,8 +172,7 @@ fun FiltersScreen(
                                     )
                                     .clickable {
                                         settings.applyFilter(p)
-                                        settings.colorAdjust = true
-                                        settings.save()
+                                        settings.saveVisual(true)
                                     },
                             ) {
                                 Box(
@@ -218,56 +223,56 @@ fun FiltersScreen(
                         title = "明度",
                         valueText = (settings.adjust[0] * 100).roundToInt().toString(),
                         value = settings.adjust[0],
-                        onValueChange = { settings.adjust[0] = it; settings.save() },
+                        onValueChange = { settings.adjust[0] = it; settings.saveVisual(true) },
                         valueRange = -1f..1f,
                     )
                     SliderRow(
                         title = "对比度",
                         valueText = (settings.adjust[1] * 100).roundToInt().toString(),
                         value = settings.adjust[1],
-                        onValueChange = { settings.adjust[1] = it; settings.save() },
+                        onValueChange = { settings.adjust[1] = it; settings.saveVisual(true) },
                         valueRange = -1f..1f,
                     )
                     SliderRow(
                         title = "饱和度",
                         valueText = (settings.adjust[2] * 100).roundToInt().toString(),
                         value = settings.adjust[2],
-                        onValueChange = { settings.adjust[2] = it; settings.save() },
+                        onValueChange = { settings.adjust[2] = it; settings.saveVisual(true) },
                         valueRange = -1f..1f,
                     )
                     SliderRow(
                         title = "色温",
                         valueText = (settings.adjust[3] * 100).roundToInt().toString(),
                         value = settings.adjust[3],
-                        onValueChange = { settings.adjust[3] = it; settings.save() },
+                        onValueChange = { settings.adjust[3] = it; settings.saveVisual(true) },
                         valueRange = -1f..1f,
                     )
                     SliderRow(
                         title = "自然饱和度 Vibrance",
                         valueText = (settings.vibrance * 100).roundToInt().toString(),
                         value = settings.vibrance,
-                        onValueChange = { settings.vibrance = it; settings.save() },
+                        onValueChange = { settings.vibrance = it; settings.saveVisual(true) },
                         valueRange = -1f..1f,
                     )
                     SliderRow(
                         title = "暗部提亮",
                         valueText = "${(settings.shadows * 100).roundToInt()}%",
                         value = settings.shadows,
-                        onValueChange = { settings.shadows = it; settings.save() },
+                        onValueChange = { settings.shadows = it; settings.saveVisual(true) },
                         valueRange = 0f..1f,
                     )
                     SliderRow(
                         title = "自适应锐化",
                         valueText = "${(settings.sharpness * 100).roundToInt()}%",
                         value = settings.sharpness,
-                        onValueChange = { settings.sharpness = it; settings.save() },
+                        onValueChange = { settings.sharpness = it; settings.saveVisual(true) },
                         valueRange = 0f..1f,
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(end = 12.dp),
                         horizontalArrangement = Arrangement.End,
                     ) {
-                        TextButton(onClick = { settings.resetAdjust(); settings.save() }) { Text("全部归零") }
+                        TextButton(onClick = { settings.resetAdjust(); settings.sharpness = 0f; settings.saveVisual(true) }) { Text("全部归零") }
                     }
                 }
             }
@@ -282,8 +287,7 @@ fun FiltersScreen(
                         + "这是正常的——滤镜是在容器这一层做画面处理，"
                         + "游戏自带录屏、部分机型的「游戏空间」录制会直接从更底层的画面图层抓取，抓不到这一层；"
                         + "系统自带的「录制整个屏幕」通常可以录到。另外开了「直通模式」时滤镜不起作用。\n\n"
-                        + "改任何一项都会立刻生效：容器里每 2 秒会自己同步一次设置，也能收到实时的设置变更，"
-                        + "不用重启游戏，也不会再出现「打着打着滤镜没了」。\n\n"
+                        + "在游戏面板中可实时调色。调整比例或渲染方式后需要重新进入游戏。\n\n"
                         + "预设里带「FPS·」的是给射击游戏准备的：暗部透视、找人高亮、夜战提亮、冷准星、压高光、久玩护眼。\n\n" +
                         "Vibrance 只提升低饱和颜色，不会让肤色和已饱和的画面过曝；" +
                         "自适应锐化只在边缘生效，平坦区域不放大噪点。",

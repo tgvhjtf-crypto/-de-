@@ -90,6 +90,7 @@ enableEdgeToEdge(
 settings = Settings(this)
 AppearanceStoreHolder.store = AppearanceStore(applicationContext)
 device = DeviceInfo.read(this)
+settings.syncOriginalSize(device)
 if (savedInstanceState == null) handleModuleIntent(intent)
 if (settings.changelogSeen != device.appVersion && com.yunduo.stretchbox.data.Changelog.read(this).isNotBlank()) {
  settings.showChangelog = true
@@ -380,7 +381,7 @@ AppLog.i("Root", "用户同意 Root 免责声明")
 settings.showRootDisclaimer = false
 settings.save()
 ServiceClient.rootAllowed = true
-if (settings.launchMode == 2 && !settings.ratioMode) {
+if (settings.launchMode == 2 && !settings.rootDirect) {
  ServiceClient.startRootService(this)
 } else if (settings.launchMode != 2) {
  refreshShizuku()
@@ -401,7 +402,7 @@ when (mode) {
  }
  2 -> if (!settings.rootAgreed) settings.showRootDisclaimer = true else {
   ServiceClient.rootAllowed = true
-  if (!settings.ratioMode) ServiceClient.startRootService(this)
+  if (!settings.rootDirect) ServiceClient.startRootService(this)
  }
  3 -> if (!settings.lspIntroSeen) {
   settings.lspIntroSeen = true
@@ -455,7 +456,14 @@ com.yunduo.stretchbox.lsp.LspLauncher.launch(this, settings, pkg) { toast(it) }
  }
 
  private fun start() {
-if (settings.lspMode || settings.launchMode == 3) { startLsp(); return }
+if (settings.lspMode || settings.launchMode == 3) {
+ if (settings.originalRatio) {
+  toast("原比例滤镜需要虚拟屏，请切换到 Shizuku、内置 ADB 或 Root 虚拟屏")
+  return
+ }
+ startLsp()
+ return
+}
 val status = ServiceClient.status()
 AppLog.i("Launch", "点击进入：启动方式=${settings.launchMode} 服务状态=$status rootAgreed=${settings.rootAgreed}")
 // 内置 ADB 模式必须使用自己的 ADB Binder，不能因为 Shizuku 恰好可用就误判成功。
@@ -483,7 +491,7 @@ if (pkg0 == null || apps.none { it.pkg == pkg0 }) {
 // Root 模式严格走 Root：默认优先使用直改比例；关闭后才启动 Root 虚拟屏服务。
 if (settings.launchMode == 2) {
  ServiceClient.rootAllowed = true
- if (settings.ratioMode) {
+ if (settings.rootDirect) {
   settings.save()
   RatioControl.launchDirect(this, settings, pkg0)
   return
@@ -496,6 +504,7 @@ if (settings.launchMode == 2) {
  }
 }
 val pkg: String = pkg0
+if (settings.originalRatio) settings.syncOriginalSize(DeviceInfo.read(this))
 val w = settings.widthText.toIntOrNull()
 val h = settings.heightText.toIntOrNull()
 val dpi = settings.dpiText.toIntOrNull()

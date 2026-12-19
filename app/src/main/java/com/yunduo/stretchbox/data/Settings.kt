@@ -178,8 +178,25 @@ var runModuleId by mutableStateOf("")
 var runModuleFromShortcut by mutableStateOf(false)
 
 
- fun ratioValue(): Float =
-RatioMath.PRESETS.getOrNull(ratioIdx)?.let { it.second / it.third } ?: ratioCustom
+ val originalRatio get() = ratioIdx == RatioMath.ORIGINAL_IDX
+ val rootDirect get() = ratioMode && !originalRatio
+ val effectiveDirect get() = directMode && !originalRatio && !gyroFix
+
+ fun ratioValue(): Float {
+  if (originalRatio) {
+   val w = widthText.toIntOrNull() ?: 0
+   val h = heightText.toIntOrNull() ?: 0
+   if (w > 0 && h > 0) return w.toFloat() / h
+  }
+  return RatioMath.PRESETS.getOrNull(ratioIdx)?.let { it.second / it.third } ?: ratioCustom
+ }
+
+ fun syncOriginalSize(device: DeviceInfo) {
+  if (!originalRatio) return
+  widthText = device.screenLong.toString()
+  heightText = device.screenShort.toString()
+  if (dpiText.toIntOrNull() == null) dpiText = device.densityDpi.toString()
+ }
 
  /** 明度 / 对比度 / 饱和度 / 色温（-1..1），第 5 项锐化（0..1） */
  val adjust = mutableStateListOf(0f, 0f, 0f, 0f, 0f)
@@ -376,20 +393,27 @@ com.yunduo.stretchbox.lsp.LspConfig.write(appCtx, this)
 
  /** 只写画面调节字段（面板里拖动时实时生效，[finish] 松手后把按游戏配置也落盘） */
  fun saveVisual(finish: Boolean = false) {
-val e = sp.edit()
-for (i in 0..4) e.putFloat("adj$i", adjust[i])
-e.putBoolean("colorAdj", colorAdjust)
-e.putFloat("vibrance", vibrance)
-e.putFloat("shadows", shadows)
-e.putFloat("sharp2", sharpness)
-e.apply()
-if (finish && perGame) {
- pkg?.let { p ->
-  val pe = sp.edit()
-  writeProfile(pe, p)
-  pe.apply()
+  val e = sp.edit()
+  val active = pkg
+  // 另一款游戏已在主页被选中时，不能把旧容器的参数写进新游戏。
+  if (sp.getString("pkg", null) == active) {
+   for (i in 0..4) e.putFloat("adj$i", adjust[i])
+   e.putBoolean("colorAdj", colorAdjust)
+   e.putFloat("vibrance", vibrance)
+   e.putFloat("shadows", shadows)
+   e.putFloat("sharp2", sharpness)
+  }
+  if (finish && perGame && active != null) writeVisualProfile(e, active)
+  e.apply()
  }
-}
+
+ private fun writeVisualProfile(e: android.content.SharedPreferences.Editor, p: String) {
+  fun k(n: String) = "p_${p}_$n"
+  for (i in 0..4) e.putFloat(k("adj$i"), adjust[i])
+  e.putBoolean(k("cadj"), colorAdjust)
+  e.putFloat(k("vibr"), vibrance)
+  e.putFloat(k("shadow"), shadows)
+  e.putFloat(k("sharp"), sharpness)
  }
 
  // ---------------- 便捷操作 ----------------
@@ -407,6 +431,7 @@ if (finish && perGame) {
  }
 
  fun applyFilter(preset: ColorFilterPreset) {
+colorAdjust = preset !== COLOR_FILTERS.first()
 for (i in 0..3) adjust[i] = preset.values[i]
 vibrance = preset.values.getOrElse(4) { 0f }
 shadows = preset.values.getOrElse(5) { 0f }
@@ -440,11 +465,7 @@ e.putBoolean(k("gyroFix"), gyroFix)
 e.putBoolean(k("gyroInvert"), gyroInvert)
 e.putBoolean(k("flipV"), flipV)
 e.putBoolean(k("flipH"), flipH)
-for (i in 0..4) e.putFloat(k("adj$i"), adjust[i])
-e.putBoolean(k("cadj"), colorAdjust)
-e.putFloat(k("vibr"), vibrance)
-e.putFloat(k("shadow"), shadows)
-e.putFloat(k("sharp"), sharpness)
+writeVisualProfile(e, p)
 e.putFloat(k("resScale"), resScale)
 e.putBoolean(k("boost"), boostFps)
 e.putBoolean(k("direct"), directMode)
@@ -511,7 +532,7 @@ gyroInvert = sp.getBoolean("gyroInvert", gyroInvert)
  }
 
  /** 当前调节值正好等于哪个滤镜预设，没有则返回 -1 */
- fun matchedFilterIndex(): Int = COLOR_FILTERS.indexOfFirst { p ->
+ fun matchedFilterIndex(): Int = if (!colorAdjust) 0 else COLOR_FILTERS.indexOfFirst { p ->
 (0..3).all { i -> kotlin.math.abs(adjust[i] - p.values[i]) < 0.001f } &&
 kotlin.math.abs(vibrance - p.values.getOrElse(4) { 0f }) < 0.001f &&
 kotlin.math.abs(shadows - p.values.getOrElse(5) { 0f }) < 0.01f

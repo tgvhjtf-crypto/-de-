@@ -49,9 +49,11 @@ class FrameSnapshot(
                 main.post {
                     if (generation == request) {
                         busy = false
-                        bitmap = image
-                        if (image != null) failures = 0
-                        else if (failures++ == 0) AppLog.w("Panel", "快照不可用 result=$result")
+                        // 单次抓帧失败时保留旧图，避免面板背景在深色底与游戏之间跳变。
+                        if (image != null) {
+                            bitmap = image
+                            failures = 0
+                        } else if (failures++ == 0) AppLog.w("Panel", "快照不可用 result=$result")
                     }
                 }
             }, handler)

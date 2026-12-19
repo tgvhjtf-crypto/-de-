@@ -150,7 +150,7 @@ override fun run() {
 
  private val applyVisual = Runnable { applyUserSettings() }
  private val prefsListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-  if (key != null && (key.startsWith("adj") || key in visualKeys)) {
+  if (key != null && (key == "pkg" || key.startsWith("adj") || key in visualKeys)) {
    // 一次保存涉及多个键，只刷新一次。
    uiHandler.removeCallbacks(applyVisual)
    uiHandler.post(applyVisual)
@@ -170,7 +170,19 @@ override fun run() {
   panelController?.show()
  }
 
- private var outputSurface: Surface? = null
+ @Volatile private var outputSurface: Surface? = null
+ @Volatile private var visibleOutput = false
+ // 创建、换面、暂时断开和释放必须按顺序执行，防止旧的 detach 晚于新 attach。
+ private val outputQueue = java.util.concurrent.Executors.newSingleThreadExecutor { task ->
+  Thread(task, "display-output")
+ }
+
+ private fun detachOutput() {
+  outputQueue.execute {
+   if (displayId >= 0) try { ServiceClient.service?.setSurface(null) }
+   catch (e: Exception) { AppLog.w("Display", "断开输出失败：$e") }
+  }
+ }
 
  private var dm: DisplayManager? = null
  private val displayListener = object : DisplayManager.DisplayListener {
@@ -227,8 +239,8 @@ AppLog.i("Stretch", "真屏 ${display?.mode?.physicalWidth}x${display?.mode?.phy
 
 // 直通模式：虚拟屏直接输出到 SurfaceView，由系统合成器缩放，省掉一整轮 GL 重绘。
 // 代价：滤镜、锐化、翻转、陀螺仪旋转都需要 GL，所以这些功能在直通模式下自动失效。
-directMode = settings.directMode && !gyroFix
-if (settings.directMode && !directMode) {
+directMode = settings.effectiveDirect && !gyroFix
+if (settings.directMode && !directMode && !settings.originalRatio) {
  Toast.makeText(this, "陀螺仪修复需要 GL 渲染，已跳过直通模式", Toast.LENGTH_LONG).show()
  AppLog.w("Direct", "陀螺仪修复与直通模式冲突，本次使用 GL 渲染")
 }
@@ -251,7 +263,8 @@ if (directMode) {
    AppLog.i("Direct", "直通缓冲 ${w}x$hh → 拉伸铺满 ${sv.width}x${sv.height}")
   }
   override fun surfaceDestroyed(h: android.view.SurfaceHolder) {
-   thread { try { ServiceClient.service?.setSurface(null) } catch (_: Throwable) {} }
+   outputSurface = null
+   detachOutput()
   }
  })
  sv.setOnTouchListener { v, ev -> forwardTouch(v, ev); true }
@@ -264,6 +277,13 @@ if (directMode) {
  renderer = r
  applyUserSettings()
  val gv = GLSurfaceView(this).apply {
+  // 低分辨率时让合成器完成最后一步放大。触控仍按 View 的实际布局映射。
+  val bounds = windowManager.maximumWindowMetrics.bounds
+  if (settings.resScale < 1f && vdW <= maxOf(bounds.width(), bounds.height()) &&
+      vdH <= minOf(bounds.width(), bounds.height())) {
+   holder.setFixedSize(vdW, vdH)
+   AppLog.i("Render", "低倍率 GL 输出 ${vdW}×$vdH，系统合成器负责放大")
+  }
   setEGLConfigChooser(8, 8, 8, 8, 0, 0)
   setEGLContextClientVersion(2)
   preserveEGLContextOnPause = true
@@ -303,35 +323,36 @@ ServiceClient.bind(this)
 uiHandler.postDelayed({ checkServiceConnected(1) }, 4000)
  }
 
+ override fun onStart() {
+  super.onStart()
+  visibleOutput = true
+  glView?.onResume()
+  outputSurface?.let { connectOutput(it) }
+ }
+
  override fun onResume() {
 AppLog.i("Stretch", "回到容器（onResume）")
 super.onResume()
 settings.reloadPanel()
 panelController?.updateHandle()
 orientationListener?.enable()
-glView?.onResume()   // GL 重建后会再给一个新 Surface，自动重新 attach
 
 val oldInvert = gyroInvert
 applyUserSettings()
 if (gyroFix && gyroInvert != oldInvert) applyVdRotation()
-
-val s = outputSurface
-if (s != null && displayId >= 0) {
- thread { try { ServiceClient.service?.setSurface(s) } catch (_: Throwable) {} }
- glView?.requestRender()
-}
  }
 
  override fun onPause() {
 orientationListener?.disable()
 AppLog.i("Stretch", "离开容器（onPause）isFinishing=$isFinishing")
-// 退到后台：只暂停输出，虚拟屏和游戏继续存活
-thread { try { ServiceClient.service?.setSurface(null) } catch (_: Throwable) {} }
-glView?.onPause()
+// 临时失去焦点但仍可见时维持原来的输出。
 super.onPause()
  }
 
  override fun onStop() {
+  visibleOutput = false
+  detachOutput()
+  glView?.onPause()
   super.onStop()
   panelController?.hide()
   AppLog.i("Stretch", "容器不可见（onStop），游戏仍在后台虚拟屏上运行；isFinishing=$isFinishing")
@@ -360,8 +381,10 @@ restorePeakRefresh()
 statsMonitor?.stop()
 if (isFinishing) {
  val s = ServiceClient.service
- thread { try { s?.releaseDisplay() } catch (_: Throwable) {} }
+ outputQueue.execute { try { s?.releaseDisplay() } catch (_: Throwable) {} }
 }
+outputQueue.shutdown()
+renderer?.release()
  }
 
  override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -591,7 +614,7 @@ if (!settings.fpsLock) {
     val maxY = (root.height - v.height).coerceAtLeast(1)
     settings.fpsX = (v.x / maxX).coerceIn(0f, 1f)
     settings.fpsY = (v.y / maxY).coerceIn(0f, 1f)
-    settings.save()
+    settings.prefs.edit().putFloat("fpsX", settings.fpsX).putFloat("fpsY", settings.fpsY).apply()
    }
   }
   true
@@ -658,16 +681,10 @@ uiHandler.post(tick)
 
  /** 从设置页读取画面调节 / 翻转 / 陀螺仪方向并应用到渲染器 */
  private fun applyUserSettings() {
-settings.reloadVisual()
+if (settings.prefs.getString("pkg", null) == pkg) settings.reloadVisual()
 // 画面调色：整个游戏画面过一次色彩变换（明度/对比度/饱和度/色温）
 val r = renderer
 if (r != null) {
- // 自检：设置是「开着滤镜」但渲染器里的值全为零 → 说明中途被别的路径清零了，这里自动拉回来
- if (settings.colorAdjust && r.stateColors().all { it == 0f } &&
-  (settings.adjust.any { it != 0f } || settings.vibrance != 0f || settings.shadows != 0f)
- ) {
-  AppLog.w("Filter", "检测到滤镜值被清零，自动恢复（调色=${settings.colorAdjust} 锐化=${settings.sharpness}）")
- }
  if (settings.colorAdjust) {
   r.setAll(
    settings.adjust[0], settings.adjust[1], settings.adjust[2], settings.adjust[3],
@@ -705,60 +722,72 @@ window.decorView.windowInsetsController?.apply {
  // ---------------- 虚拟屏生命周期 ----------------
 
  private fun onOutputSurfaceReady(s: Surface) {
-outputSurface = s
-ServiceClient.whenReady { svc ->
- thread {
-  try {
-   // GL 上下文重建（锁屏、切后台回来等）：复用原来的虚拟屏，只把新 Surface 接上去。
-   // 以前这里会再创建一块新虚拟屏，游戏却还在旧的上面跑，表现出来就是画面/滤镜突然没了。
-   if (displayId >= 0) {
-    svc.setSurface(s)
-    runOnUiThread { applyUserSettings() }
-    AppLog.i("Display", "GL 上下文重建：复用 displayId=$displayId 并重新接上输出，未重复创建虚拟屏")
-    return@thread
-   }
-   waitForMaxRefreshRate()
- AppLog.i("Display", "真屏刷新率 ${display?.refreshRate}Hz，开始创建虚拟屏")
-
-   // 陀螺仪修复模式：竖屏创建虚拟屏，让游戏按 90° 补偿传感器
-   val dispW = if (gyroFix) vdH else vdW
-   val dispH = if (gyroFix) vdW else vdH
-   val first = !launched
-   svc.configure(gyroFix)
-   // 先给虚拟屏的输入面声明帧率，SurfaceFlinger 才会按高刷调度合成
-   frameRateHint(s, targetRefreshHz())
-   val t0 = android.os.SystemClock.elapsedRealtime()
- displayId = svc.createDisplay(dispW, dispH, dpi, hz.toFloat(), s)
- AppLog.i("Display", "创建虚拟屏 ${dispW}x$dispH dpi=$dpi 请求${hz}Hz → displayId=$displayId（${android.os.SystemClock.elapsedRealtime() - t0}ms）")
-
-   if (gyroFix) {
-    // 虚拟屏旋转方向 = 真屏当前的横屏方向(1或3)，在启动游戏之前设置
-    val rot = desiredVdRotation()
-    lastVdRot = rot
-    val rr = svc.setDisplayRotation(displayId, rot)
-  AppLog.i("Display", "锁定虚拟屏旋转 rot=$rot 输出=${rr.ifBlank { "（空=成功）" }}")
-    if (first) gyroLog = rr
-    runOnUiThread { startDisplayWatch() }
-   }
-
-   if (!launched) {
-    launched = true
-    val out = svc.launch(pkg, displayId, forceStop)
-  AppLog.i("Launch", "am start 输出：" + out.ifBlank { "（无输出）" })
-    if (out.contains("Error", true) || out.startsWith("ERR") || out.startsWith("找不到"))
-     runOnUiThread { Toast.makeText(this, out, Toast.LENGTH_LONG).show() }
-   }
-
-   if (gyroFix && first) {
-    Thread.sleep(2500)
-    runOnUiThread { showGyroDiag() }
-   }
-  } catch (t: Throwable) {
-   AppLog.e("Display", "创建虚拟屏失败", t)
- runOnUiThread { Toast.makeText(this, "创建虚拟屏失败: ${t.message}", Toast.LENGTH_LONG).show() }
+  runOnUiThread {
+   if (isDestroyed || isFinishing || !s.isValid) return@runOnUiThread
+   outputSurface = s
+   if (visibleOutput) connectOutput(s)
   }
  }
-}
+
+ private fun connectOutput(s: Surface) {
+  fun current() = visibleOutput && outputSurface === s && s.isValid
+  ServiceClient.whenReady { svc ->
+   uiHandler.post {
+    if (!current() || outputQueue.isShutdown) return@post
+    outputQueue.execute {
+     if (!current()) return@execute
+     try {
+      // GL 上下文重建（锁屏、切后台回来等）：复用原来的虚拟屏，只把新 Surface 接上去。
+      // 以前这里会再创建一块新虚拟屏，游戏却还在旧的上面跑，表现出来就是画面/滤镜突然没了。
+      if (displayId >= 0) {
+       svc.setSurface(s)
+       runOnUiThread { applyUserSettings() }
+       AppLog.i("Display", "GL 上下文重建：复用 displayId=$displayId 并重新接上输出，未重复创建虚拟屏")
+       return@execute
+      }
+      waitForMaxRefreshRate()
+      if (!current()) return@execute
+      AppLog.i("Display", "真屏刷新率 ${display?.refreshRate}Hz，开始创建虚拟屏")
+
+      // 陀螺仪修复模式：竖屏创建虚拟屏，让游戏按 90° 补偿传感器
+      val dispW = if (gyroFix) vdH else vdW
+      val dispH = if (gyroFix) vdW else vdH
+      val first = !launched
+      svc.configure(gyroFix)
+      // 先给虚拟屏的输入面声明帧率，SurfaceFlinger 才会按高刷调度合成
+      frameRateHint(s, targetRefreshHz())
+      val t0 = android.os.SystemClock.elapsedRealtime()
+      displayId = svc.createDisplay(dispW, dispH, dpi, hz.toFloat(), s)
+      AppLog.i("Display", "创建虚拟屏 ${dispW}x$dispH dpi=$dpi 请求${hz}Hz → displayId=$displayId（${android.os.SystemClock.elapsedRealtime() - t0}ms）")
+
+      if (gyroFix) {
+       // 虚拟屏旋转方向 = 真屏当前的横屏方向(1或3)，在启动游戏之前设置
+       val rot = desiredVdRotation()
+       lastVdRot = rot
+       val rr = svc.setDisplayRotation(displayId, rot)
+       AppLog.i("Display", "锁定虚拟屏旋转 rot=$rot 输出=${rr.ifBlank { "（空=成功）" }}")
+       if (first) gyroLog = rr
+       runOnUiThread { startDisplayWatch() }
+      }
+
+      if (!launched) {
+       launched = true
+       val out = svc.launch(pkg, displayId, forceStop)
+       AppLog.i("Launch", "am start 输出：" + out.ifBlank { "（无输出）" })
+       if (out.contains("Error", true) || out.startsWith("ERR") || out.startsWith("找不到"))
+        runOnUiThread { Toast.makeText(this, out, Toast.LENGTH_LONG).show() }
+      }
+
+      if (gyroFix && first) {
+       uiHandler.postDelayed({ if (visibleOutput) showGyroDiag() }, 2500)
+      }
+     } catch (t: Throwable) {
+      AppLog.e("Display", "创建虚拟屏失败", t)
+    runOnUiThread { Toast.makeText(this, "创建虚拟屏失败: ${t.message}", Toast.LENGTH_LONG).show() }
+     }
+    }
+   }
+  }
  }
 
  /** 等真屏把刷新率抬到目标值（我们已经声明过帧率，通常几百毫秒内到位） */

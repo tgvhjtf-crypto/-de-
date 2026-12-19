@@ -17,6 +17,8 @@ import kotlin.concurrent.thread
 * 短边保持原生像素数（清晰度不变）；比例比原生更宽时长边封顶为原生，避免多渲染像素拖慢帧率。
 */
 object RatioMath {
+ // 保留旧预设和自定义的序号，原比例随当前屏幕重新计算。
+ const val ORIGINAL_IDX = -1
  val PRESETS = listOf(
   Triple("4:3", 4f, 3f),
   Triple("16:10", 16f, 10f),

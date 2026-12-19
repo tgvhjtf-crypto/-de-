@@ -3,6 +3,7 @@ package com.yunduo.stretchbox.panel
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -56,13 +57,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.yunduo.stretchbox.data.COLOR_FILTERS
-import com.yunduo.stretchbox.ui.glass.glassPanel
+import com.yunduo.stretchbox.ui.glass.glassChrome
 import com.yunduo.stretchbox.ui.glass.rememberGlassBackdrop
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
-private val Accent = Color(0xFF96E7D6)
-private val PanelTint = Color(0xFF0C1821)
+private val Accent = Color(0xFFB3D9FF)
+private val PanelTint = Color(0xFF101724)
 private val TextMain = Color.White
 private val TextDim = Color.White.copy(alpha = 0.78f)
 
@@ -142,13 +143,13 @@ fun PanelBox(c: PanelController) {
             }
         }
         Box(
-            Modifier.matchParentSize().glassPanel(
+            Modifier.matchParentSize().glassChrome(
                 backdrop = backdrop,
                 shape = shape,
                 tint = PanelTint.copy(alpha = s.panelAlpha),
-                blurDp = if (customUri == null) s.glassBlur else s.glassBlur * 0.3f,
+                blurDp = if (customUri == null) s.glassBlur else s.glassBlur * 0.6f,
                 lensDp = minOf(s.glassLens, s.panelCorner * 0.7f),
-                shine = s.glassShine,
+                shine = s.glassShine * 0.72f,
                 sheen = { spatial.highlightShift },
             ),
         )
@@ -234,7 +235,7 @@ private fun TabRail(c: PanelController) {
     val names = listOf("监控", "画面", "准星", "外观")
     Column(
         Modifier.width(64.dp).verticalScroll(rememberScrollState())
-            .clip(RoundedCornerShape(18.dp)).background(Color.Black.copy(alpha = 0.16f)).padding(5.dp),
+            .clip(RoundedCornerShape(18.dp)).background(PanelTint.copy(alpha = 0.32f)).padding(5.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         names.forEachIndexed { i, label ->
@@ -368,20 +369,21 @@ private fun VisualTab(c: PanelController) {
                         .background(if (cur == i) Accent else Color.White.copy(alpha = 0.12f))
                         .clickable {
                             s.applyFilter(p)
-                            s.colorAdjust = i != 0
                             s.saveVisual(true)
                         }
                         .padding(horizontal = 12.dp, vertical = 5.dp),
                 )
             }
         }
-        Spacer(Modifier.height(6.dp))
-        val names = listOf("明度", "对比度", "饱和度", "色温")
-        for (i in 0..3) {
-            PSlider(names[i], s.adjust[i], -1f..1f, "%+.2f".format(s.adjust[i]), { s.adjust[i] = it; s.saveVisual() }, { s.saveVisual(true) })
+        if (s.colorAdjust) {
+            Spacer(Modifier.height(6.dp))
+            val names = listOf("明度", "对比度", "饱和度", "色温")
+            for (i in 0..3) {
+                PSlider(names[i], s.adjust[i], -1f..1f, "%+.2f".format(s.adjust[i]), { s.adjust[i] = it; s.saveVisual() }, { s.saveVisual(true) })
+            }
+            PSlider("自然饱和度", s.vibrance, -1f..1f, "%+.2f".format(s.vibrance), { s.vibrance = it; s.saveVisual() }, { s.saveVisual(true) })
+            PSlider("暗部提亮", s.shadows, 0f..1f, "%.2f".format(s.shadows), { s.shadows = it; s.saveVisual() }, { s.saveVisual(true) })
         }
-        PSlider("自然饱和度", s.vibrance, -1f..1f, "%+.2f".format(s.vibrance), { s.vibrance = it; s.saveVisual() }, { s.saveVisual(true) })
-        PSlider("暗部提亮", s.shadows, 0f..1f, "%.2f".format(s.shadows), { s.shadows = it; s.saveVisual() }, { s.saveVisual(true) })
         PSlider("锐化", s.sharpness, 0f..1f, "%.2f".format(s.sharpness), { s.sharpness = it; s.saveVisual() }, { s.saveVisual(true) })
         Spacer(Modifier.height(4.dp))
         PillButton("全部重置") { s.resetAdjust(); s.sharpness = 0f; s.saveVisual(true) }
@@ -514,7 +516,9 @@ private fun LookTab(c: PanelController) {
 
 @Composable
 private fun Group(title: String, content: @Composable () -> Unit) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.06f)).padding(10.dp)) {
+    val shape = RoundedCornerShape(18.dp)
+    Column(Modifier.fillMaxWidth().border(0.7.dp, Color.White.copy(alpha = 0.13f), shape)
+        .background(PanelTint.copy(alpha = 0.26f), shape).padding(12.dp)) {
         Text(title, color = Accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(6.dp))
         content()

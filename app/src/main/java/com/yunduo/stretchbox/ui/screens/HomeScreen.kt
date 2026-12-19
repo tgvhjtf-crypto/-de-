@@ -200,8 +200,9 @@ AppCard(onClick = { showPicker = true }) {
 
 if (settings.panelEnabled) {
  val entry = when {
+  settings.originalRatio && settings.launchMode == 3 -> "原比例滤镜需切换到虚拟屏启动。"
   settings.lspMode || settings.launchMode == 3 -> "LSP 直启不支持面板，切换到虚拟屏启动后可用。"
-  settings.launchMode == 2 && settings.ratioMode -> "要使用游戏面板，请在「画面」关闭 Root 直改比例。"
+  settings.launchMode == 2 && settings.rootDirect -> "要使用游戏面板，请在「画面」关闭 Root 直改比例。"
   settings.panelHandle -> "游戏面板 · 三击音量键或点屏幕右侧把手"
   else -> "游戏面板 · 三击音量键打开或收起"
  }

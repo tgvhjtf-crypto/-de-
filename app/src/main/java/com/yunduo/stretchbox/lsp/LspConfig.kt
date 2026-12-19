@@ -25,7 +25,7 @@ object LspConfig {
   try {
    val app = ctx.applicationContext
    open(app).edit()
-    .putBoolean(LspKeys.KEY_ENABLED, s.lspMode)
+    .putBoolean(LspKeys.KEY_ENABLED, s.lspMode && !s.originalRatio)
     .putInt(LspKeys.KEY_MODE, s.lspScaleMode)
     .putFloat(LspKeys.KEY_RATIO, s.ratioValue())
     .putInt(LspKeys.KEY_CUSTOM_W, s.lspCustomW.coerceIn(240, 10000))

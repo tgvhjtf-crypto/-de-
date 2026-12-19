@@ -95,3 +95,9 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 ```
+
+## 5. AndroidLiquidGlass（io.github.kyant0:backdrop:1.0.6）
+
+- 许可 Apache License 2.0
+- 项目 https://github.com/Kyant0/AndroidLiquidGlass
+- 许可全文 https://www.apache.org/licenses/LICENSE-2.0

@@ -69,9 +69,9 @@ fun DisplayScreen(settings: Settings, device: DeviceInfo, modifier: Modifier = M
         // ── 1. 拉伸比例 ────────────────────────────────────────────
         AppCard {
             SectionTitle("拉伸比例")
-            HintText("虚拟屏、Root 直改比例、LSP 三种方式共用这一份比例，选一次就都跟着变。")
+            HintText("只想用滤镜？选「原比例」保留屏幕宽高比，再到「滤镜」选择预设。")
             ChipRow(
-                items = RatioMath.PRESETS.mapIndexed { i, t -> i to t.first } +
+                items = listOf(RatioMath.ORIGINAL_IDX to "原比例") + RatioMath.PRESETS.mapIndexed { i, t -> i to t.first } +
                     (RatioMath.CUSTOM_IDX to "自定义"),
                 isSelected = { it.first == settings.ratioIdx },
                 label = { it.second },
@@ -83,7 +83,10 @@ fun DisplayScreen(settings: Settings, device: DeviceInfo, modifier: Modifier = M
             if (settings.ratioIdx >= RatioMath.CUSTOM_IDX) {
                 RatioInput(settings) { applyRatioToDisplay(settings, device) }
             }
-            HintText("当前 %.2f : 1".format(settings.ratioValue()))
+            if (settings.originalRatio) {
+                HintText(if (settings.launchMode == 3) "LSP 直启不支持滤镜，请切换到虚拟屏启动。"
+                    else "原比例 · ${device.screenLong} × ${device.screenShort} · GL 虚拟屏，不修改系统分辨率。")
+            } else HintText("当前 %.2f : 1".format(settings.ratioValue()))
             Spacer(Modifier.height(8.dp))
         }
 
@@ -105,12 +108,15 @@ fun DisplayScreen(settings: Settings, device: DeviceInfo, modifier: Modifier = M
                     .padding(horizontal = 20.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                NumberField("宽 px", settings.widthText, { settings.widthText = it }, Modifier.weight(1f))
-                NumberField("高 px", settings.heightText, { settings.heightText = it }, Modifier.weight(1f))
+                if (!settings.originalRatio) {
+                    NumberField("宽 px", settings.widthText, { settings.widthText = it }, Modifier.weight(1f))
+                    NumberField("高 px", settings.heightText, { settings.heightText = it }, Modifier.weight(1f))
+                }
                 NumberField("DPI", settings.dpiText, { settings.dpiText = it }, Modifier.weight(1f))
             }
             Spacer(Modifier.height(6.dp))
-            HintText("1× 使用上方分辨率。降低倍率可减轻 GPU 负担，升高倍率可改善细节。DPI 同步调整。")
+            HintText(if (settings.originalRatio) "1× 跟随屏幕分辨率。流畅档等比缩小到 0.8×，保留滤镜并降低 GPU 负担。"
+                else "1× 使用上方分辨率。降低倍率可减轻 GPU 负担，升高倍率可改善细节。DPI 同步调整。")
             SliderRow(
                 title = "清晰度倍率",
                 valueText = "%.2f×".format(settings.resScale),
@@ -166,37 +172,40 @@ fun DisplayScreen(settings: Settings, device: DeviceInfo, modifier: Modifier = M
             SwitchRow(
                 title = "直通模式（最低延迟）",
                 summary = "虚拟屏直接输出到屏幕，由系统合成器缩放，省掉一整轮 GL 重绘，帧率最高、延迟最低",
-                checked = settings.directMode,
+                checked = settings.directMode && !settings.originalRatio,
+                enabled = !settings.originalRatio,
                 onCheckedChange = { settings.directMode = it },
             )
-            if (settings.directMode) {
+            if (settings.originalRatio) {
+                HintText("原比例使用 GL，切换其他比例后恢复之前的直通设置。")
+            } else if (settings.directMode) {
                 HintText("直通模式已开启：滤镜、锐化、翻转、陀螺仪旋转都不生效（和「陀螺仪修复」同开时会自动退回 GL 渲染）。如果个别机型直通下仍有黑边，关闭直通即可强制铺满。")
             }
             SwitchRow(
                 title = "上下翻转",
                 summary = "画面倒了就打开",
                 checked = settings.flipV,
-                enabled = !settings.directMode,
+                enabled = (!settings.directMode || settings.originalRatio),
                 onCheckedChange = { settings.flipV = it },
             )
             SwitchRow(
                 title = "左右翻转",
                 checked = settings.flipH,
-                enabled = !settings.directMode,
+                enabled = (!settings.directMode || settings.originalRatio),
                 onCheckedChange = { settings.flipH = it },
             )
             SwitchRow(
                 title = "陀螺仪修复模式",
                 summary = "竖屏创建虚拟屏，修复陀螺仪轴错位",
                 checked = settings.gyroFix,
-                enabled = !settings.directMode,
+                enabled = (!settings.directMode || settings.originalRatio),
                 onCheckedChange = { settings.gyroFix = it },
             )
             SwitchRow(
                 title = "陀螺仪方向反转",
                 summary = "修复后视角方向反了就打开",
                 checked = settings.gyroInvert,
-                enabled = !settings.directMode && settings.gyroFix,
+                enabled = (!settings.directMode || settings.originalRatio) && settings.gyroFix,
                 onCheckedChange = { settings.gyroInvert = it },
             )
             Spacer(Modifier.height(8.dp))
@@ -336,7 +345,7 @@ fun DisplayScreen(settings: Settings, device: DeviceInfo, modifier: Modifier = M
         }
 
         // ── 8. Root 直改比例 ─────────────────────────────────────
-        if (settings.launchMode == 2) AppCard {
+        if (settings.launchMode == 2 && !settings.originalRatio) AppCard {
             SectionTitle("Root 直改比例")
             HintText(
                 when {
@@ -369,7 +378,7 @@ fun DisplayScreen(settings: Settings, device: DeviceInfo, modifier: Modifier = M
 
 /** 选比例时同步写虚拟屏宽高（虚拟屏用宽高，LSP / Root 用比例值，这里让两边保持一致） */
 private fun applyRatioToDisplay(settings: Settings, device: DeviceInfo) {
-    settings.applyRatio(
+    if (settings.originalRatio) settings.syncOriginalSize(device) else settings.applyRatio(
         settings.ratioValue().toDouble(),
         device.screenLong,
         device.screenShort,

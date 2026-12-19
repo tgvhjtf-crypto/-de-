@@ -22,20 +22,29 @@ class StretchRenderer(
  @Volatile private var surfaceTexture: SurfaceTexture? = null
  private var surface: Surface? = null
  @Volatile private var view: GLSurfaceView? = null
- private var program = 0
  private var texId = 0
+ private val frameThread = android.os.HandlerThread("game-frames").apply { start() }
+ private val frameHandler = android.os.Handler(frameThread.looper)
+ private val pendingFrame = java.util.concurrent.atomic.AtomicBoolean()
+ private var hasImage = false
 
- private var uTexMatrix = 0
- private var uBrightness = 0
- private var uContrast = 0
- private var uSaturation = 0
- private var uWarmth = 0
- private var uVibrance = 0
- private var uShadows = 0
- private var uSharp = 0
- private var uTexel = 0
- private var aPos = 0
- private var aUV = 0
+ private inner class Pipeline(val id: Int) {
+  val matrix = GLES20.glGetUniformLocation(id, "uTexMatrix")
+  val grade = GLES20.glGetUniformLocation(id, "uGrade")
+  val detail = GLES20.glGetUniformLocation(id, "uDetail")
+  val pos = GLES20.glGetAttribLocation(id, "aPos")
+  val uv = GLES20.glGetAttribLocation(id, "aUV")
+
+  init {
+   GLES20.glUseProgram(id)
+   GLES20.glUniform1i(GLES20.glGetUniformLocation(id, "sTex"), 0)
+   val texel = GLES20.glGetUniformLocation(id, "uTexel")
+   if (texel >= 0) GLES20.glUniform2f(texel, 1f / bufW, 1f / bufH)
+  }
+ }
+
+ private lateinit var light: Pipeline
+ private lateinit var full: Pipeline
 
  /**
  * 画面参数快照（不可变）：明度/对比/饱和/色温/Vibrance/暗部/锐化 七项一次替换。
@@ -46,12 +55,15 @@ private class ColorState(
  val b: Float, val c: Float, val s: Float, val w: Float,
  val v: Float, val sh: Float, val sharp: Float,
 ) {
+ val gain = (1f + c) * (1f + s)
+ val gray = -(1f + c) * s
+ val offset = b * (1f + c) - 0.5f * c
+ val warm = w * 0.12f
  fun same(o: ColorState): Boolean =
   b == o.b && c == o.c && s == o.s && w == o.w && v == o.v && sh == o.sh && sharp == o.sharp
 }
 
 @Volatile private var colors = ColorState(0f, 0f, 0f, 0f, 0f, 0f, 0f)
-private var uploadedColors: ColorState? = null
  private var lastTimestamp = Long.MIN_VALUE
  @Volatile private var rotation = 0
  @Volatile private var flipV = false
@@ -69,30 +81,8 @@ ByteBuffer.allocateDirect(v.size * 4).order(ByteOrder.nativeOrder())
 
  fun setView(v: GLSurfaceView) { view = v }
 
- fun setColors(b: Float, c: Float, s: Float, w: Float) {
-updateColors(b = b, c = c, s = s, w = w)
- }
-
  /** 一次给全七个值：只产生一次快照替换，比逐项 set 更不容易出现半新半旧 */
  fun setAll(b: Float, c: Float, s: Float, w: Float, v: Float, sh: Float, sharp: Float) {
-  val n = ColorState(b, c, s, w, v, sh, sharp)
-  if (!n.same(colors)) colors = n
- }
-
- fun setVibrance(v: Float) = updateColors(v = v)
- fun setShadows(v: Float) = updateColors(sh = v)
- fun setSharpness(v: Float) = updateColors(sharp = v)
-
- /** 换一个完整快照：只有某个字段真变了才换对象，避免无谓的引用替换 */
- private fun updateColors(
-  b: Float = colors.b,
-  c: Float = colors.c,
-  s: Float = colors.s,
-  w: Float = colors.w,
-  v: Float = colors.v,
-  sh: Float = colors.sh,
-  sharp: Float = colors.sharp,
- ) {
   val n = ColorState(b, c, s, w, v, sh, sharp)
   if (!n.same(colors)) colors = n
  }
@@ -117,26 +107,21 @@ if (flipH != h || flipV != v) {
 surfaceTexture?.setOnFrameAvailableListener(null)
 surfaceTexture?.release()
 lastTimestamp = Long.MIN_VALUE
-uploadedColors = null
+pendingFrame.set(false)
+hasImage = false
 surface?.release()
 surfaceTexture = null
 surface = null
 
-program = buildProgram(VERT, FRAG)
-uTexMatrix = GLES20.glGetUniformLocation(program, "uTexMatrix")
-uBrightness = GLES20.glGetUniformLocation(program, "uBrightness")
-uContrast = GLES20.glGetUniformLocation(program, "uContrast")
-uSaturation = GLES20.glGetUniformLocation(program, "uSaturation")
-uWarmth = GLES20.glGetUniformLocation(program, "uWarmth")
-uVibrance = GLES20.glGetUniformLocation(program, "uVibrance")
-uShadows = GLES20.glGetUniformLocation(program, "uShadows")
-uSharp = GLES20.glGetUniformLocation(program, "uSharp")
-uTexel = GLES20.glGetUniformLocation(program, "uTexel")
-aPos = GLES20.glGetAttribLocation(program, "aPos")
-aUV = GLES20.glGetAttribLocation(program, "aUV")
-
-GLES20.glUseProgram(program)
-GLES20.glUniform2f(uTexel, 1f / bufW, 1f / bufH)
+// 常用滤镜固定只采样一次，避免移动 GPU 在关闭锐化时仍预取四邻域。
+full = Pipeline(buildProgram(VERT, "#define SHARPEN\n" + FRAG))
+light = runCatching { Pipeline(buildProgram(VERT, FRAG)) }.getOrElse {
+ Log.w(TAG, "单采样程序不可用，使用完整滤镜", it)
+ full
+}
+GLES20.glDisable(GLES20.GL_BLEND)
+GLES20.glDisable(GLES20.GL_DITHER)
+GLES20.glClearColor(0f, 0f, 0f, 1f)
 val ids = IntArray(1)
 GLES20.glGenTextures(1, ids, 0)
 texId = ids[0]
@@ -149,8 +134,8 @@ GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP
 geometryDirty = true
 val st = SurfaceTexture(texId)
 st.setDefaultBufferSize(bufW, bufH)
-st.setOnFrameAvailableListener(this)
 surfaceTexture = st
+st.setOnFrameAvailableListener(this, frameHandler)
 val s = Surface(st)
 surface = s
 onSurfaceReady(s)
@@ -162,8 +147,22 @@ GLES20.glViewport(0, 0, width, height)
 
  override fun onDrawFrame(gl: GL10?) {
 val st = surfaceTexture ?: return
-try { st.updateTexImage() } catch (_: Throwable) { return }
-st.getTransformMatrix(texMatrix)
+GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+if (pendingFrame.getAndSet(false)) {
+ try {
+  st.updateTexImage()
+  st.getTransformMatrix(texMatrix)
+  hasImage = true
+ } catch (e: RuntimeException) {
+  Log.w(TAG, "更新纹理失败，保留上一帧", e)
+ }
+}
+// GLSurfaceView 即便提前 return 也可能交换缓冲，禁止提交未绘制的缓冲。
+if (!hasImage) {
+ GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
+ return
+}
+GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, texId)
 
 if (geometryDirty) {
  geometryDirty = false
@@ -177,23 +176,17 @@ if (geometryDirty) {
  texCoords.position(0); texCoords.put(TEX[rotation and 3]); texCoords.position(0)
 }
 
-GLES20.glUseProgram(program)
-GLES20.glUniformMatrix4fv(uTexMatrix, 1, false, texMatrix, 0)
 val cs = colors
-if (uploadedColors !== cs) {
- GLES20.glUniform1f(uBrightness, cs.b)
- GLES20.glUniform1f(uContrast, cs.c)
- GLES20.glUniform1f(uSaturation, cs.s)
- GLES20.glUniform1f(uWarmth, cs.w)
- GLES20.glUniform1f(uVibrance, cs.v)
- GLES20.glUniform1f(uShadows, cs.sh)
- GLES20.glUniform1f(uSharp, cs.sharp)
- uploadedColors = cs
-}
-GLES20.glEnableVertexAttribArray(aPos)
-GLES20.glVertexAttribPointer(aPos, 2, GLES20.GL_FLOAT, false, 0, quad)
-GLES20.glEnableVertexAttribArray(aUV)
-GLES20.glVertexAttribPointer(aUV, 2, GLES20.GL_FLOAT, false, 0, texCoords)
+val pipe = if (cs.sharp > 0.01f) full else light
+GLES20.glUseProgram(pipe.id)
+GLES20.glUniformMatrix4fv(pipe.matrix, 1, false, texMatrix, 0)
+// 每次绘制完整绑定当前参数，画面重绘、切换程序和恢复 EGL 均使用同一快照。
+GLES20.glUniform4f(pipe.grade, cs.gain, cs.gray, cs.offset, cs.warm)
+GLES20.glUniform3f(pipe.detail, cs.v, cs.sh, cs.sharp)
+GLES20.glEnableVertexAttribArray(pipe.pos)
+GLES20.glVertexAttribPointer(pipe.pos, 2, GLES20.GL_FLOAT, false, 0, quad)
+GLES20.glEnableVertexAttribArray(pipe.uv)
+GLES20.glVertexAttribPointer(pipe.uv, 2, GLES20.GL_FLOAT, false, 0, texCoords)
 GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
 // 多个通知可能合并成一帧，调色重绘也可能再次使用同一帧。
 val timestamp = st.timestamp
@@ -223,14 +216,18 @@ if (SystemClock.elapsedRealtime() - lastFrameAt > 1500) 0 else fpsValue
  fun low1Fps(): Int =
 if (SystemClock.elapsedRealtime() - lastFrameAt > 1500) 0 else low1FpsValue
 
- /** 当前着色器里实际生效的画面参数（明度/对比/饱和/色温/vibrance/暗部/锐化），用于自检是否被清零 */
- fun stateColors(): FloatArray {
-  val cs = colors
-  return floatArrayOf(cs.b, cs.c, cs.s, cs.w, cs.v, cs.sh, cs.sharp)
+ override fun onFrameAvailable(st: SurfaceTexture) {
+  if (st === surfaceTexture && !pendingFrame.getAndSet(true)) view?.requestRender()
  }
 
- override fun onFrameAvailable(st: SurfaceTexture) {
-  if (st === surfaceTexture) view?.requestRender()
+ fun release() {
+  view = null
+  surfaceTexture?.setOnFrameAvailableListener(null)
+  frameThread.quitSafely()
+  surface?.release()
+  surfaceTexture?.release()
+  surfaceTexture = null
+  surface = null
  }
 
  private fun recordFrame() {
@@ -280,7 +277,11 @@ fun compile(type: Int, src: String): Int {
  GLES20.glCompileShader(id)
  val ok = IntArray(1)
  GLES20.glGetShaderiv(id, GLES20.GL_COMPILE_STATUS, ok, 0)
- if (ok[0] == 0) Log.e(TAG, "着色器编译失败: " + GLES20.glGetShaderInfoLog(id))
+ if (ok[0] == 0) {
+  val message = GLES20.glGetShaderInfoLog(id)
+  GLES20.glDeleteShader(id)
+  error("着色器编译失败: $message")
+ }
  return id
 }
 val v = compile(GLES20.GL_VERTEX_SHADER, vs)
@@ -289,6 +290,15 @@ val p = GLES20.glCreateProgram()
 GLES20.glAttachShader(p, v)
 GLES20.glAttachShader(p, f)
 GLES20.glLinkProgram(p)
+GLES20.glDeleteShader(v)
+GLES20.glDeleteShader(f)
+val ok = IntArray(1)
+GLES20.glGetProgramiv(p, GLES20.GL_LINK_STATUS, ok, 0)
+if (ok[0] == 0) {
+ val message = GLES20.glGetProgramInfoLog(p)
+ GLES20.glDeleteProgram(p)
+ error("着色器链接失败: $message")
+}
 return p
  }
 
@@ -306,7 +316,11 @@ private const val VERT = """
 attribute vec4 aPos;
 attribute vec2 aUV;
 uniform mat4 uTexMatrix;
-varying vec2 vUV;
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+varying highp vec2 vUV;
+#else
+varying mediump vec2 vUV;
+#endif
 void main() { gl_Position = aPos; vUV = (uTexMatrix * vec4(aUV, 0.0, 1.0)).xy; }
 """
 
@@ -314,18 +328,20 @@ private const val FRAG = """
 #extension GL_OES_EGL_image_external : require
 precision mediump float;
 uniform samplerExternalOES sTex;
-uniform float uBrightness;
-uniform float uContrast;
-uniform float uSaturation;
-uniform float uWarmth;
-uniform float uVibrance;
-uniform float uShadows;
-uniform float uSharp;
+uniform vec4 uGrade;
+uniform vec3 uDetail;
+#ifdef SHARPEN
 uniform vec2 uTexel;
-varying vec2 vUV;
+#endif
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+varying highp vec2 vUV;
+#else
+varying mediump vec2 vUV;
+#endif
 void main() {
     vec3 rgb = texture2D(sTex, vUV).rgb;
-    if (uSharp > 0.01) {
+#ifdef SHARPEN
+    if (uDetail.z > 0.01) {
         vec3 n = texture2D(sTex, vUV + vec2(uTexel.x, 0.0)).rgb
                + texture2D(sTex, vUV - vec2(uTexel.x, 0.0)).rgb
                + texture2D(sTex, vUV + vec2(0.0, uTexel.y)).rgb
@@ -333,28 +349,24 @@ void main() {
         vec3 detail = rgb * 4.0 - n;
         // 自适应：平坦区域不放大噪点，高对比边缘不加白边（限幅 0.12）
         vec3 mag = abs(detail);
-        float amt = uSharp * 0.55 * smoothstep(0.02, 0.10, max(mag.r, max(mag.g, mag.b)));
+        float amt = uDetail.z * 0.55 * smoothstep(0.02, 0.10, max(mag.r, max(mag.g, mag.b)));
         rgb = rgb + clamp(detail * amt, -0.12, 0.12);
     }
-    if (abs(uBrightness) > 0.001 || abs(uContrast) > 0.001 || abs(uSaturation) > 0.001 || abs(uWarmth) > 0.001) {
-        rgb = rgb + uBrightness;
-        rgb = (rgb - 0.5) * (1.0 + uContrast) + 0.5;
-        float g = dot(rgb, vec3(0.299, 0.587, 0.114));
-        rgb = mix(vec3(g), rgb, 1.0 + uSaturation);
-        rgb.r += uWarmth * 0.12;
-        rgb.b -= uWarmth * 0.12;
-    }
-    if (uShadows > 0.001) {
+#endif
+    float gray = dot(rgb, vec3(0.299, 0.587, 0.114));
+    rgb = rgb * uGrade.x + (gray * uGrade.y + uGrade.z);
+    rgb.rb += vec2(uGrade.w, -uGrade.w);
+    if (uDetail.y > 0.001) {
         float luma2 = dot(rgb, vec3(0.299, 0.587, 0.114));
         float w = 1.0 - smoothstep(0.0, 0.55, luma2);   // 只作用于暗部
-        rgb = rgb + rgb * uShadows * w * 1.4 + uShadows * w * 0.06;
+        rgb = rgb + rgb * uDetail.y * w * 1.4 + uDetail.y * w * 0.06;
     }
-    if (abs(uVibrance) > 0.001) {
+    if (abs(uDetail.x) > 0.001) {
         float maxC = max(rgb.r, max(rgb.g, rgb.b));
         float minC = min(rgb.r, min(rgb.g, rgb.b));
         float sat = maxC - minC;
         float luma = dot(rgb, vec3(0.299, 0.587, 0.114));
-        rgb = mix(vec3(luma), rgb, 1.0 + uVibrance * (1.0 - sat * 0.9));
+        rgb = mix(vec3(luma), rgb, 1.0 + uDetail.x * (1.0 - sat * 0.9));
     }
     gl_FragColor = vec4(clamp(rgb, 0.0, 1.0), 1.0);
 }

@@ -66,10 +66,13 @@ fun AppCard(
 ) {
  val cardShape = CardShape
  val glass = LocalGlassEnabled.current
- val cardModifier = if (glass) modifier.border(
-  0.7.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.48f), cardShape,
+ val cardModifier = if (glass && containerColor.alpha > 0f) modifier.border(
+  0.75.dp, androidx.compose.ui.graphics.Brush.linearGradient(listOf(
+   Color.White.copy(alpha = 0.38f), MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.22f),
+   Color.White.copy(alpha = 0.15f),
+  )), cardShape,
  ) else modifier
- val cardColor = if (glass) containerColor.copy(alpha = containerColor.alpha * 0.82f) else containerColor
+ val cardColor = if (glass) containerColor.copy(alpha = containerColor.alpha * 0.72f) else containerColor
  val cardElevation = 0.dp   // KSU 风格：扁平无阴影，靠圆角和底色区分层级
  if (onClick != null) {
   androidx.compose.material3.ElevatedCard(
@@ -104,7 +107,7 @@ fun StatusCard(
 ) {
  val backdrop = LocalGlassBackdrop.current
  val surface = if (backdrop == null) modifier else modifier.glassChrome(
-  backdrop, CardShape, containerColor.copy(alpha = 0.72f), blurDp = 12f, lensDp = 10f,
+  backdrop, CardShape, containerColor.copy(alpha = 0.62f), blurDp = 12f, lensDp = 9f,
  )
  AppCard(
 modifier = surface,

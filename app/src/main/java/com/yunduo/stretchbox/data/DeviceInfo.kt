@@ -19,7 +19,7 @@ data class DeviceInfo(
  companion object {
 @Suppress("DEPRECATION")
 fun read(activity: Activity): DeviceInfo {
- val b = activity.windowManager.currentWindowMetrics.bounds
+ val b = activity.windowManager.maximumWindowMetrics.bounds
  val model = if (Build.MODEL.startsWith(Build.MANUFACTURER, ignoreCase = true)) {
   Build.MODEL
  } else {

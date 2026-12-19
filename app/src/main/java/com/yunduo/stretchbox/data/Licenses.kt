@@ -43,6 +43,12 @@ SOFTWARE."""
    text = "MIT License\n\nCopyright (c) 2021 RikkaW\n\n" + MIT_BODY,
   ),
   LicenseEntry(
+   name = "AndroidLiquidGlass · Backdrop 1.0.6",
+   license = "Apache License 2.0",
+   url = "https://github.com/Kyant0/AndroidLiquidGlass",
+   text = APACHE,
+  ),
+  LicenseEntry(
    name = "scrcpy（虚拟屏与 FakeContext 的实现思路参考了它）",
    license = "Apache License 2.0",
    url = "https://github.com/Genymobile/scrcpy",
