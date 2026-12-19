@@ -220,6 +220,11 @@ jobs:
             echo "源码提交 $SOURCE_SHA"
           } > preview-notes.txt
           TAG="preview-$BUILD_NUMBER"
-          gh release create "$TAG" "$APK" --target "$SOURCE_SHA" --prerelease --latest=false \
-            --title "云朵工具箱 测试预览 3.1.$BUILD_NUMBER" --notes-file preview-notes.txt
+          if gh release view "$TAG" --json isDraft --jq .isDraft > draft-state.txt 2>/dev/null; then
+            test "$(cat draft-state.txt)" = true
+            gh release upload "$TAG" "$APK"
+          else
+            gh release create "$TAG" "$APK" --target "$SOURCE_SHA" --prerelease --latest=false \
+              --title "云朵工具箱 测试预览 3.1.$BUILD_NUMBER" --notes-file preview-notes.txt
+          fi
           echo "测试包 https://github.com/$GH_REPO/releases/download/$TAG/StretchBox.apk" >> "$GITHUB_STEP_SUMMARY"
