@@ -28,6 +28,12 @@ class PanelController(
     val directMode: Boolean,
     private val window: PanelWindow,
 ) {
+    var chooseBackgroundHook: (() -> Unit)? = null
+
+    fun chooseBackground() {
+        chooseBackgroundHook?.invoke()
+    }
+
     var visible by mutableStateOf(false)
         private set
     var tab by mutableIntStateOf(0)

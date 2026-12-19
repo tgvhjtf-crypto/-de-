@@ -78,6 +78,18 @@ fun PanelBox(c: PanelController) {
     val glass = s.liquidGlass
     val shape = RoundedCornerShape(s.panelCorner.dp)
 
+    val context = LocalContext.current
+    val customBackground = rememberPanelBackgroundBitmap(
+        uriText = s.panelBackgroundUri,
+        contentResolver = context.contentResolver,
+    )
+    val spatial = calculatePanelSpatialMotion(
+        tiltX = c.tilt.rotX,
+        tiltY = c.tilt.rotY,
+        density = dens.density,
+        enabled = s.panelTilt,
+    )
+
     DisposableEffect(s.panelTilt) {
         if (s.panelTilt) c.tilt.start()
         onDispose { c.tilt.stop() }
@@ -106,9 +118,9 @@ fun PanelBox(c: PanelController) {
                 scaleX = k
                 scaleY = k
                 if (s.panelTilt) {
-                    rotationX = c.tilt.rotX
-                    rotationY = c.tilt.rotY
-                    cameraDistance = 16f * density
+                    rotationX = spatial.outerRotationX
+                    rotationY = spatial.outerRotationY
+                    cameraDistance = spatial.cameraDistancePx
                 }
             }
             .size(pw, ph),
@@ -176,6 +188,10 @@ private fun Header(c: PanelController, onDrag: (Float, Float) -> Unit, onDragEnd
         Box(
             Modifier
                 .weight(1f)
+                .graphicsLayer {
+                    translationX = spatial.contentTranslationX
+                    translationY = spatial.contentTranslationY
+                }
                 .fillMaxSize()
                 .padding(horizontal = 12.dp, vertical = 4.dp)
                 .clip(RoundedCornerShape(50))
@@ -343,7 +359,6 @@ private fun VisualTab(c: PanelController) {
 private fun LookTab(c: PanelController) {
     val s = c.settings
     Group("液态玻璃") {
-        SwitchLine("液态玻璃（整个应用和本面板）", s.liquidGlass) { s.liquidGlass = it; s.savePanel() }
         Text("Android 13+ 有边缘折射；低版本只有模糊和半透明。", color = TextDim, fontSize = 10.sp)
         PSlider("玻璃深浅", s.panelAlpha, 0.08f..0.75f, "%.0f%%".format(s.panelAlpha * 100), { s.panelAlpha = it; s.savePanel() })
         PSlider("圆角", s.panelCorner, 10f..44f, "%.0f".format(s.panelCorner), { s.panelCorner = it; s.savePanel() })
