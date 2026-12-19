@@ -7,6 +7,10 @@ on:
       - 'v*'
   workflow_dispatch:
     inputs:
+      preview_run_id:
+        description: '从已验证成功的构建发布测试预览，填写 Actions run ID；留空则正常构建'
+        required: false
+        default: ''
       publish:
         description: '正式发布：创建 GitHub Release (--latest) 并更新 Gitee update.json'
         type: boolean
@@ -21,6 +25,7 @@ concurrency:
 
 jobs:
   build:
+    if: ${{ !inputs.preview_run_id }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -176,3 +181,45 @@ jobs:
           git add update.json
           git commit -m "version $VERSION" || { echo "没有变化"; exit 0; }
           git -c "http.extraHeader=Authorization: Basic ${AUTH_B64}" push
+
+  publish-preview:
+    if: github.event_name == 'workflow_dispatch' && inputs.preview_run_id != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Publish verified build as preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ inputs.preview_run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+          gh api "repos/$GH_REPO/actions/runs/$RUN_ID" > run.json
+          test "$(jq -r .conclusion run.json)" = success
+          SOURCE_SHA=$(jq -r .head_sha run.json)
+          gh api "repos/$GH_REPO/actions/runs/$RUN_ID/artifacts" > artifacts.json
+          test "$(jq '[.artifacts[] | select(.name | startswith("StretchBox-apk-"))] | length' artifacts.json)" = 1
+          ARTIFACT=$(jq -r '.artifacts[] | select(.name | startswith("StretchBox-apk-")) | .name' artifacts.json)
+          BUILD_NUMBER=${ARTIFACT#StretchBox-apk-}
+          [[ "$BUILD_NUMBER" =~ ^[0-9]+$ ]]
+          gh run download "$RUN_ID" -n "$ARTIFACT" -D package
+          APK=package/StretchBox.apk
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$APKSIGNER" verify --verbose --print-certs "$APK" > signature.txt
+          grep -q 'certificate SHA-256 digest: ec57d536c432e3bf7e63f7b4c7a9289ead0fc33477734bac4f81e56a1b73d1fa' signature.txt
+          {
+            echo '此版本为测试预览。实际配对、游戏兼容性和全模式陀螺仪延迟仍需真机验证。'
+            echo
+            echo "安装版本 3.1.$BUILD_NUMBER。签名与上一正式版一致。"
+            echo
+            unzip -p "$APK" assets/changelog.txt | awk '/^## / { if (section++) exit } { print }'
+            echo
+            echo "源码提交 $SOURCE_SHA"
+          } > preview-notes.txt
+          TAG="preview-$BUILD_NUMBER"
+          gh release create "$TAG" "$APK" --target "$SOURCE_SHA" --prerelease --latest=false \
+            --title "云朵工具箱 测试预览 3.1.$BUILD_NUMBER" --notes-file preview-notes.txt
+          echo "测试包 https://github.com/$GH_REPO/releases/download/$TAG/StretchBox.apk" >> "$GITHUB_STEP_SUMMARY"
