@@ -23,7 +23,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import com.yunduo.stretchbox.ui.glass.AppDialog
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -194,7 +194,7 @@ fun MemoScreen(settings: Settings, modifier: Modifier = Modifier) {
    )
   }
   deleting?.let { m ->
-   AlertDialog(
+   AppDialog(
     onDismissRequest = { deleting = null },
     title = { Text("删除这条备忘？") },
     text = { Text("里面的图片也会一起删除，无法恢复。") },
@@ -238,7 +238,7 @@ private fun MemoEditor(initial: Memo?, settings: Settings, onSave: (Memo) -> Uni
   onCancel()
  }
 
- AlertDialog(
+ AppDialog(
   onDismissRequest = { cancel() },
   title = { Text(if (initial == null) "新建备忘" else "编辑备忘") },
   text = {

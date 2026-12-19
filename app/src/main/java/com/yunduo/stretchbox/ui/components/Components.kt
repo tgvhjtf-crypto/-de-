@@ -19,7 +19,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
+import com.yunduo.stretchbox.ui.glass.AppDialog
+import com.yunduo.stretchbox.ui.glass.LocalGlassBackdrop
+import com.yunduo.stretchbox.ui.glass.LocalGlassEnabled
+import com.yunduo.stretchbox.ui.glass.glassChrome
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -51,7 +54,7 @@ import androidx.core.graphics.drawable.toBitmap
 
 val CardShape = RoundedCornerShape(20.dp)
 
-/** 统一使用标准不透明卡片样式 */
+/** 普通列表使用轻量半透明表面，首页状态卡单独采样背景。 */
 @Composable
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 fun AppCard(
@@ -62,8 +65,11 @@ fun AppCard(
  content: @Composable ColumnScope.() -> Unit,
 ) {
  val cardShape = CardShape
- val cardModifier = modifier
- val cardColor = containerColor
+ val glass = LocalGlassEnabled.current
+ val cardModifier = if (glass) modifier.border(
+  0.7.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.48f), cardShape,
+ ) else modifier
+ val cardColor = if (glass) containerColor.copy(alpha = containerColor.alpha * 0.82f) else containerColor
  val cardElevation = 0.dp   // KSU 风格：扁平无阴影，靠圆角和底色区分层级
  if (onClick != null) {
   androidx.compose.material3.ElevatedCard(
@@ -96,9 +102,13 @@ fun StatusCard(
  onClick: () -> Unit,
  modifier: Modifier = Modifier,
 ) {
+ val backdrop = LocalGlassBackdrop.current
+ val surface = if (backdrop == null) modifier else modifier.glassChrome(
+  backdrop, CardShape, containerColor.copy(alpha = 0.72f), blurDp = 12f, lensDp = 10f,
+ )
  AppCard(
-modifier = modifier,
-containerColor = containerColor,
+modifier = surface,
+containerColor = if (backdrop == null) containerColor else Color.Transparent,
 contentColor = contentColor,
 onClick = onClick,
  ) {
@@ -248,7 +258,7 @@ fun SwitchRow(
   colors = ListItemDefaults.colors(containerColor = Color.Transparent),
  )
  if (hint.value && summary != null) {
-  AlertDialog(
+  AppDialog(
    onDismissRequest = { hint.value = false },
    title = { Text(title) },
    text = { Text(summary) },

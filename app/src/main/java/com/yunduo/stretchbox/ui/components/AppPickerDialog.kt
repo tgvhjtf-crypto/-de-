@@ -14,7 +14,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material3.AlertDialog
+import com.yunduo.stretchbox.ui.glass.AppDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -46,7 +46,7 @@ if (query.isBlank()) apps
 else apps.filter { it.label.contains(query, ignoreCase = true) || it.pkg.contains(query, ignoreCase = true) }
  }
 
- AlertDialog(
+ AppDialog(
 onDismissRequest = onDismiss,
 title = { Text("选择游戏") },
 text = {

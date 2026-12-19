@@ -11,12 +11,12 @@ import android.widget.FrameLayout
 interface PanelWindow {
     val isAttached: Boolean
     fun attach(view: View, widthPx: Int, heightPx: Int)
-    fun setPosition(x: Int, y: Int)
+    fun setPosition(nx: Int, ny: Int)
     fun resize(width: Int, height: Int)
     fun detach()
 }
 
-/** B（默认）：TYPE_APPLICATION_OVERLAY 系统悬浮窗，可盖在游戏和其他 App 上。 */
+/** B：TYPE_APPLICATION_OVERLAY 系统悬浮窗，可盖在游戏和其他 App 上。 */
 class OverlayPanelWindow(private val ctx: Context) : PanelWindow {
     private val wm = ctx.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private var view: View? = null

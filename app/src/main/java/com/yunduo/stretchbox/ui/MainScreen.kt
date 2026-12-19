@@ -156,9 +156,7 @@ fun MainScreen(
         }
     }
 
-    var appearanceConfig by remember {
-        mutableStateOf(AppearanceStoreHolder.store?.loadAppearance() ?: AppearanceConfig())
-    }
+    val appearanceConfig = AppearanceStoreHolder.store?.current ?: AppearanceConfig()
     val glassEnabled = settings.liquidGlass
     val glassBackdrop = if (glassEnabled) rememberGlassBackdrop() else null
 
@@ -176,7 +174,9 @@ fun MainScreen(
                     backdrop = glassBackdrop,
                     shape = RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp),
                     tint = MaterialTheme.colorScheme.surface.copy(alpha = 0.5f),
-                    blurDp = 20f,
+                    blurDp = settings.glassBlur,
+                    lensDp = settings.glassLens * 0.6f,
+                    shine = settings.glassShine,
                 ) else Modifier,
                 title = {
                     Column {
@@ -217,7 +217,9 @@ fun MainScreen(
                             backdrop = glassBackdrop,
                             shape = RoundedCornerShape(22.dp),
                             tint = MaterialTheme.colorScheme.surface.copy(alpha = 0.5f),
-                            blurDp = 22f,
+                            blurDp = settings.glassBlur,
+                            lensDp = settings.glassLens * 0.6f,
+                            shine = settings.glassShine,
                         ) else Modifier,
                     containerColor = if (glassBackdrop != null) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer,
                 ) {
@@ -237,7 +239,7 @@ fun MainScreen(
                 ExtendedFloatingActionButton(
                     onClick = onStart,
                     icon = { Icon(Icons.Filled.PlayArrow, contentDescription = null) },
-                    text = { Text("进入容器并启动") },
+                    text = { Text("进入游戏") },
                 )
             }
         },
@@ -251,7 +253,9 @@ fun MainScreen(
                             backdrop = glassBackdrop,
                             shape = RoundedCornerShape(topEnd = 22.dp, bottomEnd = 22.dp),
                             tint = MaterialTheme.colorScheme.surface.copy(alpha = 0.5f),
-                            blurDp = 22f,
+                            blurDp = settings.glassBlur,
+                            lensDp = settings.glassLens * 0.6f,
+                            shine = settings.glassShine,
                         ) else Modifier,
                     containerColor = if (glassBackdrop != null) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer,
                 ) {
@@ -295,7 +299,6 @@ fun MainScreen(
                         PAGE_APPEARANCE -> AppearanceSettingsScreen(
                             initial = appearanceConfig,
                             onSave = { saved ->
-                                appearanceConfig = saved
                                 AppearanceStoreHolder.store?.saveAppearance(saved)
                             },
                             onOpenCrosshairStudio = { page = PAGE_CROSSHAIR },
@@ -305,7 +308,6 @@ fun MainScreen(
                             initial = appearanceConfig.crosshair,
                             onSave = { crosshair ->
                                 val updated = appearanceConfig.copy(crosshair = crosshair)
-                                appearanceConfig = updated
                                 AppearanceStoreHolder.store?.saveAppearance(updated)
                             },
                             modifier = content

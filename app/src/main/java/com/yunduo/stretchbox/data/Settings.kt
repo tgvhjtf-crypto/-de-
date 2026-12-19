@@ -9,6 +9,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlin.math.roundToInt
 
+enum class RenderPreset(val label: String, val scale: Float, val sharpness: Float) {
+    SMOOTH("流畅", 0.8f, 0f),
+    BALANCED("均衡", 1f, 0f),
+    QUALITY("画质", 1.25f, 0.35f)
+}
+
 /**
 * 全部用户设置。
 * 字段是 Compose 状态，界面直接读写；[save] 落盘，[reload] 重新读盘。
@@ -39,7 +45,7 @@ class Settings(context: Context) {
 
  /** 容器内悬浮帧率 / 通知栏性能监控 */
  var showFps by mutableStateOf(true)
- var showStats by mutableStateOf(true)
+ var showStats by mutableStateOf(false)
 
  /** 帧率悬浮窗位置（0..1 相对比例，按屏幕尺寸自适应）与局内锁定（禁止拖动） */
  var fpsX by mutableStateOf(0.06f)
@@ -58,7 +64,7 @@ class Settings(context: Context) {
  /** 画质增强（锐化）0..1，补偿拉伸缩放带来的发糊 */
  var sharpness by mutableStateOf(0f)
 
- /** 性能模式：0 = 智能自动 / 1 = 极限性能 / 2 = 专业手动 */
+ /** 画面预设：0 流畅 / 1 均衡 / 2 画质 */
  var perfMode by mutableIntStateOf(0)
 
  /** 增强分辨率倍率（1 = 关）与提升帧率模式 */
@@ -68,8 +74,8 @@ class Settings(context: Context) {
  /** 直通模式：虚拟屏直接输出到屏幕，由系统缩放，零 GL 重绘；代价是滤镜/锐化/翻转/陀螺仪旋转失效 */
  var directMode by mutableStateOf(false)
 
- /** 启动后在容器内显示实时日志窗口（默认开）/ 历史日志对话框（仅界面状态） */
- var showLog by mutableStateOf(true)
+ /** 启动后在容器内显示实时日志窗口/ 历史日志对话框（仅界面状态） */
+ var showLog by mutableStateOf(false)
  var showLogDialog by mutableStateOf(false)
 
  /** 0 跟随系统 / 1 浅色 / 2 深色 */
@@ -91,9 +97,9 @@ class Settings(context: Context) {
 
  /** 游戏内控制面板：三击音量键唤出 */
  var panelEnabled by mutableStateOf(true)
- var panelHandle by mutableStateOf(true)
+ var panelHandle by mutableStateOf(false)
  /** 面板形态：true = 系统悬浮窗（B，主）；false = 容器内悬浮层（A，辅助） */
- var panelSysOverlay by mutableStateOf(true)
+ var panelSysOverlay by mutableStateOf(false)
  /** 面板位置（0..1 相对比例）与大小/圆角/底色透明度 */
  var panelX by mutableStateOf(0.5f)
  var panelY by mutableStateOf(0.5f)
@@ -103,6 +109,11 @@ class Settings(context: Context) {
  /** 玻璃背后游戏画面的刷新间隔（毫秒，0 = 仅打开时抓一次） */
  var panelSnapMs by mutableStateOf(0)
  /** 陀螺仪倾斜（空间感知） */
+ var panelDetails by mutableStateOf(true)
+ var glassBlur by mutableStateOf(10f)
+ var glassLens by mutableStateOf(14f)
+ var glassShine by mutableStateOf(0.16f)
+ var panelDamping by mutableStateOf(0.45f)
  var panelTilt by mutableStateOf(true)
  var panelTiltStrength by mutableStateOf(0.6f)
  var panelTiltInvX by mutableStateOf(false)
@@ -199,7 +210,7 @@ colorAdjust = sp.getBoolean("colorAdj", false)
 vibrance = sp.getFloat("vibrance", 0f)
 shadows = sp.getFloat("shadows", 0f)
 showFps = sp.getBoolean("showFps", true)
-showStats = sp.getBoolean("showStats", true)
+showStats = sp.getBoolean("showStats", false)
 fpsX = sp.getFloat("fpsX", 0.06f)
 fpsY = sp.getFloat("fpsY", 0.03f)
 fpsLock = sp.getBoolean("fpsLock", false)
@@ -210,7 +221,7 @@ rootAgreed = sp.getBoolean("rootAgreed", false)
 perfMode = sp.getInt("perfMode", 0)
 sharpness = sp.getFloat("sharp2", 0f)
 resScale = sp.getFloat("resScale", 1f).coerceIn(0.5f, 4f)
-showLog = sp.getBoolean("showLog", true)
+showLog = sp.getBoolean("showLog", false)
 themeMode = sp.getInt("themeMode", 0)
 ratioMode = sp.getBoolean("ratioMode", true)
 ratioIdx = sp.getInt("ratioIdx", 2)
@@ -316,14 +327,19 @@ com.yunduo.stretchbox.lsp.LspConfig.write(appCtx, this)
   panelBackgroundDim = sp.getFloat("panelBgDim", 0.28f).coerceIn(0f, 0.8f)
   liquidGlass = sp.getBoolean("liquidGlass", sp.getBoolean("glass", true))
   panelEnabled = sp.getBoolean("panelEnabled", true)
-  panelHandle = sp.getBoolean("panelHandle", true)
-  panelSysOverlay = sp.getBoolean("panelSys", true)
+  panelHandle = sp.getBoolean("panelHandle", false)
+  panelSysOverlay = sp.getBoolean("panelSys", false)
   panelX = sp.getFloat("panelX", 0.5f)
   panelY = sp.getFloat("panelY", 0.5f)
   panelScale = sp.getFloat("panelScale", 1f)
   panelCorner = sp.getFloat("panelCorner", 24f)
   panelAlpha = sp.getFloat("panelAlpha", 0.55f)
   panelSnapMs = sp.getInt("panelSnapMs", 0).let { if (it > 0) it.coerceAtLeast(1000) else 0 }
+  panelDetails = sp.getBoolean("panelDetails", true)
+  glassBlur = sp.getFloat("glassBlur", 10f).coerceIn(0f, 22f)
+  glassLens = sp.getFloat("glassLens", 14f).coerceIn(0f, 18f)
+  glassShine = sp.getFloat("glassShine", 0.16f).coerceIn(0f, 0.32f)
+  panelDamping = sp.getFloat("panelDamping", 0.45f).coerceIn(0f, 1f)
   panelTilt = sp.getBoolean("panelTilt", true)
   panelTiltStrength = sp.getFloat("panelTiltStrength", 0.6f)
   panelTiltInvX = sp.getBoolean("panelTiltInvX", false)
@@ -342,6 +358,11 @@ com.yunduo.stretchbox.lsp.LspConfig.write(appCtx, this)
   e.putFloat("panelCorner", panelCorner)
   e.putFloat("panelAlpha", panelAlpha)
   e.putInt("panelSnapMs", panelSnapMs)
+  e.putBoolean("panelDetails", panelDetails)
+  e.putFloat("glassBlur", glassBlur)
+  e.putFloat("glassLens", glassLens)
+  e.putFloat("glassShine", glassShine)
+  e.putFloat("panelDamping", panelDamping)
   e.putBoolean("panelTilt", panelTilt)
   e.putFloat("panelTiltStrength", panelTiltStrength)
   e.putBoolean("panelTiltInvX", panelTiltInvX)
@@ -397,25 +418,12 @@ vibrance = 0f
 shadows = 0f
  }
 
- fun applyPerfMode(mode: Int) {
-perfMode = mode
-when (mode) {
- 0 -> {
-  boostFps = true
+ /** 仅调整采样倍率、锐化和目标刷新率。 */
+ fun applyPerfMode(preset: RenderPreset) {
+  perfMode = preset.ordinal
+  resScale = preset.scale
+  sharpness = preset.sharpness
   refreshHz = 0
-  resScale = 1f
-  sharpness = 0f
-  tempAlert = true
- }
- 1 -> {
-  boostFps = true
-  refreshHz = 0
-  resScale = 1.25f
-  sharpness = 0.45f
-  showLog = false
- }
- 2 -> {}
-}
  }
 
  // ---------------- 按游戏单独保存配置 ----------------

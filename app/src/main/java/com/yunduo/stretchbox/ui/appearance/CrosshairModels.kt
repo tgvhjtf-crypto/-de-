@@ -1,5 +1,9 @@
 package com.yunduo.stretchbox.ui.appearance
 
+enum class Reticle(val label: String) {
+    DOT("圆点"), PLUS("十字"), RING("圆环"), IMAGE("图片")
+}
+
 data class CrosshairConfig(
     val enabled: Boolean = false,
     val imagePath: String = "",
@@ -7,7 +11,9 @@ data class CrosshairConfig(
     val alpha: Float = 1f,
     val rotation: Float = 0f,
     val offsetXDp: Float = 0f,
-    val offsetYDp: Float = 0f
+    val offsetYDp: Float = 0f,
+    val style: Reticle = Reticle.DOT,
+    val tint: Int? = null,
 )
 
 data class AppearanceConfig(

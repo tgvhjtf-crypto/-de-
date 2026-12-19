@@ -27,6 +27,7 @@ import com.yunduo.stretchbox.data.DeviceInfo
 import com.yunduo.stretchbox.data.RatioControl
 import com.yunduo.stretchbox.data.RatioMath
 import com.yunduo.stretchbox.data.ResBoost
+import com.yunduo.stretchbox.data.RenderPreset
 import com.yunduo.stretchbox.data.Settings
 import com.yunduo.stretchbox.shizuku.ServiceClient
 import com.yunduo.stretchbox.ui.components.AdaptiveColumn
@@ -89,6 +90,15 @@ fun DisplayScreen(settings: Settings, device: DeviceInfo, modifier: Modifier = M
         // ── 2. 虚拟屏分辨率 ───────────────────────────────────────
         AppCard {
             SectionTitle("虚拟屏分辨率")
+            ChipRow(
+                items = RenderPreset.entries,
+                isSelected = {
+                    kotlin.math.abs(settings.resScale - it.scale) < 0.001f &&
+                        settings.sharpness == it.sharpness && settings.refreshHz == 0
+                },
+                label = { it.label },
+                onClick = settings::applyPerfMode,
+            )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -116,10 +126,10 @@ fun DisplayScreen(settings: Settings, device: DeviceInfo, modifier: Modifier = M
                 val r = ResBoost.apply(w, h, d, settings.resScale)
                 HintText(
                     "实际虚拟屏：${r.w}×${r.h} · ${r.dpi} dpi" +
-                        if (r.k < settings.resScale) "（已按像素上限自动降低，避免掉帧）" else "",
+                        if (r.k + 0.001f < settings.resScale) "（已按像素上限自动降低，避免掉帧）" else "",
                 )
             }
-            HintText("掉帧时可试 0.8×，像素数约为 1× 的 64%。重新进入容器后生效。")
+            HintText("预设同步调整倍率、锐化和目标刷新率，重新进入容器生效。")
             Spacer(Modifier.height(8.dp))
         }
 

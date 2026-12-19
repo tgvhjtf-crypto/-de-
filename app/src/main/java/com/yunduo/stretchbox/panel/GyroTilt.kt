@@ -10,6 +10,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.setValue
 import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -30,6 +31,11 @@ class GyroTilt(
     var rotY by mutableFloatStateOf(0f)
         private set
 
+    var rotZ by mutableFloatStateOf(0f)
+        private set
+    @Volatile var damping = 0.45f
+    private var lastTime = 0L
+    private var lastRotation = -1
     @Volatile var strength = 0.6f
     @Volatile var invertX = false
     @Volatile var invertY = false
@@ -66,7 +72,12 @@ class GyroTilt(
         if (!registered) return
         sm?.unregisterListener(this)
         registered = false
-        sx = 0f; sy = 0f; rotX = 0f; rotY = 0f
+        sx = 0f
+        sy = 0f
+        rotX = 0f
+        rotY = 0f
+        rotZ = 0f
+        lastTime = 0L
     }
 
     fun calibrate() { hasRef = false }
@@ -74,10 +85,16 @@ class GyroTilt(
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
 
     override fun onSensorChanged(e: SensorEvent) {
+        if (!registered) return
         // Android 仅使用旋转向量的前四项。
         SensorManager.getRotationMatrixFromVector(rm, e.values)
 
-        val (ax, ay) = when (displayRotation()) {
+        val rotation = displayRotation()
+        if (rotation != lastRotation) {
+            lastRotation = rotation
+            hasRef = false
+        }
+        val (ax, ay) = when (rotation) {
             Surface.ROTATION_90 -> SensorManager.AXIS_Y to SensorManager.AXIS_MINUS_X
             Surface.ROTATION_180 -> SensorManager.AXIS_MINUS_X to SensorManager.AXIS_MINUS_Y
             Surface.ROTATION_270 -> SensorManager.AXIS_MINUS_Y to SensorManager.AXIS_X
@@ -88,6 +105,10 @@ class GyroTilt(
         if (!hasRef) {
             System.arraycopy(cur, 0, ref, 0, 9)
             hasRef = true
+            lastTime = e.timestamp
+            sx = 0f
+            sy = 0f
+            rotZ = 0f
         }
 
         for (i in 0..2) for (j in 0..2) {
@@ -99,9 +120,13 @@ class GyroTilt(
         val wy = (rel[2] - rel[6]) / 2f
         val wz = (rel[3] - rel[1]) / 2f
 
-        if (autoCenter) rotateRef(wx * RECENTER, wy * RECENTER, wz * RECENTER)
-
-        val k = 0.4f + 1.2f * strength.coerceIn(0f, 1f)
+        // 按事件间隔计算阻尼，适配平板不同传感器采样率。
+        val dt = ((e.timestamp - lastTime) * 1e-9f).coerceIn(0f, 0.1f)
+        lastTime = e.timestamp
+        val recenter = 1f - exp(-dt / 6f)
+        if (autoCenter) rotateRef(wx * recenter, wy * recenter, wz * recenter)
+        val blend = 1f - exp(-dt / (0.035f + damping * 0.145f))
+        val k = 1.65f * strength.coerceIn(0f, 1f)
         var tx = Math.toDegrees(wx.toDouble()).toFloat() * k
         var ty = Math.toDegrees(wy.toDouble()).toFloat() * k
         if (invertX) tx = -tx
@@ -109,8 +134,10 @@ class GyroTilt(
         tx = tx.coerceIn(-MAX_DEG, MAX_DEG)
         ty = ty.coerceIn(-MAX_DEG, MAX_DEG)
 
-        sx += (tx - sx) * SMOOTH
-        sy += (ty - sy) * SMOOTH
+        sx += (tx - sx) * blend
+        sy += (ty - sy) * blend
+        val roll = (Math.toDegrees(wz.toDouble()).toFloat() * k).coerceIn(-5f, 5f)
+        rotZ += (roll - rotZ) * blend
         rotX = sx
         rotY = sy
     }
@@ -134,8 +161,6 @@ class GyroTilt(
     }
 
     private companion object {
-        const val RECENTER = 0.004f
-        const val SMOOTH = 0.18f
         const val MAX_DEG = 18f
     }
 }

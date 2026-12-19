@@ -175,7 +175,7 @@ fun CrosshairStudioScreen(
                         val path = withContext(Dispatchers.IO) {
                             store.saveBitmap(bitmap, "crosshair_${System.currentTimeMillis()}")
                         }
-                        val saved = config.copy(enabled = true, imagePath = path)
+                        val saved = config.copy(enabled = true, imagePath = path, style = Reticle.IMAGE, tint = null)
                         config = saved
                         onSave(saved)
                         message = "已保存准星图片"

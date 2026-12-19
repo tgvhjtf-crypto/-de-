@@ -4,6 +4,9 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import java.io.File
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 
 /**
  * 简单 SharedPreferences 持久化，避免强迫主项目引入 DataStore。
@@ -12,6 +15,9 @@ import java.io.File
 class AppearanceStore(context: Context) {
     private val prefs = context.getSharedPreferences("stretchbox_appearance_v1", Context.MODE_PRIVATE)
     private val imageDir = File(context.filesDir, "appearance").apply { mkdirs() }
+
+    var current by mutableStateOf(loadAppearance())
+        private set
 
     fun saveBitmap(bitmap: Bitmap, fileName: String): String {
         val safeName = fileName.filter { it.isLetterOrDigit() || it == '_' || it == '-' }
@@ -28,7 +34,12 @@ class AppearanceStore(context: Context) {
     fun decode(path: String): Bitmap? =
         if (path.isBlank()) null else BitmapFactory.decodeFile(path)
 
+    fun previewCrosshair(mark: CrosshairConfig) {
+        current = current.copy(crosshair = mark)
+    }
+
     fun saveAppearance(config: AppearanceConfig) {
+        current = config
         prefs.edit()
             .putString("background_path", config.backgroundPath)
             .putFloat("background_alpha", config.backgroundAlpha)
@@ -41,13 +52,21 @@ class AppearanceStore(context: Context) {
             .putFloat("crosshair_rotation", config.crosshair.rotation)
             .putFloat("crosshair_x", config.crosshair.offsetXDp)
             .putFloat("crosshair_y", config.crosshair.offsetYDp)
+            .putString("crosshair_style", config.crosshair.style.name)
+            .putInt("crosshair_tint", config.crosshair.tint ?: 0)
             .apply()
     }
 
     fun loadAppearance(): AppearanceConfig {
+        val path = prefs.getString("crosshair_path", "").orEmpty()
+        val savedStyle = prefs.getString("crosshair_style", null)
+        val style = Reticle.entries.firstOrNull { it.name == savedStyle }
+            ?: if (path.isBlank()) Reticle.DOT else Reticle.IMAGE
         val crosshair = CrosshairConfig(
             enabled = prefs.getBoolean("crosshair_enabled", false),
-            imagePath = prefs.getString("crosshair_path", "").orEmpty(),
+            imagePath = path,
+            style = style,
+            tint = prefs.getInt("crosshair_tint", 0).takeUnless { it == 0 },
             sizeDp = prefs.getFloat("crosshair_size", 54f),
             alpha = prefs.getFloat("crosshair_alpha", 1f),
             rotation = prefs.getFloat("crosshair_rotation", 0f),

@@ -48,9 +48,9 @@ fun calculatePanelSpatialMotion(
     val y = tiltY.coerceIn(-24f, 24f)
 
     return PanelSpatialMotion(
-        // 外层只补偿一部分角度，避免整块面板过度倾斜。
-        outerRotationX = (-x * 0.55f).coerceIn(-10f, 10f),
-        outerRotationY = (-y * 0.55f).coerceIn(-10f, 10f),
+        // 小角度接近等量补偿，限制大角度时的透视形变。
+        outerRotationX = (-x).coerceIn(-10f, 10f),
+        outerRotationY = (-y).coerceIn(-10f, 10f),
 
         // 内部内容反向移动，形成与外框分离的视差层。
         contentTranslationX = -y * 0.24f * density,

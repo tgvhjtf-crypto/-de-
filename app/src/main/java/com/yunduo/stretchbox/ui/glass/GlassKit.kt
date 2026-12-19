@@ -2,6 +2,10 @@ package com.yunduo.stretchbox.ui.glass
 
 import android.os.Build
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.border
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
@@ -19,6 +23,7 @@ import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
 
+val LocalGlassEnabled = compositionLocalOf { false }
 val LocalGlassBackdrop = compositionLocalOf<Backdrop?> { null }
 
 @Composable
@@ -34,6 +39,7 @@ fun Modifier.glassChrome(
     tint: Color,
     blurDp: Float = 22f,
     lensDp: Float = 8f,
+    shine: Float = 0.12f,
     sheen: (() -> Float)? = null,
 ): Modifier {
     val rim = Brush.linearGradient(
@@ -54,7 +60,7 @@ fun Modifier.glassChrome(
             shape = { shape },
             effects = {
                 if (Build.VERSION.SDK_INT >= 33) vibrancy()
-                if (Build.VERSION.SDK_INT >= 31) blur(blurDp.dp.toPx())
+                if (blurDp > 0f && Build.VERSION.SDK_INT >= 31) blur(blurDp.dp.toPx())
                 if (lensDp > 0f && Build.VERSION.SDK_INT >= 33) {
                     lens(lensDp.dp.toPx(), (lensDp * 1.6f).dp.toPx(), chromaticAberration = true)
                 }
@@ -66,7 +72,7 @@ fun Modifier.glassChrome(
                     Brush.linearGradient(
                         colors = listOf(
                             Color.White.copy(alpha = 0f),
-                            Color.White.copy(alpha = 0.12f),
+                            Color.White.copy(alpha = shine),
                             Color.White.copy(alpha = 0f),
                         ),
                         start = androidx.compose.ui.geometry.Offset(size.width * (0.05f + k), 0f),
@@ -90,6 +96,7 @@ fun Modifier.glassPanel(
     tint: Color,
     blurDp: Float = 10f,
     lensDp: Float = 16f,
+    shine: Float = 0.16f,
     sheen: (() -> Float)? = null,
 ): Modifier {
     val rim = Brush.linearGradient(
@@ -106,7 +113,7 @@ fun Modifier.glassPanel(
             shape = { shape },
             effects = {
                 if (Build.VERSION.SDK_INT >= 33) vibrancy()
-                if (Build.VERSION.SDK_INT >= 31) blur(blurDp.dp.toPx())
+                if (blurDp > 0f && Build.VERSION.SDK_INT >= 31) blur(blurDp.dp.toPx())
                 if (lensDp > 0f && Build.VERSION.SDK_INT >= 33) {
                     lens(lensDp.dp.toPx(), (lensDp * 1.8f).dp.toPx(), chromaticAberration = true)
                 }
@@ -118,7 +125,7 @@ fun Modifier.glassPanel(
                     Brush.linearGradient(
                         colors = listOf(
                             Color.White.copy(alpha = 0f),
-                            Color.White.copy(alpha = 0.16f),
+                            Color.White.copy(alpha = shine),
                             Color.White.copy(alpha = 0f),
                         ),
                         start = androidx.compose.ui.geometry.Offset(size.width * (0.05f + k), 0f),
@@ -128,4 +135,30 @@ fun Modifier.glassPanel(
             },
         )
         .border(0.8.dp, rim, shape)
+}
+
+/** 对话框有独立的 Window，采用同色半透明表面，避免跨窗口采集。 */
+@Composable
+fun AppDialog(
+    onDismissRequest: () -> Unit,
+    title: @Composable () -> Unit,
+    text: @Composable () -> Unit,
+    confirmButton: @Composable () -> Unit,
+    dismissButton: (@Composable () -> Unit)? = null,
+    properties: DialogProperties = DialogProperties(),
+) {
+    val glass = LocalGlassEnabled.current
+    val shape = RoundedCornerShape(28.dp)
+    val surface = MaterialTheme.colorScheme.surfaceContainerHigh
+    AlertDialog(
+        onDismissRequest = onDismissRequest,
+        title = title,
+        text = text,
+        confirmButton = confirmButton,
+        dismissButton = dismissButton,
+        properties = properties,
+        shape = shape,
+        containerColor = if (glass) surface.copy(alpha = 0.95f) else surface,
+        modifier = if (glass) Modifier.border(0.8.dp, Color.White.copy(alpha = 0.30f), shape) else Modifier,
+    )
 }

@@ -7,6 +7,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -42,6 +46,7 @@ fun AdvancedScreen(
     onOpenTools: () -> Unit = {},
     onOpenAppearance: () -> Unit = {},
 ) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
     val monetOk = android.os.Build.VERSION.SDK_INT >= 31
     val ctx = LocalContext.current
     val fingerprint = remember { certSha256(ctx) }
@@ -93,7 +98,71 @@ fun AdvancedScreen(
         // ---------- 3. 游戏中显示 ----------
         AppCard {
             SectionTitle("游戏中的显示")
-            HintText("帧率悬浮窗的开关、锁定和位置都在「画面」页，不在这里重复。")
+            SwitchRow(
+                title = "游戏内控制面板",
+                summary = "虚拟屏游戏中连按三次音量键打开或收起。",
+                checked = settings.panelEnabled,
+                onCheckedChange = { settings.panelEnabled = it; settings.savePanel() },
+                supporting = true,
+            )
+            if (settings.panelEnabled) {
+                ClickRow(
+                    title = if (expanded) "收起面板选项" else "面板选项",
+                    summary = "空间悬浮、监控与唤出方式",
+                    onClick = { expanded = !expanded },
+                )
+            }
+            if (settings.panelEnabled && expanded) {
+                SwitchRow(
+                    title = "空间悬浮",
+                    checked = settings.panelTilt,
+                    onCheckedChange = { settings.panelTilt = it; settings.savePanel() },
+                )
+                SwitchRow(
+                    title = "硬件监控",
+                    summary = "面板打开时采集 CPU、GPU、内存和功耗",
+                    supporting = true,
+                    checked = settings.panelDetails,
+                    onCheckedChange = { settings.panelDetails = it; settings.savePanel() },
+                )
+                if (settings.liquidGlass && settings.panelBackgroundUri == null) {
+                    SwitchRow(
+                        title = "定时刷新游戏背景",
+                        summary = "关闭时只在打开面板时取一帧",
+                        supporting = true,
+                        checked = settings.panelSnapMs > 0,
+                        onCheckedChange = { settings.panelSnapMs = if (it) 2000 else 0; settings.savePanel() },
+                    )
+                }
+                SwitchRow(
+                    title = "显示侧边把手",
+                    summary = "关闭后仍可三击音量键打开面板",
+                    checked = settings.panelHandle,
+                    onCheckedChange = { settings.panelHandle = it; settings.savePanel() },
+                    enabled = settings.panelEnabled,
+                )
+                SwitchRow(
+                    title = "使用系统悬浮窗",
+                    summary = "需要悬浮窗权限，默认在游戏容器内显示。",
+                    checked = settings.panelSysOverlay,
+                    onCheckedChange = {
+                        settings.panelSysOverlay = it
+                        settings.savePanel()
+                        if (it && !android.provider.Settings.canDrawOverlays(ctx)) {
+                            try {
+                                ctx.startActivity(
+                                    android.content.Intent(
+                                        android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                        android.net.Uri.parse("package:${ctx.packageName}"),
+                                    )
+                                )
+                            } catch (_: Throwable) {}
+                        }
+                    },
+                    enabled = settings.panelEnabled,
+                    supporting = true,
+                )
+            }
             SwitchRow(
                 title = "通知栏显示性能",
                 summary = "帧率、功率、CPU、GPU 占用、电池温度；GPU 因机型而异",
@@ -219,44 +288,9 @@ fun AdvancedScreen(
             )
             SwitchRow(
                 title = "液态玻璃",
-                summary = "应用导航和游戏面板共用。Android 13 起支持折射，Android 12 支持模糊。关闭后面板改用纯色玻璃。",
+                summary = "导航、卡片、弹窗和游戏面板共用。关闭后面板切换为纯色玻璃。",
                 checked = settings.liquidGlass,
                 onCheckedChange = { settings.liquidGlass = it; settings.savePanel() },
-                supporting = true,
-            )
-            SwitchRow(
-                title = "游戏内控制面板",
-                summary = "进入虚拟屏容器后，点屏幕右侧把手或连按三次音量键。拖动标题栏移动面板。",
-                checked = settings.panelEnabled,
-                onCheckedChange = { settings.panelEnabled = it; settings.savePanel() },
-                supporting = true,
-            )
-            SwitchRow(
-                title = "显示侧边把手",
-                summary = "关闭后仍可三击音量键打开面板",
-                checked = settings.panelHandle,
-                onCheckedChange = { settings.panelHandle = it; settings.savePanel() },
-                enabled = settings.panelEnabled,
-            )
-            SwitchRow(
-                title = "系统悬浮窗承载",
-                summary = "面板可盖在游戏和其他应用上（需悬浮窗权限）；关闭时只显示在游戏容器内",
-                checked = settings.panelSysOverlay,
-                onCheckedChange = {
-                    settings.panelSysOverlay = it
-                    settings.savePanel()
-                    if (it && !android.provider.Settings.canDrawOverlays(ctx)) {
-                        try {
-                            ctx.startActivity(
-                                android.content.Intent(
-                                    android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                    android.net.Uri.parse("package:${ctx.packageName}"),
-                                )
-                            )
-                        } catch (_: Throwable) {}
-                    }
-                },
-                enabled = settings.panelEnabled,
                 supporting = true,
             )
             Spacer(Modifier.height(8.dp))

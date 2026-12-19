@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import com.yunduo.stretchbox.ui.glass.AppDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -51,7 +51,7 @@ fun ModuleRunDialog(moduleId: String, fromShortcut: Boolean, onClose: () -> Unit
   running = false
  }
 
- AlertDialog(
+ AppDialog(
   onDismissRequest = { if (!running) onClose() },
   properties = DialogProperties(dismissOnBackPress = !running, dismissOnClickOutside = false),
   title = { Text(title) },

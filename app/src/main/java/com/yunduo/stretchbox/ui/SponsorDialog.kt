@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import com.yunduo.stretchbox.ui.glass.AppDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -33,7 +33,7 @@ fun SponsorDialog(onDismiss: () -> Unit) {
    ctx.assets.open("sponsor.png").use { BitmapFactory.decodeStream(it) }?.asImageBitmap()
   } catch (e: Throwable) { null }
  }
- AlertDialog(
+ AppDialog(
   onDismissRequest = onDismiss,
   title = { Text("赞助一下", fontWeight = FontWeight.SemiBold) },
   text = {

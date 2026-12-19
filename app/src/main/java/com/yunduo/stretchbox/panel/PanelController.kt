@@ -104,10 +104,12 @@ class PanelController(
         }
         visible = true
         updateHandle()
+        hub.detailed = settings.panelDetails
         hub.start()
     }
 
     fun resize() {
+        if (root.width <= 0 || root.height <= 0) return
         val density = root.resources.displayMetrics.density
         val scale = settings.panelScale.coerceIn(0.7f, 1.25f)
         val w = (minOf(640f * density, root.width * 0.80f) * scale).roundToInt()
@@ -143,6 +145,7 @@ class PanelController(
     }
 
     fun syncTilt() {
+        tilt.damping = settings.panelDamping
         tilt.strength = settings.panelTiltStrength
         tilt.invertX = settings.panelTiltInvX
         tilt.invertY = settings.panelTiltInvY

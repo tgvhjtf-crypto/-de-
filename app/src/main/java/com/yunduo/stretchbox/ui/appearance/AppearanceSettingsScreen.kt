@@ -4,6 +4,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -36,7 +38,7 @@ fun AppearanceSettingsScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val store = remember { AppearanceStore(context) }
-    var config by remember { mutableStateOf(initial) }
+    var config by remember(initial) { mutableStateOf(initial) }
     var status by remember { mutableStateOf("可使用渐变背景，也可以导入自己的图片。") }
 
     val picker = rememberLauncherForActivityResult(
@@ -59,7 +61,7 @@ fun AppearanceSettingsScreen(
     }
 
     Column(
-        modifier = modifier.fillMaxSize().padding(20.dp),
+        modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Text("外观与准星", style = MaterialTheme.typography.headlineSmall)
@@ -99,7 +101,7 @@ fun AppearanceSettingsScreen(
         }
         Text(status, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Button(
-            onClick = { store.saveAppearance(config); onSave(config); status = "外观设置已保存" },
+            onClick = { onSave(config); status = "外观设置已保存" },
             modifier = Modifier.fillMaxWidth()
         ) { Text("保存外观设置") }
     }

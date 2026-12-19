@@ -22,7 +22,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material3.AlertDialog
+import com.yunduo.stretchbox.ui.glass.AppDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FloatingActionButton
@@ -253,7 +253,7 @@ fun ModulesScreen(settings: Settings, modifier: Modifier = Modifier) {
 
  val sm = shortcutMsg
  if (sm != null) {
-  AlertDialog(
+  AppDialog(
    onDismissRequest = { shortcutMsg = null },
    title = { Text("创建快捷方式") },
    text = { Text(sm) },
@@ -271,7 +271,7 @@ fun ModulesScreen(settings: Settings, modifier: Modifier = Modifier) {
 
  val log = flashLog
  if (log != null) {
-  AlertDialog(
+  AppDialog(
    onDismissRequest = { if (!flashing) flashLog = null },
    title = { Text("刷入模块") },
    text = {

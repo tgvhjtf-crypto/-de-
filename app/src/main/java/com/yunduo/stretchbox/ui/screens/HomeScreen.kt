@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import com.yunduo.stretchbox.data.AppInfo
 import com.yunduo.stretchbox.data.DeviceInfo
 import com.yunduo.stretchbox.data.Settings
+import com.yunduo.stretchbox.data.ResBoost
 import com.yunduo.stretchbox.data.refreshRateLabel
 import com.yunduo.stretchbox.shizuku.ServiceClient
 import com.yunduo.stretchbox.shizuku.ShizukuState
@@ -115,7 +116,10 @@ val style = if (settings.lspMode) {
 }
 val w = settings.widthText.toIntOrNull()
 val h = settings.heightText.toIntOrNull()
-val resText = if (w != null && h != null) "${w}×${h}" else "—"
+val resText = if (w != null && h != null) {
+ val actual = ResBoost.apply(w, h, device.densityDpi, settings.resScale)
+ "${actual.w}×${actual.h}"
+} else "—"
 
 Row(
  modifier = Modifier
@@ -148,7 +152,7 @@ Row(
     .fillMaxWidth(),
   )
   StatCard(
-   label = "虚拟屏帧率",
+   label = "目标刷新率",
    value = refreshRateLabel(settings.refreshHz),
    modifier = Modifier
     .weight(1f)
@@ -192,6 +196,17 @@ AppCard(onClick = { showPicker = true }) {
    )
   }
  }
+}
+
+if (settings.panelEnabled) {
+ val entry = when {
+  settings.lspMode || settings.launchMode == 3 -> "LSP 直启不支持面板，切换到虚拟屏启动后可用。"
+  settings.launchMode == 2 && settings.ratioMode -> "要使用游戏面板，请在「画面」关闭 Root 直改比例。"
+  settings.panelHandle -> "游戏面板 · 三击音量键或点屏幕右侧把手"
+  else -> "游戏面板 · 三击音量键打开或收起"
+ }
+ Text(entry, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
+  modifier = Modifier.padding(horizontal = 8.dp))
 }
 
 // ---- 设备信息（对应 KernelSU 首页下方的信息卡） ----

@@ -29,6 +29,7 @@ import android.widget.Toast
 import com.yunduo.stretchbox.data.Settings
 import com.yunduo.stretchbox.data.ResBoost
 import androidx.compose.ui.platform.ComposeView
+import com.yunduo.stretchbox.ui.appearance.AppearanceStore
 import com.yunduo.stretchbox.ui.appearance.AppearanceStoreHolder
 import com.yunduo.stretchbox.ui.appearance.CrosshairOverlay
 import com.yunduo.stretchbox.render.StretchRenderer
@@ -276,14 +277,13 @@ if (directMode) {
 }
 setContentView(root)
 
-val crosshairConfig = AppearanceStoreHolder.store?.loadAppearance()?.crosshair
-if (crosshairConfig != null && crosshairConfig.enabled) {
- val cv = ComposeView(this).apply {
-  setContent { CrosshairOverlay(crosshairConfig) }
- }
- root.addView(cv, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
- AppLog.i("Stretch", "加载图片准星 (size=${crosshairConfig.sizeDp}dp alpha=${crosshairConfig.alpha})")
+val appearance = AppearanceStoreHolder.store ?: AppearanceStore(applicationContext).also {
+ AppearanceStoreHolder.store = it
 }
+val crosshair = ComposeView(this).apply {
+ setContent { CrosshairOverlay(appearance.current.crosshair) }
+}
+root.addView(crosshair, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
 
 if (settings.showLog) setupLogPanel(root)
 uiHandler.postDelayed(statusTick, 3000)
@@ -621,6 +621,7 @@ uiHandler.post(tick)
    directMode,
    { renderer?.currentFps()?.toFloat() ?: 0f },
    { renderer?.low1Fps()?.toFloat() ?: 0f },
+   { renderer?.frameTimeMs() ?: 0f },
    { display?.refreshRate ?: 60f },
   )
   val tilt = GyroTilt(this) { display?.rotation ?: Surface.ROTATION_0 }

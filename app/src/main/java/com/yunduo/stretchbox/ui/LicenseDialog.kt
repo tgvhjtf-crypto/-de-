@@ -5,7 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import com.yunduo.stretchbox.ui.glass.AppDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -19,7 +19,7 @@ import com.yunduo.stretchbox.data.Licenses
 /** 开源许可：列出用到 / 参考的开源项目及完整许可声明 */
 @Composable
 fun LicenseDialog(onDismiss: () -> Unit) {
- AlertDialog(
+ AppDialog(
   onDismissRequest = onDismiss,
   title = { Text("开源许可") },
   text = {

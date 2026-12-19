@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import com.yunduo.stretchbox.ui.glass.AppDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -91,7 +91,7 @@ private val HELP_ITEMS = listOf(
 @Composable
 fun HelpCenterDialog(initial: Int, onDismiss: () -> Unit, onDownload: () -> Unit) {
  var open by remember { mutableIntStateOf(initial.coerceIn(0, HELP_ITEMS.lastIndex)) }
- AlertDialog(
+ AppDialog(
   onDismissRequest = onDismiss,
   title = { Text("使用说明") },
   text = {

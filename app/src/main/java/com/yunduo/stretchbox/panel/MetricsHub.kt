@@ -1,5 +1,6 @@
 package com.yunduo.stretchbox.panel
 
+import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -20,10 +21,15 @@ class MetricsHub(
     val directMode: Boolean,
     private val fps: () -> Float,
     private val low1: () -> Float,
+    private val frameMs: () -> Float,
     private val screenHz: () -> Float,
 ) {
     private val ctx = context.applicationContext
 
+    @Volatile var detailed = true
+    private val memory = ActivityManager.MemoryInfo()
+    val memoryS = Series()
+    val frameS = Series()
     val fpsS = Series()
     val low1S = Series()
     val batS = Series()
@@ -38,6 +44,7 @@ class MetricsHub(
 
     @Volatile private var thread: Thread? = null
 
+    private var previousWorker: Thread? = null
     private var lastTotal = 0L
     private var lastIdle = 0L
     private var gpuPath: String? = null
@@ -64,11 +71,17 @@ class MetricsHub(
     }
 
     @Synchronized private fun sample() {
+        if (thread !== Thread.currentThread()) return
+        if (previousWorker !== thread) {
+            previousWorker = thread
+            lastTotal = 0L
+        }
         screenRefresh = screenHz()
         if (!directMode) {
             val f = fps()
             if (f > 0f) {
                 fpsS.add(f)
+                frameMs().takeIf { it > 0f }?.let { frameS.add(it) }
                 val l = low1()
                 if (l > 0f) low1S.add(l)
             }
@@ -77,13 +90,20 @@ class MetricsHub(
         val bat = ctx.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         val temp = (bat?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0) / 10f
         if (temp > 0f) batS.add(temp)
+        if (!detailed || thread !== Thread.currentThread()) {
+            lastTotal = 0L
+            return
+        }
+        ctx.getSystemService(ActivityManager::class.java)?.getMemoryInfo(memory)
+        if (memory.totalMem > 0) memoryS.add((1f - memory.availMem.toFloat() / memory.totalMem) * 100f)
         try {
             val vRaw = (bat?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0) ?: 0).toDouble()
             val volt = if (vRaw > 100) vRaw / 1000.0 else vRaw
-            var cur = ctx.getSystemService(BatteryManager::class.java)
-                .getLongProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW).toDouble()
-            if (abs(cur) >= 20000) cur /= 1000.0
-            if (cur != 0.0 && volt != 0.0) powerS.add((abs(cur) / 1000.0 * volt).toFloat())
+            val currentUa = ctx.getSystemService(BatteryManager::class.java)
+                .getLongProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
+            if (currentUa != Long.MIN_VALUE && currentUa != 0L && volt > 0) {
+                powerS.add((abs(currentUa) * volt / 1_000_000.0).toFloat())
+            }
         } catch (_: Throwable) {}
 
         val svc = ServiceClient.service ?: return
@@ -135,10 +155,10 @@ class MetricsHub(
     }
 
     private fun probeZones(svc: com.yunduo.stretchbox.IStretchService) {
-        zonesProbed = true
         val cpu = ArrayList<String>()
         val gpu = ArrayList<String>()
         for (i in 0..89) {
+            if (!detailed || thread !== Thread.currentThread()) return
             val type = svc.readFile("/sys/class/thermal/thermal_zone$i/type").trim().lowercase()
             if (type.isEmpty()) continue
             val path = "/sys/class/thermal/thermal_zone$i/temp"
@@ -147,6 +167,7 @@ class MetricsHub(
                 type.contains("cpu") -> if (cpu.size < 8) cpu.add(path)
             }
         }
+        zonesProbed = true
         cpuZones = cpu
         gpuZones = gpu
         AppLog.i("Panel", "温度区探测：CPU ${cpu.size} 个，GPU ${gpu.size} 个")
@@ -155,6 +176,7 @@ class MetricsHub(
     private fun maxTemp(svc: com.yunduo.stretchbox.IStretchService, paths: List<String>): Float? {
         var best: Float? = null
         for (p in paths) {
+            if (!detailed || thread !== Thread.currentThread()) return null
             val raw = svc.readFile(p).trim().toFloatOrNull() ?: continue
             val c = if (raw > 1000f) raw / 1000f else raw
             if (c in 10f..130f && (best == null || c > best)) best = c

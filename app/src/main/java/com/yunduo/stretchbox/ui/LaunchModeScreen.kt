@@ -19,7 +19,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import com.yunduo.stretchbox.ui.glass.AppDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -135,7 +135,7 @@ private fun AdbDialog(onDismiss: () -> Unit, onEnter: () -> Unit) {
  val ctx = LocalContext.current
  var msg by remember { mutableStateOf("") }
  var busy by remember { mutableStateOf(false) }
- AlertDialog(
+ AppDialog(
   onDismissRequest = onDismiss,
   title = { Text("内置 ADB") },
   text = { Text(msg.ifBlank { "先“开始配对”，再“连接并启动”。" }) },

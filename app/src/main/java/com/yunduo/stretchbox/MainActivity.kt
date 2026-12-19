@@ -10,7 +10,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import com.yunduo.stretchbox.ui.glass.AppDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.getValue
@@ -142,6 +142,9 @@ setContent {
   }
   onDispose { }
  }
+ androidx.compose.runtime.CompositionLocalProvider(
+  com.yunduo.stretchbox.ui.glass.LocalGlassEnabled provides settings.liquidGlass,
+ ) {
  StretchTheme(monet = settings.monet, hue = settings.accentHue, sat = settings.accentSat, dark = dark, amoled = settings.amoled) {
   // 启动时先进“选择启动方式”页，选好再进主界面（顶栏“切换”可回来）
   val landing = androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(!settings.modeChosen) }
@@ -268,7 +271,7 @@ setContent {
        }
    }
    val sc = rememberScrollState(Int.MAX_VALUE)
-   AlertDialog(
+   AppDialog(
     onDismissRequest = { settings.showLogDialog = false },
     title = { Text("日志") },
     text = {
@@ -297,7 +300,7 @@ setContent {
    )
   }
   if (settings.showRootDisclaimer) {
-   AlertDialog(
+   AppDialog(
     onDismissRequest = { settings.showRootDisclaimer = false },
     title = { Text("Root 启动免责声明") },
     text = {
@@ -316,13 +319,14 @@ setContent {
    )
   }
   crashReport?.let { report ->
-   AlertDialog(
+   AppDialog(
     onDismissRequest = { crashReport = null },
     title = { Text("上次运行异常退出") },
     text = { Text(report, modifier = Modifier.verticalScroll(rememberScrollState())) },
     confirmButton = { TextButton(onClick = { crashReport = null }) { Text("确定") } },
    )
   }
+ }
  }
 }
  }

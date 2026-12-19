@@ -203,6 +203,7 @@ if (timestamp != lastTimestamp && timestamp != 0L) {
 }
  }
 
+ @Volatile private var meanFrameMs = 0f
  @Volatile private var fpsValue = 0
  @Volatile private var low1FpsValue = 0
  @Volatile private var lastFrameAt = 0L
@@ -213,6 +214,8 @@ if (timestamp != lastTimestamp && timestamp != 0L) {
  private val frameIntervalsMs = FloatArray(120)
  private var intervalIdx = 0
  private var intervalFilled = 0
+
+ fun frameTimeMs(): Float = if (currentFps() > 0) meanFrameMs else 0f
 
  fun currentFps(): Int =
 if (SystemClock.elapsedRealtime() - lastFrameAt > 1500) 0 else fpsValue
@@ -255,6 +258,7 @@ if (!firstFrameLogged) {
  com.yunduo.stretchbox.util.AppLog.i("Render", "收到游戏第一帧")
 }
 if (now - fpsT0 >= 1000) {
+ meanFrameMs = (now - fpsT0).toFloat() / fpsCount.coerceAtLeast(1)
  fpsValue = Math.round(fpsCount * 1000f / (now - fpsT0))
  if (intervalFilled > 5) {
   val copy = frameIntervalsMs.copyOf(intervalFilled)

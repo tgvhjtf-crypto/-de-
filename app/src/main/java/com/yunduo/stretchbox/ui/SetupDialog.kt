@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import com.yunduo.stretchbox.ui.glass.AppDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -142,7 +142,7 @@ fun SetupDialog(
  val checks = remember(tick, shizuku.status) { buildChecks(ctx, settings, shizuku, onRecheck) }
  val bad = checks.count { it.ok == 1 }
 
- AlertDialog(
+ AppDialog(
   onDismissRequest = onDismiss,
   title = { Text("自检向导") },
   text = {

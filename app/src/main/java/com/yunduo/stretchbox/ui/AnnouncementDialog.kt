@@ -5,7 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import com.yunduo.stretchbox.ui.glass.AppDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -46,7 +46,7 @@ fun AnnouncementDialog(
  }
  val locked = mustWait && left > 0
 
- AlertDialog(
+ AppDialog(
   onDismissRequest = { if (!mustWait) onAgree() },
   properties = DialogProperties(dismissOnBackPress = !mustWait, dismissOnClickOutside = !mustWait),
   title = { Text("云朵工具箱 公告") },
