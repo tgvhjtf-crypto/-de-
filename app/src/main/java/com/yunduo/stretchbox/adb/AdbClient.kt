@@ -26,6 +26,7 @@ object AdbClient {
  /** 打开开发者选项，并弹出可以输入配对码的通知 */
  fun startPairing(ctx: Context): Boolean {
   val allowed = try { ctx.getSystemService(NotificationManager::class.java).areNotificationsEnabled() } catch (_: Throwable) { true }
+  if (!allowed) return false
   postPairNotification(
    ctx, "无线调试配对",
    "在系统的“无线调试”里点“使用配对码配对设备”，然后在这里输入 6 位配对码",
@@ -43,12 +44,12 @@ object AdbClient {
  fun postPairNotification(ctx: Context, title: String, text: String, withInput: Boolean) {
   val nm = ctx.getSystemService(NotificationManager::class.java)
   nm.createNotificationChannel(
-   NotificationChannel(CHANNEL, "无线调试配对", NotificationManager.IMPORTANCE_HIGH)
+   NotificationChannel(CHANNEL, com.yunduo.stretchbox.i18n.AppLanguage.text("无线调试配对"), NotificationManager.IMPORTANCE_HIGH)
   )
   val b = Notification.Builder(ctx, CHANNEL)
    .setSmallIcon(android.R.drawable.ic_menu_info_details)
-   .setContentTitle(title)
-   .setContentText(text)
+   .setContentTitle(com.yunduo.stretchbox.i18n.AppLanguage.text(title))
+   .setContentText(com.yunduo.stretchbox.i18n.AppLanguage.text(text))
    .setOnlyAlertOnce(true)
    .setTimeoutAfter(5 * 60 * 1000L)
   if (withInput) {
@@ -59,9 +60,9 @@ object AdbClient {
     Intent(ctx, PairingReceiver::class.java).setAction(ACTION_PAIR),
     flags
    )
-   val ri = RemoteInput.Builder("code").setLabel("配对码").build()
+   val ri = RemoteInput.Builder("code").setLabel(com.yunduo.stretchbox.i18n.AppLanguage.text("配对码")).build()
    @Suppress("DEPRECATION")
-   val action = Notification.Action.Builder(android.R.drawable.ic_menu_edit, "输入配对码", pi)
+   val action = Notification.Action.Builder(android.R.drawable.ic_menu_edit, com.yunduo.stretchbox.i18n.AppLanguage.text("输入配对码"), pi)
     .addRemoteInput(ri)
     .build()
    b.addAction(action).setOngoing(true)
@@ -72,14 +73,23 @@ object AdbClient {
  }
 
  /** 用配对码配对；成功返回 null，失败返回原因 */
- fun pair(ctx: Context, rawCode: String): String? {
-  val code = rawCode.filter { it.isDigit() }
-  if (code.length != 6) return "配对码应该是 6 位数字"
-  val port = AdbMdns.discoverLocal(ctx, AdbMdns.TYPE_PAIRING, 10_000)
-   ?: return "没找到配对服务：请确认系统里“使用配对码配对设备”的窗口还开着"
+ private val pairing = java.util.concurrent.atomic.AtomicBoolean(false)
+
+ fun pair(ctx: Context, rawCode: String, address: String = ""): String? {
+  if (!pairing.compareAndSet(false, true)) return "正在配对，请稍等"
+  return try { doPair(ctx, rawCode, address) } finally { pairing.set(false) }
+ }
+
+ private fun doPair(ctx: Context, rawCode: String, address: String): String? {
+  val code = rawCode.trim()
+  if (!code.matches(Regex("[0-9]{6}"))) return "配对码应该是 6 位数字"
+  val endpoint = if (address.isNotBlank()) AdbEndpoint.parse(address)
+   ?: return "配对地址格式应为 IP:端口，例如 192.168.1.2:37001"
+  else AdbMdns.discoverLocal(ctx, AdbMdns.TYPE_PAIRING, 10_000)
+   ?: return "发现配对服务失败。保持系统配对窗口打开，或填写窗口中的 IP 和配对端口。"
   return try {
-   val ok = StretchAdbManager.get(ctx).pair("127.0.0.1", port, code)
-   if (ok) null else "配对失败，请检查配对码"
+   val ok = StretchAdbManager.get(ctx).pair(endpoint.host, endpoint.port, code)
+   if (ok) null else "配对失败，请检查配对码是否过期、地址是否来自配对窗口。"
   } catch (t: Throwable) {
    AppLog.e("Adb", "配对异常", t)
    "配对出错：${t.javaClass.simpleName}"
@@ -89,22 +99,24 @@ object AdbClient {
  private val starting = java.util.concurrent.atomic.AtomicBoolean(false)
 
  /** 连接并启动服务；成功返回 null，失败返回原因 */
- fun connectAndStart(ctx: Context): String? {
+ fun connectAndStart(ctx: Context, address: String = ""): String? {
   if (!starting.compareAndSet(false, true)) return "正在连接中，请稍等"
   try {
-   return doConnectAndStart(ctx)
+   return doConnectAndStart(ctx, address)
   } finally {
    starting.set(false)
   }
  }
 
- private fun doConnectAndStart(ctx: Context): String? {
+ private fun doConnectAndStart(ctx: Context, address: String): String? {
   if (ServiceClient.adbAlive()) return null
-  val port = AdbMdns.discoverLocal(ctx, AdbMdns.TYPE_CONNECT, 8_000)
-   ?: return "没找到无线调试服务：请确认已打开“无线调试”并连着 Wi-Fi"
+  val endpoint = if (address.isNotBlank()) AdbEndpoint.parse(address)
+   ?: return "连接地址格式应为 IP:端口"
+  else AdbMdns.discoverLocal(ctx, AdbMdns.TYPE_CONNECT, 8_000)
+   ?: return "发现连接服务失败。请开启无线调试和 Wi-Fi，或填写无线调试主页面的 IP 与连接端口。"
   val mgr = StretchAdbManager.get(ctx)
   try {
-   mgr.connect("127.0.0.1", port)
+   mgr.connect(endpoint.host, endpoint.port)
   } catch (t: Throwable) {
    AppLog.e("Adb", "连接 adbd 失败", t)
    return if (t.javaClass.simpleName.contains("Pairing")) "还没有配对，请先点“开始配对”"

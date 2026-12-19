@@ -27,7 +27,7 @@ import com.yunduo.stretchbox.ui.glass.AppDialog
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
+import com.yunduo.stretchbox.i18n.LocalizedText as Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -126,7 +126,8 @@ fun MemoScreen(settings: Settings, modifier: Modifier = Modifier) {
     key(m.id) {
      AppCard {
       Text(
-       m.title.ifBlank { "（未命名）" },
+       m.title.ifBlank { com.yunduo.stretchbox.i18n.AppLanguage.text("（未命名）") },
+       translate = false,
        style = MaterialTheme.typography.titleMedium,
        fontWeight = FontWeight.SemiBold,
        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp),
@@ -134,6 +135,7 @@ fun MemoScreen(settings: Settings, modifier: Modifier = Modifier) {
       if (m.ratio.isNotBlank()) {
        Text(
         m.ratio,
+        translate = false,
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.primary,
         modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
@@ -141,7 +143,8 @@ fun MemoScreen(settings: Settings, modifier: Modifier = Modifier) {
       }
       if (m.sens.isNotBlank()) {
      Text(
-      "灵敏度：" + m.sens,
+      com.yunduo.stretchbox.i18n.AppLanguage.text("灵敏度：") + m.sens,
+      translate = false,
       style = MaterialTheme.typography.bodyMedium,
       modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
      )
@@ -149,6 +152,7 @@ fun MemoScreen(settings: Settings, modifier: Modifier = Modifier) {
     if (m.note.isNotBlank()) {
        Text(
         m.note,
+        translate = false,
         style = MaterialTheme.typography.bodyMedium,
         modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
        )

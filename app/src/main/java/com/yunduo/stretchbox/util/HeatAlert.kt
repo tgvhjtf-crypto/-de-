@@ -7,7 +7,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.widget.Toast
+import com.yunduo.stretchbox.i18n.LocalizedToast as Toast
 
 /** 过热提醒：电池温度超过设定值时通知 + Toast，3 分钟内不重复 */
 object HeatAlert {

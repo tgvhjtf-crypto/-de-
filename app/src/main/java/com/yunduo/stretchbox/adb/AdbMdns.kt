@@ -9,6 +9,7 @@ import java.net.NetworkInterface
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** 用系统的 NSD(mDNS) 找本机无线调试的端口（配对端口 / 连接端口） */
 object AdbMdns {
@@ -16,15 +17,16 @@ object AdbMdns {
  const val TYPE_CONNECT = "_adb-tls-connect._tcp"
 
  /** 返回本机上该服务的端口；超时返回 null。会忽略局域网里别的设备 */
- fun discoverLocal(ctx: Context, type: String, timeoutMs: Long): Int? {
+ fun discoverLocal(ctx: Context, type: String, timeoutMs: Long): AdbEndpoint? {
   val nsd = ctx.applicationContext.getSystemService(NsdManager::class.java) ?: return null
   val found = LinkedBlockingQueue<NsdServiceInfo>()
+  val failed = AtomicBoolean(false)
   val listener = object : NsdManager.DiscoveryListener {
    override fun onDiscoveryStarted(serviceType: String) {}
    override fun onServiceFound(info: NsdServiceInfo) { found.offer(info) }
    override fun onServiceLost(info: NsdServiceInfo) {}
    override fun onDiscoveryStopped(serviceType: String) {}
-   override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {}
+   override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) { failed.set(true) }
    override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) {}
   }
   try {
@@ -34,7 +36,7 @@ object AdbMdns {
   }
   val end = SystemClock.elapsedRealtime() + timeoutMs
   try {
-   while (SystemClock.elapsedRealtime() < end) {
+   while (!failed.get() && SystemClock.elapsedRealtime() < end) {
     val info = found.poll(300, TimeUnit.MILLISECONDS) ?: continue
     val port = resolveLocalPort(nsd, info)
     if (port != null) return port
@@ -46,14 +48,16 @@ object AdbMdns {
  }
 
  @Suppress("DEPRECATION")
- private fun resolveLocalPort(nsd: NsdManager, info: NsdServiceInfo): Int? {
+ private fun resolveLocalPort(nsd: NsdManager, info: NsdServiceInfo): AdbEndpoint? {
   val latch = CountDownLatch(1)
-  var port: Int? = null
+  var port: AdbEndpoint? = null
   val rl = object : NsdManager.ResolveListener {
    override fun onResolveFailed(i: NsdServiceInfo, errorCode: Int) { latch.countDown() }
    override fun onServiceResolved(i: NsdServiceInfo) {
     val addr = i.host
-    if (addr != null && isLocal(addr)) port = i.port
+    if (addr != null && isLocal(addr) && i.port in 1..65535) {
+     addr.hostAddress?.let { port = AdbEndpoint(it, i.port) }
+    }
     latch.countDown()
    }
   }

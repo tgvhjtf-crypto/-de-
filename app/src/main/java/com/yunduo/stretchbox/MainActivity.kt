@@ -4,14 +4,14 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import android.os.Bundle
-import android.widget.Toast
+import com.yunduo.stretchbox.i18n.LocalizedToast as Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import com.yunduo.stretchbox.ui.glass.AppDialog
-import androidx.compose.material3.Text
+import com.yunduo.stretchbox.i18n.LocalizedText as Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -87,6 +87,7 @@ enableEdgeToEdge(
  navigationBarStyle = androidx.activity.SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
 )
 
+com.yunduo.stretchbox.i18n.AppLanguage.initialize(this)
 settings = Settings(this)
 AppearanceStoreHolder.store = AppearanceStore(applicationContext)
 device = DeviceInfo.read(this)

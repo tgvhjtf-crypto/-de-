@@ -10,7 +10,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
+import com.yunduo.stretchbox.i18n.LocalizedText as Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -58,7 +58,7 @@ import kotlin.math.roundToInt
  * 「锐化」「画面调色」只在「滤镜」页出现，这里不再重复。
  */
 @Composable
-fun DisplayScreen(settings: Settings, device: DeviceInfo, modifier: Modifier = Modifier) {
+fun DisplayScreen(settings: Settings, device: DeviceInfo, modifier: Modifier = Modifier, onOpenFilters: () -> Unit = {}) {
     val ctx = LocalContext.current
 
     AdaptiveColumn(
@@ -66,6 +66,11 @@ fun DisplayScreen(settings: Settings, device: DeviceInfo, modifier: Modifier = M
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
+        AppCard {
+            com.yunduo.stretchbox.ui.components.ClickRow(
+                "画面滤镜", "色彩预设、实时预览与锐化", onClick = onOpenFilters,
+            )
+        }
         // ── 1. 拉伸比例 ────────────────────────────────────────────
         AppCard {
             SectionTitle("拉伸比例")

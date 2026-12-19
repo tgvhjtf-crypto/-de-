@@ -7,7 +7,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.Display
-import android.widget.Toast
+import com.yunduo.stretchbox.i18n.LocalizedToast as Toast
 import com.yunduo.stretchbox.shizuku.ServiceClient
 import rikka.shizuku.Shizuku
 import kotlin.math.abs

@@ -10,6 +10,7 @@ import kotlin.concurrent.thread
 /** 通知栏里输入配对码后收到，完成配对并更新通知 */
 class PairingReceiver : BroadcastReceiver() {
  override fun onReceive(context: Context, intent: Intent) {
+  com.yunduo.stretchbox.i18n.AppLanguage.initialize(context)
   val code = RemoteInput.getResultsFromIntent(intent)
    ?.getCharSequence("code")?.toString()?.trim().orEmpty()
   if (code.isEmpty()) return

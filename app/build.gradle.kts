@@ -41,6 +41,16 @@ val buildNumber = System.getenv("BUILD_NUMBER")?.toLongOrNull() ?: (System.curre
 versionCode = buildNumber.toInt()
 versionName = "3.1.$buildNumber"
     }
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        unitTests.all {
+            it.systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
+            // 将测试框架的锁文件和缓存留在构建目录，兼容只读用户目录的 CI。
+            it.systemProperty("user.home", rootProject.layout.buildDirectory.dir("test-home").get().asFile.apply { mkdirs() }.absolutePath)
+            it.systemProperty("maven.repo.local", rootProject.layout.buildDirectory.dir("robolectric-m2").get().asFile.absolutePath)
+        }
+    }
+
     buildFeatures {
 aidl = true
 compose = true
@@ -70,6 +80,11 @@ kotlin {
 }
 
 // libadb-android 会传递依赖 bcprov-jdk15to18，和下面声明的 jdk18on 重复类，所以整体排除 jdk15to18 系列
+// JVM 回归测试使用 Robolectric 的主机版 Conscrypt，避免加载 Android 专用 JNI。
+configurations.matching { it.name.endsWith("UnitTestRuntimeClasspath") }.configureEach {
+    exclude(group = "org.conscrypt", module = "conscrypt-android")
+}
+
 configurations.all {
     exclude(group = "org.bouncycastle", module = "bcprov-jdk15to18")
     exclude(group = "org.bouncycastle", module = "bcpkix-jdk15to18")
@@ -77,6 +92,9 @@ configurations.all {
 }
 
 dependencies {
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.18.1")
+    testImplementation(files("libs/xposed-api-stub.jar"))
     // Xposed API 只在编译期使用：workflow 里用 javac 现编一个桩 jar，运行时由 LSPosed 提供真实类
     compileOnly(files("libs/xposed-api-stub.jar"))
     implementation("dev.rikka.shizuku:api:13.1.5")

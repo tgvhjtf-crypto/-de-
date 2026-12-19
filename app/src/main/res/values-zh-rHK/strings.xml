@@ -1,0 +1,10 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+  <string name="language_title">語言</string>
+  <string name="language_hint">跟隨系統、簡體中文或繁體中文</string>
+  <string name="announcement_title">雲朵工具箱 公告</string>
+  <string name="free_notice">本軟體永久免費。如果有人冒充官方向你收取軟體購買費，說明被騙了。</string>
+  <string name="free_notice_detail">官方不出售啟用碼或解鎖資格。GPL-3.0 允許依授權條款收費散布；第三方服務費用不代表官方軟體收費。</string>
+  <string name="app_name">雲朵工具箱</string>
+  <string name="xposed_description">LSP 啟動：調整遊戲畫面比例並修正觸控座標</string>
+</resources>

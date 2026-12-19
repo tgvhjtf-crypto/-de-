@@ -7,7 +7,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import com.yunduo.stretchbox.ui.glass.AppDialog
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import com.yunduo.stretchbox.i18n.LocalizedText as Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -49,12 +49,20 @@ fun AnnouncementDialog(
  AppDialog(
   onDismissRequest = { if (!mustWait) onAgree() },
   properties = DialogProperties(dismissOnBackPress = !mustWait, dismissOnClickOutside = !mustWait),
-  title = { Text("云朵工具箱 公告") },
+  title = { Text(com.yunduo.stretchbox.i18n.appString(com.yunduo.stretchbox.R.string.announcement_title)) },
   text = {
    Column(
     modifier = Modifier.verticalScroll(rememberScrollState()),
     verticalArrangement = Arrangement.spacedBy(12.dp),
    ) {
+    repeat(3) {
+     Text(com.yunduo.stretchbox.i18n.appString(com.yunduo.stretchbox.R.string.free_notice),
+      color = MaterialTheme.colorScheme.error,
+      fontWeight = FontWeight.Bold,
+      style = MaterialTheme.typography.titleSmall)
+    }
+    Text(com.yunduo.stretchbox.i18n.appString(com.yunduo.stretchbox.R.string.free_notice_detail),
+      style = MaterialTheme.typography.bodySmall)
     Text(
      "科技不是高高在上，而是服务于人人。",
      style = MaterialTheme.typography.titleSmall,

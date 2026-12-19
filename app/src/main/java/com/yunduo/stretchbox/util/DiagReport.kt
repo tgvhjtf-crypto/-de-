@@ -5,7 +5,7 @@ import android.content.Intent
 import android.hardware.display.DisplayManager
 import android.os.Build
 import android.view.Display
-import android.widget.Toast
+import com.yunduo.stretchbox.i18n.LocalizedToast as Toast
 import com.yunduo.stretchbox.data.Settings
 import com.yunduo.stretchbox.shizuku.ServiceClient
 
@@ -31,6 +31,18 @@ object DiagReport {
   sb.appendLine("增强分辨率=${s.resScale}× 提升帧率=${s.boostFps} 锐化=${s.sharpness}")
   sb.appendLine("Root直改比例=${s.ratioMode} 预设序号=${s.ratioIdx} 比例=${s.ratioValue()}")
   sb.appendLine("陀螺仪修复=${s.gyroFix} 反转=${s.gyroInvert} 启动前结束进程=${s.forceStop}")
+  sb.appendLine("启动方式=${s.launchMode} 原比例=${s.originalRatio} 直通实际可用=${s.effectiveDirect} Root直改实际启用=${s.rootDirect}")
+  sb.appendLine("面板空间悬浮=${s.panelTilt} 阻尼=${s.panelDamping} 玻璃=${s.liquidGlass} 背景采样间隔=${s.panelSnapMs}ms")
+  try {
+   val power = ctx.getSystemService(android.os.PowerManager::class.java)
+   sb.appendLine("省电模式=${power.isPowerSaveMode} 热状态=${power.currentThermalStatus}")
+   val sensors = ctx.getSystemService(android.hardware.SensorManager::class.java)
+   for (type in listOf(android.hardware.Sensor.TYPE_GYROSCOPE, android.hardware.Sensor.TYPE_GAME_ROTATION_VECTOR)) {
+    val sensor = sensors.getDefaultSensor(type)
+    sb.appendLine("传感器类型=$type 名称=${sensor?.name ?: "无"} 最小采样间隔=${sensor?.minDelay}us")
+   }
+  } catch (_: Exception) {}
+  sb.appendLine("说明：面板阻尼只控制面板动画；帧率及采样间隔不代表游戏端到端陀螺仪延迟。")
   FpsRecorder.last(ctx)?.let {
    sb.appendLine()
    sb.appendLine("-- 帧率记录（上一次）--")

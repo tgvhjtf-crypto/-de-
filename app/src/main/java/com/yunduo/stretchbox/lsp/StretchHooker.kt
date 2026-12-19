@@ -26,6 +26,12 @@ object StretchHooker {
  @Volatile private var lastTick = 0L
  @Volatile private var lastSv: WeakReference<SurfaceView>? = null
  private val applying = ThreadLocal<Boolean>()
+ private val refreshing = java.util.concurrent.atomic.AtomicBoolean(false)
+ private val configWorker by lazy {
+  java.util.concurrent.Executors.newSingleThreadExecutor { job ->
+   Thread(job, "stretchbox-config").apply { isDaemon = true }
+  }
+ }
  private val hookedHolders = HashSet<Class<*>>()
 
  private val surfaceHook = object : XC_MethodHook() {
@@ -191,14 +197,18 @@ object StretchHooker {
   }
  }
 
- /** 每秒最多重读一次配置（由画面变化和触摸事件驱动） */
+ /** 由画面或触摸触发后台读配置，避免在输入分发线程读取文件 */
  fun tick() {
   val now = SystemClock.uptimeMillis()
-  if (now - lastTick < 1000) return
+  if (now - lastTick < 1000 || !refreshing.compareAndSet(false, true)) return
   lastTick = now
-  val c = ModuleConfig.load()
-  config = c
-  if (lastVw > 0 && lastVh > 0) updateMapping(lastVw, lastVh, c)
+  configWorker.execute {
+   try {
+    val c = ModuleConfig.load()
+    config = c
+    if (lastVw > 0 && lastVh > 0) updateMapping(lastVw, lastVh, c)
+   } finally { refreshing.set(false) }
+  }
  }
 
  private fun updateMapping(vw: Int, vh: Int, c: ModuleConfig) {

@@ -25,7 +25,7 @@ import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.widget.FrameLayout
-import android.widget.Toast
+import com.yunduo.stretchbox.i18n.LocalizedToast as Toast
 import com.yunduo.stretchbox.data.Settings
 import com.yunduo.stretchbox.data.ResBoost
 import androidx.compose.ui.platform.ComposeView
@@ -208,6 +208,7 @@ dpi = intent.getIntExtra(EXTRA_DPI, dpi)
 hz = intent.getIntExtra(EXTRA_HZ, 0)
 forceStop = intent.getBooleanExtra(EXTRA_FORCE_STOP, true)
 gyroFix = intent.getBooleanExtra(EXTRA_GYRO_FIX, false)
+com.yunduo.stretchbox.i18n.AppLanguage.initialize(this)
 settings = Settings(this)
 
 goImmersive()
@@ -438,14 +439,14 @@ val panel = android.widget.LinearLayout(this).apply {
  setPadding((8 * d).toInt(), (2 * d).toInt(), (8 * d).toInt(), (8 * d).toInt())
 }
 fun btn(label: String, onClick: () -> Unit) = android.widget.TextView(this).apply {
- text = label
+ text = com.yunduo.stretchbox.i18n.AppLanguage.text(label)
  setTextColor(Color.WHITE)
  textSize = 14f
  setPadding((12 * d).toInt(), (8 * d).toInt(), (12 * d).toInt(), (8 * d).toInt())
  setOnClickListener { onClick() }
 }
 val title = android.widget.TextView(this).apply {
- text = "运行日志"
+ text = com.yunduo.stretchbox.i18n.AppLanguage.text("运行日志")
  setTextColor(Color.WHITE)
  textSize = 13f
 }
@@ -461,7 +462,7 @@ bar.addView(title, android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutP
 bar.addView(btn("复制") {
  getSystemService(android.content.ClipboardManager::class.java)
   .setPrimaryClip(android.content.ClipData.newPlainText("log", AppLog.sessionText()))
- android.widget.Toast.makeText(this, "已复制日志", android.widget.Toast.LENGTH_SHORT).show()
+ com.yunduo.stretchbox.i18n.LocalizedToast.makeText(this, "已复制日志", android.widget.Toast.LENGTH_SHORT).show()
 })
 bar.addView(btn("✕") {
  panel.visibility = View.GONE

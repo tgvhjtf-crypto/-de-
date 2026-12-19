@@ -10,7 +10,7 @@ import androidx.compose.foundation.verticalScroll
 import com.yunduo.stretchbox.ui.glass.AppDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import com.yunduo.stretchbox.i18n.LocalizedText as Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -54,7 +54,7 @@ fun UpdateDialog(settings: Settings, currentVersion: String, onDismiss: () -> Un
 
  val skip = {
   // 同一个版本只累计一次；累计跳过 3 个不同版本后立即强制更新。
-  if (hasNew && r != null && settings.lastSkippedVersion != r.latest) {
+  if (hasNew && settings.lastSkippedVersion != r.latest) {
    settings.updateSkips += 1
    settings.lastSkippedVersion = r.latest
    settings.save()
@@ -119,7 +119,7 @@ fun UpdateDialog(settings: Settings, currentVersion: String, onDismiss: () -> Un
       }
      }
      else -> {
-      if (r != null && r.ok && !r.hasNew && (settings.updateSkips > 0 || settings.updateAvailable.isNotEmpty())) {
+      if (r.ok && !r.hasNew && (settings.updateSkips > 0 || settings.updateAvailable.isNotEmpty())) {
        settings.updateAvailable = ""
        settings.updateSkips = 0
        settings.lastSkippedVersion = ""

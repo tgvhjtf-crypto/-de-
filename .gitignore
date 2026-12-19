@@ -20,3 +20,6 @@ app/src/main/assets/update_repo.txt
 app/src/main/assets/update_gitee.txt
 app/src/main/assets/update_branch.txt
 StretchBox.apk
+
+# Kotlin compiler working files
+.kotlin/

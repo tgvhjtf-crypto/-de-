@@ -22,7 +22,6 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -35,7 +34,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
+import com.yunduo.stretchbox.i18n.LocalizedText as Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -75,7 +74,7 @@ import com.yunduo.stretchbox.ui.screens.FiltersScreen
 import com.yunduo.stretchbox.ui.screens.ToolsScreen
 
 /**
- * 底部 4 个入口：首页 / 画面 / 滤镜 / 设置。
+ * 底部四类：首页 / 画面 / 准星 / 设置。
  * 图标各不相同（原来「画面」和「设置」共用齿轮，容易点错）。
  */
 private class TabItem(
@@ -88,14 +87,14 @@ private class TabItem(
 private val TABS = listOf(
     TabItem("首页", "状态 · 选游戏 · 启动", Icons.Filled.Home),
     TabItem("画面", "比例 · 分辨率 · 帧率 · 渲染", iconRes = R.drawable.ic_tune),
-    TabItem("滤镜", "色彩预设 · 锐化 · 按游戏保存", Icons.Filled.Star),
+    TabItem("准星", "预览 · 样式 · 位置 · 图片", iconRes = R.drawable.ic_crosshair),
     TabItem("设置", "更新 · 启动 · 显示 · 工具 · 外观", Icons.Filled.Settings),
 )
 
 /** 工具与监控是二级页，从「设置 → 工具」进入；编号比 Tab 大，用来决定切换动画方向 */
 private const val PAGE_TOOLS = 20
 private const val PAGE_APPEARANCE = 21
-private const val PAGE_CROSSHAIR = 22
+private const val PAGE_FILTERS = 23
 
 /** 有新版本时，设置入口右上角显示红点（仿 KernelSU） */
 @Composable
@@ -134,23 +133,27 @@ fun MainScreen(
     var page by rememberSaveable { mutableStateOf(0) }
     val wide = LocalConfiguration.current.screenWidthDp >= 600
     val inSub = page >= PAGE_TOOLS
-    val tabIndex = if (inSub) TABS.lastIndex else page.coerceIn(0, TABS.lastIndex)
+    val tabIndex = when {
+        page == PAGE_FILTERS -> 1
+        inSub -> TABS.lastIndex
+        else -> page.coerceIn(0, TABS.lastIndex)
+    }
     val hasUpdate = settings.updateAvailable.isNotEmpty() || settings.updateSkips > 0
     val title = when (page) {
         PAGE_APPEARANCE -> "外观与全局背景"
-        PAGE_CROSSHAIR -> "自定义准星"
+        PAGE_FILTERS -> "画面滤镜"
         else -> if (inSub) "工具与监控" else TABS[tabIndex].label
     }
     val hint = when (page) {
         PAGE_APPEARANCE -> "背景图 · 沉浸透明 · 颜色提取"
-        PAGE_CROSSHAIR -> "在容器中覆盖显示准星图片"
+        PAGE_FILTERS -> "色彩预设 · 锐化 · 按游戏保存"
         else -> if (inSub) "监控概览 · 工具箱 · 备忘" else TABS[tabIndex].hint
     }
 
     // 返回键：二级页回上级，其它 Tab 回首页
     BackHandler(enabled = page != 0) {
         page = when (page) {
-            PAGE_CROSSHAIR -> PAGE_APPEARANCE
+            PAGE_FILTERS -> 1
             PAGE_APPEARANCE -> TABS.lastIndex
             else -> if (inSub) TABS.lastIndex else 0
         }
@@ -191,9 +194,9 @@ fun MainScreen(
                 navigationIcon = {
                     if (inSub) {
                         IconButton(onClick = {
-                            page = if (page == PAGE_CROSSHAIR) PAGE_APPEARANCE else TABS.lastIndex
+                            page = if (page == PAGE_FILTERS) 1 else TABS.lastIndex
                         }) {
-                            Icon(Icons.Filled.ArrowBack, contentDescription = "返回")
+                            Icon(Icons.Filled.ArrowBack, contentDescription = com.yunduo.stretchbox.i18n.AppLanguage.text("返回"))
                         }
                     }
                 },
@@ -201,7 +204,7 @@ fun MainScreen(
                     if (page == 0) {
                         TextButton(onClick = onSwitchMode) { Text("切换方式") }
                         IconButton(onClick = onRefresh) {
-                            Icon(Icons.Filled.Refresh, contentDescription = "重新检测")
+                            Icon(Icons.Filled.Refresh, contentDescription = com.yunduo.stretchbox.i18n.AppLanguage.text("重新检测"))
                         }
                     }
                 },
@@ -286,8 +289,8 @@ fun MainScreen(
                     label = "page",
                 ) { p ->
                     when (p) {
-                        1 -> DisplayScreen(settings, device, content)
-                        2 -> FiltersScreen(settings, apps, content)
+                        1 -> DisplayScreen(settings, device, content, onOpenFilters = { page = PAGE_FILTERS })
+                        PAGE_FILTERS -> FiltersScreen(settings, apps, content)
                         3 -> AdvancedScreen(
                             settings = settings,
                             device = device,
@@ -301,13 +304,13 @@ fun MainScreen(
                             onSave = { saved ->
                                 AppearanceStoreHolder.store?.saveAppearance(saved)
                             },
-                            onOpenCrosshairStudio = { page = PAGE_CROSSHAIR },
+
                             modifier = content
                         )
-                        PAGE_CROSSHAIR -> CrosshairStudioScreen(
+                        2 -> CrosshairStudioScreen(
                             initial = appearanceConfig.crosshair,
                             onSave = { crosshair ->
-                                val updated = appearanceConfig.copy(crosshair = crosshair)
+                                val updated = (AppearanceStoreHolder.store?.current ?: appearanceConfig).copy(crosshair = crosshair)
                                 AppearanceStoreHolder.store?.saveAppearance(updated)
                             },
                             modifier = content

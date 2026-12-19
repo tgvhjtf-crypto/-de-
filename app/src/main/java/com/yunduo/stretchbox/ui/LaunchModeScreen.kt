@@ -1,6 +1,5 @@
 package com.yunduo.stretchbox.ui
 
-import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -21,9 +20,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import com.yunduo.stretchbox.ui.glass.AppDialog
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import com.yunduo.stretchbox.i18n.LocalizedText as Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.heightIn
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,13 +43,10 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import android.os.Handler
-import android.os.Looper
 import com.yunduo.stretchbox.R
 import com.yunduo.stretchbox.adb.AdbClient
 import com.yunduo.stretchbox.data.Settings
 import com.yunduo.stretchbox.shizuku.ServiceClient
-import kotlin.concurrent.thread
 
 private class Mode(val id: Int, val icon: String, val title: String, val badge: String, val desc: String)
 
@@ -90,7 +94,7 @@ fun LaunchModeScreen(settings: Settings, onChoose: (Int) -> Unit) {
   }
  }
  if (showAdb) {
-  AdbDialog(onDismiss = { showAdb = false }, onEnter = { showAdb = false; onChoose(0) })
+  AdbConnectionDialog(onDismiss = { showAdb = false }, onEnter = { showAdb = false; onChoose(0) })
  }
 }
 
@@ -129,45 +133,80 @@ private fun ModeRow(m: Mode, last: Boolean, onClick: () -> Unit) {
  }
 }
 
-/** 内置无线 ADB：配对 → 连接并启动服务 → 进入 */
+/** 配对和连接分别填写系统显示的地址。配对码只存在于当前对话框内存。 */
 @Composable
-private fun AdbDialog(onDismiss: () -> Unit, onEnter: () -> Unit) {
+fun AdbConnectionDialog(onDismiss: () -> Unit, onEnter: () -> Unit = {}) {
  val ctx = LocalContext.current
+ val scope = rememberCoroutineScope()
  var msg by remember { mutableStateOf("") }
  var busy by remember { mutableStateOf(false) }
+ var manual by rememberSaveable { mutableStateOf(false) }
+ var pairAddress by rememberSaveable { mutableStateOf("") }
+ var connectAddress by rememberSaveable { mutableStateOf("") }
+ var code by remember { mutableStateOf("") }
  AppDialog(
   onDismissRequest = onDismiss,
   title = { Text("内置 ADB") },
-  text = { Text(msg.ifBlank { "先“开始配对”，再“连接并启动”。" }) },
-  confirmButton = {
-   Row {
-    TextButton(onClick = {
-     if (!AdbClient.startPairing(ctx)) {
-      Toast.makeText(ctx, "通知被关闭了，请先允许通知，否则无法输入配对码", Toast.LENGTH_LONG).show()
-     }
-    }) { Text("开始配对") }
-    TextButton(enabled = !busy, onClick = {
-     busy = true
-     msg = "正在连接本机无线调试…"
-     thread {
-      val err = try {
-       AdbClient.connectAndStart(ctx)
-      } catch (t: Throwable) {
-       "出错：" + (t.message ?: t.javaClass.simpleName)
+  text = {
+   Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()),
+       verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Text(msg.ifBlank { "先配对，再连接并启动服务。两步使用的端口通常不同。" })
+    TextButton(enabled = !busy, onClick = { manual = !manual }) {
+     Text(if (manual) "收起手动配对" else "自动发现失败？手动填写地址")
+    }
+    if (manual) {
+     Text("保持系统「使用配对码配对设备」窗口打开。可以分屏填写，也可使用通知栏配对。")
+     OutlinedTextField(value = pairAddress, onValueChange = { pairAddress = it },
+      label = { Text("配对窗口的 IP:端口") }, singleLine = true, enabled = !busy)
+     OutlinedTextField(value = code, onValueChange = { code = it.filter { c -> c in '0'..'9' }.take(6) },
+      label = { Text("6 位配对码") }, singleLine = true, enabled = !busy)
+     TextButton(enabled = !busy && code.length == 6, onClick = {
+      busy = true
+      msg = "正在配对…"
+      val enteredCode = code
+      scope.launch {
+       try {
+        val error = withContext(Dispatchers.IO) {
+            runCatching { AdbClient.pair(ctx, enteredCode, pairAddress.trim()) }
+                .getOrElse { "配对异常：${it.javaClass.simpleName}" }
+        }
+        code = ""
+        msg = error ?: "配对成功。接下来填写无线调试主页面的连接地址，再点「连接并启动」。"
+       } finally { busy = false }
       }
-      Handler(Looper.getMainLooper()).post {
-       busy = false
-       if (err == null && ServiceClient.adbAlive()) {
-        msg = "内置 ADB 已连接，正在进入…"
-        onEnter()
-       } else {
-        msg = err ?: "连接结果未确认：请重新连接并查看日志"
-       }
-      }
-     }
-    }) { Text(if (busy) "连接中…" else "连接并启动") }
+     }) { Text("使用配对码配对") }
+     OutlinedTextField(value = connectAddress, onValueChange = { connectAddress = it },
+      label = { Text("无线调试主页面的 IP:连接端口") }, singleLine = true, enabled = !busy)
+     Text("地址留空时自动发现。连接端口请勿填成配对端口。")
+    }
    }
   },
-  dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+  confirmButton = {
+   Column {
+    TextButton(enabled = !busy, onClick = {
+     if (!AdbClient.startPairing(ctx)) {
+      msg = "通知已关闭。可允许通知后重试，也可用上方手动配对。"
+      manual = true
+     }
+    }) { Text("通知栏配对") }
+    TextButton(enabled = !busy, onClick = {
+     busy = true
+     msg = "正在连接 ADB 并启动工具箱服务…"
+     scope.launch {
+      try {
+       val err = withContext(Dispatchers.IO) {
+        runCatching { AdbClient.connectAndStart(ctx, if (manual) connectAddress.trim() else "") }
+            .getOrElse { "连接异常：${it.javaClass.simpleName}" }
+       }
+       if (err == null && ServiceClient.adbAlive()) {
+        msg = "ADB 和工具箱服务均已连接"
+        onEnter()
+       } else msg = err ?: "服务尚未确认连接，请重试并查看日志。"
+      } finally { busy = false }
+     }
+    }) { Text(if (busy) "处理中…" else "连接并启动") }
+   }
+  },
+  dismissButton = { TextButton(onClick = onDismiss) { Text("关闭") } },
  )
 }

@@ -1,6 +1,6 @@
 package com.yunduo.stretchbox.ui.screens
 
-import android.widget.Toast
+import com.yunduo.stretchbox.i18n.LocalizedToast as Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -28,7 +28,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import com.yunduo.stretchbox.i18n.LocalizedText as Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -245,7 +245,7 @@ fun ModulesScreen(settings: Settings, modifier: Modifier = Modifier) {
     .align(Alignment.BottomEnd)
     .padding(16.dp),
   ) {
-   Icon(Icons.Filled.Add, contentDescription = "刷入模块")
+   Icon(Icons.Filled.Add, contentDescription = com.yunduo.stretchbox.i18n.AppLanguage.text("刷入模块"))
   }
  }
 

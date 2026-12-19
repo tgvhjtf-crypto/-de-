@@ -5,7 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.widget.Toast
+import com.yunduo.stretchbox.i18n.LocalizedToast as Toast
 
 /** 打开 / 复制链接的小工具；打不开时自动复制，不会崩 */
 object Links {

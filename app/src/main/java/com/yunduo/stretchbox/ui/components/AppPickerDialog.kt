@@ -18,7 +18,7 @@ import com.yunduo.stretchbox.ui.glass.AppDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
+import com.yunduo.stretchbox.i18n.LocalizedText as Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -74,6 +74,7 @@ text = {
      Column(Modifier.weight(1f)) {
       Text(
        text = app.label,
+       translate = false,
        style = MaterialTheme.typography.bodyLarge,
        maxLines = 1,
        overflow = TextOverflow.Ellipsis,
@@ -89,7 +90,7 @@ text = {
      if (app.pkg == selected) {
       Icon(
        imageVector = Icons.Filled.CheckCircle,
-       contentDescription = "已选择",
+       contentDescription = com.yunduo.stretchbox.i18n.AppLanguage.text("已选择"),
        tint = MaterialTheme.colorScheme.primary,
       )
      }

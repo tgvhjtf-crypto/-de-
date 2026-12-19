@@ -27,7 +27,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
-import androidx.compose.material3.Text
+import com.yunduo.stretchbox.i18n.LocalizedText as Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -129,15 +129,21 @@ fun PanelBox(c: PanelController) {
                 val image = if (customUri == null) c.snap.bitmap else custom
                 drawRect(PanelTint)
                 if (image != null) {
-                    val ratio = maxOf(size.width / image.width, size.height / image.height)
-                    val w = (image.width * ratio).roundToInt()
-                    val h = (image.height * ratio).roundToInt()
-                    drawImage(
-                        image,
-                        dstOffset = IntOffset(((size.width - w) / 2).roundToInt(), ((size.height - h) / 2).roundToInt()),
-                        dstSize = IntSize(w, h),
-                        filterQuality = FilterQuality.Low,
-                    )
+                    if (custom != null) {
+                        val ratio = maxOf(size.width / image.width, size.height / image.height)
+                        val w = (image.width * ratio).roundToInt()
+                        val h = (image.height * ratio).roundToInt()
+                        drawImage(
+                            image,
+                            dstOffset = IntOffset(((size.width - w) / 2).roundToInt(), ((size.height - h) / 2).roundToInt()),
+                            dstSize = IntSize(w, h),
+                            filterQuality = FilterQuality.Low,
+                        )
+                    } else {
+                        // 使用面板实际覆盖的位置，移动面板时不再把整屏背景缩进面板。
+                        drawImage(image, dstOffset = c.backgroundOffset((10 * density).roundToInt()),
+                            dstSize = c.backgroundSize(), filterQuality = FilterQuality.Low)
+                    }
                     if (custom != null) drawRect(Color.Black.copy(alpha = s.panelBackgroundDim))
                 }
             }

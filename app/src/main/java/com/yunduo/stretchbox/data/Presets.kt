@@ -1,17 +1,5 @@
 package com.yunduo.stretchbox.data
 
-class AspectRatio(val name: String, val value: Double)
-
-val ASPECT_RATIOS = listOf(
- AspectRatio("4:3", 4.0 / 3),
- AspectRatio("16:10", 1.6),
- AspectRatio("16:9", 16.0 / 9),
- AspectRatio("18:9", 2.0),
- AspectRatio("19.5:9", 19.5 / 9),
- AspectRatio("21:9", 21.0 / 9),
- AspectRatio("1:1", 1.0),
-)
-
 /** values = 明度、对比度、饱和度、色温、第 5 项自然饱和度(Vibrance)、第 6 项暗部提亮(可选 0..1) */
 class ColorFilterPreset(val name: String, val values: FloatArray)
 

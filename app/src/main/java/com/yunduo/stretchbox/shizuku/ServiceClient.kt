@@ -244,7 +244,7 @@ thread {
   rootMode = false
   binding = false
   android.os.Handler(android.os.Looper.getMainLooper()).post {
-   android.widget.Toast.makeText(
+   com.yunduo.stretchbox.i18n.LocalizedToast.makeText(
     ctx.applicationContext,
     "Root 服务启动失败：$reason。可在“画面”页开启“Root 直改比例”，它不依赖这个服务",
     android.widget.Toast.LENGTH_LONG,

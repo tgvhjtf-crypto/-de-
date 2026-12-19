@@ -15,7 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import com.yunduo.stretchbox.i18n.LocalizedText as Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -67,7 +67,7 @@ fun FilterPreviewCard(settings: Settings, modifier: Modifier = Modifier) {
             ) {
                 Image(
                     bitmap = scene,
-                    contentDescription = "滤镜预览",
+                    contentDescription = com.yunduo.stretchbox.i18n.AppLanguage.text("滤镜预览"),
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop,
                     colorFilter = filter,

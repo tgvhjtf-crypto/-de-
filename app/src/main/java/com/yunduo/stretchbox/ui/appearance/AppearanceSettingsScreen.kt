@@ -15,8 +15,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
+import com.yunduo.stretchbox.i18n.LocalizedText as Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,7 +31,7 @@ import kotlinx.coroutines.launch
 fun AppearanceSettingsScreen(
     initial: AppearanceConfig,
     onSave: (AppearanceConfig) -> Unit,
-    onOpenCrosshairStudio: () -> Unit,
+
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -64,7 +63,7 @@ fun AppearanceSettingsScreen(
         modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Text("外观与准星", style = MaterialTheme.typography.headlineSmall)
+        Text("外观与背景", style = MaterialTheme.typography.headlineSmall)
         Text("全局背景", style = MaterialTheme.typography.titleMedium)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(
@@ -74,7 +73,7 @@ fun AppearanceSettingsScreen(
             OutlinedButton(
                 onClick = {
                     config = config.copy(backgroundPath = "")
-                    status = "已切换回默认流体背景"
+                    status = "已切换回默认背景"
                 },
                 modifier = Modifier.weight(1f)
             ) { Text("恢复默认") }
@@ -85,20 +84,6 @@ fun AppearanceSettingsScreen(
             onValueChange = { config = config.copy(backgroundAlpha = it) },
             valueRange = 0.05f..1f
         )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text("启用缓慢背景动效")
-            Switch(
-                checked = config.fluidAnimationEnabled,
-                onCheckedChange = { config = config.copy(fluidAnimationEnabled = it) }
-            )
-        }
-        Text("自定义准星", style = MaterialTheme.typography.titleMedium)
-        OutlinedButton(onClick = onOpenCrosshairStudio, modifier = Modifier.fillMaxWidth()) {
-            Text("打开图片准星工作室")
-        }
         Text(status, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Button(
             onClick = { onSave(config); status = "外观设置已保存" },

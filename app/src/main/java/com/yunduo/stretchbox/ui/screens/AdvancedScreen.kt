@@ -46,6 +46,8 @@ fun AdvancedScreen(
     onOpenTools: () -> Unit = {},
     onOpenAppearance: () -> Unit = {},
 ) {
+    var showAdb by remember { mutableStateOf(false) }
+    if (showAdb) com.yunduo.stretchbox.ui.AdbConnectionDialog(onDismiss = { showAdb = false })
     var expanded by rememberSaveable { mutableStateOf(false) }
     val monetOk = android.os.Build.VERSION.SDK_INT >= 31
     val ctx = LocalContext.current
@@ -56,6 +58,16 @@ fun AdvancedScreen(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
+        AppCard {
+            SectionTitle(com.yunduo.stretchbox.i18n.appString(com.yunduo.stretchbox.R.string.language_title))
+            ChipRow(
+                items = com.yunduo.stretchbox.i18n.AppLanguage.choices,
+                isSelected = { com.yunduo.stretchbox.i18n.AppLanguage.mode == it },
+                label = { when (it) { "zh-Hans" -> "简体中文"; "zh-Hant" -> "繁體中文"; else -> "跟随系统" } },
+                onClick = { com.yunduo.stretchbox.i18n.AppLanguage.select(ctx, it) },
+            )
+            HintText(com.yunduo.stretchbox.i18n.appString(com.yunduo.stretchbox.R.string.language_hint))
+        }
         // ---------- 1. 更新 ----------
         AppCard {
             SectionTitle("更新")
@@ -77,6 +89,10 @@ fun AdvancedScreen(
             Spacer(Modifier.height(8.dp))
         }
 
+        AppCard {
+            ClickRow("内置 ADB 配对与连接", "自动发现、手动地址及分阶段状态",
+                onClick = { showAdb = true })
+        }
         // ---------- 2. 游戏启动 ----------
         AppCard {
             SectionTitle("游戏启动")
@@ -356,7 +372,7 @@ private fun openUrl(ctx: android.content.Context, url: String) {
     try {
         ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)))
     } catch (_: Throwable) {
-        android.widget.Toast.makeText(ctx, url, android.widget.Toast.LENGTH_LONG).show()
+        com.yunduo.stretchbox.i18n.LocalizedToast.makeText(ctx, url, android.widget.Toast.LENGTH_LONG).show()
     }
 }
 

@@ -52,8 +52,11 @@ class PanelController(
     private lateinit var view: ComposeView
     private var width = 0
     private var height = 0
-    private var x = 0
-    private var y = 0
+    private var x by mutableIntStateOf(0)
+    private var y by mutableIntStateOf(0)
+
+    fun backgroundSize() = androidx.compose.ui.unit.IntSize(root.width, root.height)
+    fun backgroundOffset(inset: Int) = androidx.compose.ui.unit.IntOffset(-x - inset, -y - inset)
 
     fun bind(view: ComposeView, root: FrameLayout) {
         this.view = view
@@ -63,7 +66,7 @@ class PanelController(
         handle = ComposeView(ctx).apply {
             setContent {
                 Box(
-                    Modifier.fillMaxSize().semantics { contentDescription = "打开云朵面板" }
+                    Modifier.fillMaxSize().semantics { contentDescription = com.yunduo.stretchbox.i18n.AppLanguage.text("打开云朵面板") }
                         .clickable { show() },
                     contentAlignment = Alignment.Center,
                 ) {

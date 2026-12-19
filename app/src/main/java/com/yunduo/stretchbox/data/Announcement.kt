@@ -3,7 +3,7 @@ package com.yunduo.stretchbox.data
 /** 官方下载链接：公告、顶栏“下载更新”都用这一处，换链接只改这里 */
 object Announcement {
  /** 公告版本：改了公告内容就把它 +1，所有人会重新读 10 秒并再次同意 */
- const val VERSION = 1
+ const val VERSION = 2
 
  /** 有新版本时连续跳过这么多次后，变成强制更新 */
  const val FORCE_AFTER_SKIPS = 3

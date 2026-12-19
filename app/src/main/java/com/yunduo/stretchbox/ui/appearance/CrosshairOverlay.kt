@@ -22,7 +22,7 @@ import androidx.compose.ui.unit.dp
 
 /** 仅绘制在容器内，没有触摸处理器。 */
 @Composable
-fun CrosshairOverlay(config: CrosshairConfig, modifier: Modifier = Modifier) {
+fun CrosshairOverlay(config: CrosshairConfig, modifier: Modifier = Modifier, previewImage: androidx.compose.ui.graphics.ImageBitmap? = null) {
     if (!config.enabled) return
     val tint = config.tint?.let { Color(it) }
     Box(modifier.fillMaxSize()) {
@@ -32,8 +32,8 @@ fun CrosshairOverlay(config: CrosshairConfig, modifier: Modifier = Modifier) {
             .alpha(config.alpha)
             .graphicsLayer { rotationZ = config.rotation }
         if (config.style == Reticle.IMAGE) {
-            val bitmap = remember(config.imagePath) {
-                AppearanceStoreHolder.store?.decode(config.imagePath)?.asImageBitmap()
+            val bitmap = remember(config.imagePath, previewImage) {
+                previewImage ?: AppearanceStoreHolder.store?.decode(config.imagePath)?.asImageBitmap()
             }
             if (bitmap != null) {
                 Image(bitmap, null, mark, contentScale = ContentScale.Fit, colorFilter = tint?.let { ColorFilter.tint(it) })
