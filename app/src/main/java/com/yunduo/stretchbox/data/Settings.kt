@@ -86,11 +86,12 @@ class Settings(context: Context) {
 
  /** 全局液态玻璃：整个界面（底部导航条/卡片）与游戏内控制面板的磨砂+折射效果 */
  var panelBackgroundUri by mutableStateOf<String?>(null)
-    var panelBackgroundDim by mutableStateOf(0.28f)
-    var liquidGlass by mutableStateOf(true)
+ var panelBackgroundDim by mutableStateOf(0.28f)
+ var liquidGlass by mutableStateOf(true)
 
  /** 游戏内控制面板：三击音量键唤出 */
  var panelEnabled by mutableStateOf(true)
+ var panelHandle by mutableStateOf(true)
  /** 面板形态：true = 系统悬浮窗（B，主）；false = 容器内悬浮层（A，辅助） */
  var panelSysOverlay by mutableStateOf(true)
  /** 面板位置（0..1 相对比例）与大小/圆角/底色透明度 */
@@ -100,7 +101,7 @@ class Settings(context: Context) {
  var panelCorner by mutableStateOf(24f)
  var panelAlpha by mutableStateOf(0.55f)
  /** 玻璃背后游戏画面的刷新间隔（毫秒，0 = 仅打开时抓一次） */
- var panelSnapMs by mutableStateOf(2000)
+ var panelSnapMs by mutableStateOf(0)
  /** 陀螺仪倾斜（空间感知） */
  var panelTilt by mutableStateOf(true)
  var panelTiltStrength by mutableStateOf(0.6f)
@@ -208,9 +209,7 @@ accentSat = sp.getFloat("accentSat", 0.6f)
 rootAgreed = sp.getBoolean("rootAgreed", false)
 perfMode = sp.getInt("perfMode", 0)
 sharpness = sp.getFloat("sharp2", 0.35f)
-resScale = sp.getFloat("resScale", 1.25f)
-// 3.2.7 起默认就按 1.25× 申请虚拟屏（更清晰）。只迁移一次，用户手动改过就不再动
-if (!sp.getBoolean("res25", false) && resScale <= 1f) resScale = 1.25f
+resScale = sp.getFloat("resScale", 1f).coerceIn(0.5f, 4f)
 showLog = sp.getBoolean("showLog", true)
 themeMode = sp.getInt("themeMode", 0)
 ratioMode = sp.getBoolean("ratioMode", true)
@@ -237,22 +236,7 @@ tempAlert = sp.getBoolean("tempAlert", true)
 tempLimit = sp.getFloat("tempLimit", 42f)
 setupDone = sp.getBoolean("setupDone", false)
 amoled = sp.getBoolean("amoled", false)
-panelBackgroundUri = sp.getString("panelBgUri", null)
-            panelBackgroundDim = sp.getFloat("panelBgDim", 0.28f).coerceIn(0f, 0.8f)
-            liquidGlass = sp.getBoolean("liquidGlass", true)
-panelEnabled = sp.getBoolean("panelEnabled", true)
-panelSysOverlay = sp.getBoolean("panelSys", true)
-panelX = sp.getFloat("panelX", 0.5f)
-panelY = sp.getFloat("panelY", 0.08f)
-panelScale = sp.getFloat("panelScale", 1f)
-panelCorner = sp.getFloat("panelCorner", 24f)
-panelAlpha = sp.getFloat("panelAlpha", 0.55f)
-panelSnapMs = sp.getInt("panelSnapMs", 2000)
-panelTilt = sp.getBoolean("panelTilt", true)
-panelTiltStrength = sp.getFloat("panelTiltStrength", 0.6f)
-panelTiltInvX = sp.getBoolean("panelTiltInvX", false)
-panelTiltInvY = sp.getBoolean("panelTiltInvY", false)
-panelAutoCenter = sp.getBoolean("panelAutoCenter", true)
+reloadPanel()
 downloadChoice = sp.getInt("downloadChoice", 0)
 annAgreed = sp.getInt("annAgreed", 0)
 updateSkips = sp.getInt("updateSkips", 0)
@@ -290,7 +274,6 @@ e.putBoolean("rootAgreed", rootAgreed)
 e.putInt("perfMode", perfMode)
 e.putFloat("sharp2", sharpness)
 e.putFloat("resScale", resScale)
- e.putBoolean("res25", true)
 e.putBoolean("showLog", showLog)
 e.putInt("themeMode", themeMode)
 e.putBoolean("ratioMode", ratioMode)
@@ -317,9 +300,6 @@ e.putBoolean("tempAlert", tempAlert)
 e.putFloat("tempLimit", tempLimit)
 e.putBoolean("setupDone", setupDone)
 e.putBoolean("amoled", amoled)
-e.putString("panelBgUri", panelBackgroundUri)
-            e.putFloat("panelBgDim", panelBackgroundDim)
-            e.putBoolean("liquidGlass", liquidGlass)
 e.putInt("downloadChoice", downloadChoice)
 e.putInt("annAgreed", annAgreed)
 e.putInt("updateSkips", updateSkips)
@@ -331,26 +311,46 @@ e.apply()
 com.yunduo.stretchbox.lsp.LspConfig.write(appCtx, this)
  }
 
- /** 只写控制面板相关字段（在面板里改动时调用） */
+ fun reloadPanel() {
+  panelBackgroundUri = sp.getString("panelBgUri", null)
+  panelBackgroundDim = sp.getFloat("panelBgDim", 0.28f).coerceIn(0f, 0.8f)
+  liquidGlass = sp.getBoolean("liquidGlass", sp.getBoolean("glass", true))
+  panelEnabled = sp.getBoolean("panelEnabled", true)
+  panelHandle = sp.getBoolean("panelHandle", true)
+  panelSysOverlay = sp.getBoolean("panelSys", true)
+  panelX = sp.getFloat("panelX", 0.5f)
+  panelY = sp.getFloat("panelY", 0.08f)
+  panelScale = sp.getFloat("panelScale", 1f)
+  panelCorner = sp.getFloat("panelCorner", 24f)
+  panelAlpha = sp.getFloat("panelAlpha", 0.55f)
+  panelSnapMs = sp.getInt("panelSnapMs", 0).let { if (it > 0) it.coerceAtLeast(1000) else 0 }
+  panelTilt = sp.getBoolean("panelTilt", true)
+  panelTiltStrength = sp.getFloat("panelTiltStrength", 0.6f)
+  panelTiltInvX = sp.getBoolean("panelTiltInvX", false)
+  panelTiltInvY = sp.getBoolean("panelTiltInvY", false)
+  panelAutoCenter = sp.getBoolean("panelAutoCenter", true)
+ }
+
  fun savePanel() {
-val e = sp.edit()
-e.putBoolean("panelEnabled", panelEnabled)
-e.putBoolean("panelSys", panelSysOverlay)
-e.putFloat("panelX", panelX)
-e.putFloat("panelY", panelY)
-e.putFloat("panelScale", panelScale)
-e.putFloat("panelCorner", panelCorner)
-e.putFloat("panelAlpha", panelAlpha)
-e.putInt("panelSnapMs", panelSnapMs)
-e.putBoolean("panelTilt", panelTilt)
-e.putFloat("panelTiltStrength", panelTiltStrength)
-e.putBoolean("panelTiltInvX", panelTiltInvX)
-e.putBoolean("panelTiltInvY", panelTiltInvY)
-e.putBoolean("panelAutoCenter", panelAutoCenter)
-e.putString("panelBgUri", panelBackgroundUri)
-            e.putFloat("panelBgDim", panelBackgroundDim)
-            e.putBoolean("liquidGlass", liquidGlass)
-e.apply()
+  val e = sp.edit()
+  e.putBoolean("panelEnabled", panelEnabled)
+  e.putBoolean("panelSys", panelSysOverlay)
+  e.putBoolean("panelHandle", panelHandle)
+  e.putFloat("panelX", panelX)
+  e.putFloat("panelY", panelY)
+  e.putFloat("panelScale", panelScale)
+  e.putFloat("panelCorner", panelCorner)
+  e.putFloat("panelAlpha", panelAlpha)
+  e.putInt("panelSnapMs", panelSnapMs)
+  e.putBoolean("panelTilt", panelTilt)
+  e.putFloat("panelTiltStrength", panelTiltStrength)
+  e.putBoolean("panelTiltInvX", panelTiltInvX)
+  e.putBoolean("panelTiltInvY", panelTiltInvY)
+  e.putBoolean("panelAutoCenter", panelAutoCenter)
+  e.putString("panelBgUri", panelBackgroundUri)
+  e.putFloat("panelBgDim", panelBackgroundDim)
+  e.putBoolean("liquidGlass", liquidGlass)
+  e.apply()
  }
 
  /** 只写画面调节字段（面板里拖动时实时生效，[finish] 松手后把按游戏配置也落盘） */
@@ -404,7 +404,7 @@ when (mode) {
   boostFps = true
   refreshHz = 0
   resScale = 1f
-  sharpness = 0.25f
+  sharpness = 0f
   tempAlert = true
  }
  1 -> {
@@ -470,7 +470,7 @@ colorAdjust = sp.getBoolean(k("cadj"), colorAdjust)
 vibrance = sp.getFloat(k("vibr"), vibrance)
 shadows = sp.getFloat(k("shadow"), shadows)
 sharpness = sp.getFloat(k("sharp"), sharpness)
-resScale = sp.getFloat(k("resScale"), resScale)
+resScale = sp.getFloat(k("resScale"), resScale).coerceIn(0.5f, 4f)
 boostFps = sp.getBoolean(k("boost"), boostFps)
 directMode = sp.getBoolean(k("direct"), directMode)
 ratioMode = sp.getBoolean(k("ratioMode"), ratioMode)

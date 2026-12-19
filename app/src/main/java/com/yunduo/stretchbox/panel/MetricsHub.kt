@@ -9,7 +9,7 @@ import com.yunduo.stretchbox.util.AppLog
 import kotlin.math.abs
 
 /**
- * 每秒采样一次的指标中心，容器存活期间一直在跑，随时唤出面板都能看到最近约 2.5 分钟曲线。
+ * 每秒采样一次的指标中心，仅面板可见时运行，保留最近 150 个采样点。
  * 读不到的指标保持为空，界面显示「--」，不编数字。
  */
 class MetricsHub(
@@ -33,8 +33,7 @@ class MetricsHub(
     @Volatile var screenRefresh = 0f
         private set
 
-    @Volatile private var running = false
-    private var thread: Thread? = null
+    @Volatile private var thread: Thread? = null
 
     private var lastTotal = 0L
     private var lastIdle = 0L
@@ -45,23 +44,23 @@ class MetricsHub(
     private var zonesProbed = false
 
     fun start() {
-        if (running) return
-        running = true
+        if (thread != null) return
         thread = Thread({
-            while (running) {
+            while (thread === Thread.currentThread()) {
                 try { sample() } catch (_: Throwable) {}
                 try { Thread.sleep(1000) } catch (_: InterruptedException) { break }
             }
-        }, "MetricsHub").apply { isDaemon = true; start() }
+        }, "MetricsHub").apply { isDaemon = true }
+        thread?.start()
     }
 
     fun stop() {
-        running = false
-        thread?.interrupt()
+        val previous = thread
         thread = null
+        previous?.interrupt()
     }
 
-    private fun sample() {
+    @Synchronized private fun sample() {
         screenRefresh = screenHz()
         if (!directMode) {
             val f = fps()

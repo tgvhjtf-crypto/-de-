@@ -33,7 +33,7 @@ fun Modifier.glassChrome(
     shape: Shape,
     tint: Color,
     blurDp: Float = 22f,
-    lensDp: Float = 0f,
+    lensDp: Float = 8f,
     sheen: (() -> Float)? = null,
 ): Modifier {
     val rim = Brush.linearGradient(
@@ -97,7 +97,7 @@ fun Modifier.glassPanel(
     )
     if (backdrop == null) {
         return this
-            .background(tint.copy(alpha = maxOf(tint.alpha, 0.62f)), shape)
+            .background(tint.copy(alpha = 0.50f + tint.alpha * 0.64f), shape)
             .border(0.8.dp, rim, shape)
     }
     return this

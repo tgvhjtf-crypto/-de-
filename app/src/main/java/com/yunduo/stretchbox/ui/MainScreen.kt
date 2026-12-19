@@ -162,7 +162,10 @@ fun MainScreen(
     val glassEnabled = settings.liquidGlass
     val glassBackdrop = if (glassEnabled) rememberGlassBackdrop() else null
 
-    GlobalAppearanceBackground(config = appearanceConfig) {
+    GlobalAppearanceBackground(
+        config = appearanceConfig,
+        backgroundModifier = Modifier.glassBackdropLayer(glassBackdrop),
+    ) {
     CompositionLocalProvider(LocalGlassBackdrop provides glassBackdrop) {
     Scaffold(
         containerColor = Color.Transparent,
@@ -262,7 +265,7 @@ fun MainScreen(
                 }
             }
             Box(
-                modifier = Modifier.weight(1f).fillMaxHeight().glassBackdropLayer(glassBackdrop),
+                modifier = Modifier.weight(1f).fillMaxHeight(),
                 contentAlignment = Alignment.TopCenter,
             ) {
                 val content = Modifier.widthIn(max = 1280.dp).fillMaxSize()

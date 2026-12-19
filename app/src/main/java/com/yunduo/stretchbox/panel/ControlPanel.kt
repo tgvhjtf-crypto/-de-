@@ -30,7 +30,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,38 +71,30 @@ private val CCpu = Color(0xFF5CE1E6)
 private val CGpu = Color(0xFFB69CFF)
 private val CPower = Color(0xFFFFB454)
 
-/**
- * 游戏内控制面板（自包含、固定大小）。三击音量键唤出，浮在游戏画面上。
- * 由 PanelWindow（B 系统悬浮窗 / A 容器内层）承载，窗口大小即面板+留白。
- */
+/** 与游戏共用容器的轻量控制面板。 */
 @Composable
 fun PanelBox(c: PanelController) {
     val s = c.settings
-    val dens = LocalDensity.current
-    val backdrop = rememberGlassBackdrop()
+    val density = LocalDensity.current.density
     val glass = s.liquidGlass
     val shape = RoundedCornerShape(s.panelCorner.dp)
-
-    val context = LocalContext.current
-    val customBackground = rememberPanelBackgroundBitmap(
-        uriText = s.panelBackgroundUri,
-        contentResolver = context.contentResolver,
-    )
-    val spatial = calculatePanelSpatialMotion(
-        tiltX = c.tilt.rotX,
-        tiltY = c.tilt.rotY,
-        density = dens.density,
-        enabled = s.panelTilt,
-    )
+    val customUri = if (glass) s.panelBackgroundUri else null
+    val spatial by remember(c, density) {
+        derivedStateOf {
+            calculatePanelSpatialMotion(c.tilt.rotX, c.tilt.rotY, density, s.panelTilt)
+        }
+    }
 
     DisposableEffect(s.panelTilt) {
         if (s.panelTilt) c.tilt.start()
         onDispose { c.tilt.stop() }
     }
     LaunchedEffect(s.panelTiltStrength, s.panelTiltInvX, s.panelTiltInvY, s.panelAutoCenter) { c.syncTilt() }
-    LaunchedEffect(glass, s.panelSnapMs) {
-        if (glass && s.panelSnapMs > 0) {
-            while (true) {
+    LaunchedEffect(glass, customUri, s.panelSnapMs) {
+        c.snap.clear()
+        if (glass && customUri == null) {
+            c.snap.capture()
+            while (s.panelSnapMs > 0) {
                 delay(s.panelSnapMs.toLong())
                 c.snap.capture()
             }
@@ -106,53 +103,53 @@ fun PanelBox(c: PanelController) {
     val enter = remember { Animatable(0f) }
     LaunchedEffect(Unit) { enter.animateTo(1f, tween(240)) }
 
-    val pw = with(dens) { (PanelDims.WIDTH_DP * s.panelScale).dp }
-    val ph = with(dens) { (PanelDims.HEIGHT_DP * s.panelScale).dp }
-
     Box(
-        Modifier
-            .padding(PanelDims.PAD_DP.dp)
-            .graphicsLayer {
-                alpha = enter.value
-                val k = 0.92f + 0.08f * enter.value
-                scaleX = k
-                scaleY = k
-                if (s.panelTilt) {
-                    rotationX = spatial.outerRotationX
-                    rotationY = spatial.outerRotationY
-                    cameraDistance = spatial.cameraDistancePx
-                }
-            }
-            .size(pw, ph),
+        Modifier.fillMaxSize().padding(10.dp).graphicsLayer {
+            alpha = enter.value
+            val scale = 0.91f + 0.09f * enter.value
+            scaleX = scale
+            scaleY = scale
+            rotationX = spatial.outerRotationX
+            rotationY = spatial.outerRotationY
+            cameraDistance = spatial.cameraDistancePx
+            this.shape = shape
+            clip = true
+        },
     ) {
-        // ① 背景层：游戏画面快照（低清放大即天然毛玻璃）；抓不到就画纯色
-        if (glass) {
+        val backdrop = if (glass) rememberGlassBackdrop() else null
+        if (backdrop != null) {
+            val custom = rememberPanelBackgroundBitmap(customUri, LocalContext.current.contentResolver)
             Canvas(Modifier.matchParentSize().layerBackdrop(backdrop)) {
-                val bmp = c.snap.bitmap
-                if (bmp != null) {
+                val image = if (customUri == null) c.snap.bitmap else custom
+                drawRect(PanelTint)
+                if (image != null) {
+                    val ratio = maxOf(size.width / image.width, size.height / image.height)
+                    val w = (image.width * ratio).roundToInt()
+                    val h = (image.height * ratio).roundToInt()
                     drawImage(
-                        bmp,
-                        dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
+                        image,
+                        dstOffset = IntOffset(((size.width - w) / 2).roundToInt(), ((size.height - h) / 2).roundToInt()),
+                        dstSize = IntSize(w, h),
                         filterQuality = FilterQuality.Low,
                     )
-                } else {
-                    drawRect(Color(0xFF10182A))
+                    if (custom != null) drawRect(Color.Black.copy(alpha = s.panelBackgroundDim))
                 }
             }
         }
-        // ② 玻璃层（关闭时退回半透明底）
         Box(
             Modifier.matchParentSize().glassPanel(
-                backdrop = if (glass) backdrop else null,
+                backdrop = backdrop,
                 shape = shape,
                 tint = PanelTint.copy(alpha = s.panelAlpha),
-                blurDp = 10f,
-                lensDp = 14f,
-                sheen = { c.tilt.rotY / 90f },
+                blurDp = if (customUri == null) 10f else 3f,
+                lensDp = minOf(14f, s.panelCorner * 0.7f),
+                sheen = { spatial.highlightShift },
             ),
         )
-        // ③ 内容
-        Column(Modifier.matchParentSize().clip(shape).padding(horizontal = 14.dp, vertical = 10.dp)) {
+        Column(Modifier.matchParentSize().graphicsLayer {
+            translationX = spatial.contentTranslationX
+            translationY = spatial.contentTranslationY
+        }.padding(horizontal = 12.dp, vertical = 8.dp)) {
             Header(
                 c = c,
                 onDrag = { dx, dy -> c.moveBy(dx, dy) },
@@ -162,7 +159,8 @@ fun PanelBox(c: PanelController) {
             Row(Modifier.weight(1f).fillMaxWidth()) {
                 TabRail(c)
                 Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())) {
+                val scroll = key(c.tab) { rememberScrollState() }
+                Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(scroll)) {
                     when (c.tab) {
                         0 -> MonitorTab(c)
                         1 -> VisualTab(c)
@@ -178,7 +176,7 @@ fun PanelBox(c: PanelController) {
 @Composable
 private fun Header(c: PanelController, onDrag: (Float, Float) -> Unit, onDragEnd: () -> Unit) {
     Row(Modifier.fillMaxWidth().height(30.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("云朵控制面板", color = TextMain, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Text("云朵", color = TextMain, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.width(10.dp))
         Text(
             if (c.directMode) "直通" else "GL",
@@ -188,10 +186,6 @@ private fun Header(c: PanelController, onDrag: (Float, Float) -> Unit, onDragEnd
         Box(
             Modifier
                 .weight(1f)
-                .graphicsLayer {
-                    translationX = spatial.contentTranslationX
-                    translationY = spatial.contentTranslationY
-                }
                 .fillMaxSize()
                 .padding(horizontal = 12.dp, vertical = 4.dp)
                 .clip(RoundedCornerShape(50))
@@ -206,10 +200,10 @@ private fun Header(c: PanelController, onDrag: (Float, Float) -> Unit, onDragEnd
                     )
                 },
             contentAlignment = Alignment.Center,
-        ) { Text("按住拖动", color = TextDim, fontSize = 11.sp) }
-        PillButton("校准") { c.tilt.calibrate() }
+        ) { Box(Modifier.size(36.dp, 3.dp).background(TextDim, RoundedCornerShape(50))) }
+        if (c.settings.panelTilt && c.tilt.available) PillButton("校准") { c.tilt.calibrate() }
         Spacer(Modifier.width(6.dp))
-        PillButton("✕") { c.hide() }
+        PillButton("关闭") { c.hide() }
     }
 }
 
@@ -250,6 +244,25 @@ private fun TabRail(c: PanelController) {
 @Composable
 private fun MonitorTab(c: PanelController) {
     val h = c.hub
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val compact = maxWidth < 340.dp
+        Column {
+            if (compact) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    StatCell("帧率", h.fpsS, 0, "", CFps, Modifier.weight(1f), if (c.directMode) "直通" else "--")
+                    StatCell("电池温度", h.batS, 1, "℃", CBat, Modifier.weight(1f))
+                }
+            } else {
+                StatGrid(c)
+            }
+            Charts(c)
+        }
+    }
+}
+
+@Composable
+private fun StatGrid(c: PanelController) {
+    val h = c.hub
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         StatCell("帧率", h.fpsS, 0, "", CFps, Modifier.weight(1f), emptyText = if (c.directMode) "直通" else "--")
         StatCell("1% 低帧", h.low1S, 0, "", CLow, Modifier.weight(1f))
@@ -263,6 +276,11 @@ private fun MonitorTab(c: PanelController) {
         StatCell("GPU 占用", h.gpuS, 0, "%", CGpu, Modifier.weight(1f))
         StatCell("功率", h.powerS, 1, "W", CPower, Modifier.weight(1f))
     }
+}
+
+@Composable
+private fun Charts(c: PanelController) {
+    val h = c.hub
     Spacer(Modifier.height(10.dp))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         ChartCard("帧率 FPS", "绿 = 帧率　橙 = 1% 低帧", Modifier.weight(1f)) {
@@ -288,7 +306,7 @@ private fun MonitorTab(c: PanelController) {
         }
     }
     Spacer(Modifier.height(4.dp))
-    Text("最近约 2.5 分钟，每秒一个点；读不到的指标显示「--」", color = TextDim, fontSize = 10.sp)
+    Text("面板打开时每秒采样，保留最近 150 个点", color = TextDim, fontSize = 10.sp)
 }
 
 @Composable
@@ -358,24 +376,39 @@ private fun VisualTab(c: PanelController) {
 @Composable
 private fun LookTab(c: PanelController) {
     val s = c.settings
-    Group("液态玻璃") {
-        Text("Android 13+ 有边缘折射；低版本只有模糊和半透明。", color = TextDim, fontSize = 10.sp)
+    Group("玻璃外观") {
+        SwitchLine("液态玻璃", s.liquidGlass) { s.liquidGlass = it; s.savePanel() }
+        Text(if (s.liquidGlass) "与应用导航同步" else "纯色玻璃 · 已停止采集画面", color = TextDim, fontSize = 11.sp)
+        if (s.liquidGlass) {
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                PillButton("选择背景图") { c.chooseBackground() }
+                if (s.panelBackgroundUri != null) {
+                    PillButton("恢复游戏背景") { s.panelBackgroundUri = null; s.savePanel() }
+                }
+            }
+            if (s.panelBackgroundUri != null) {
+                PSlider("背景压暗", s.panelBackgroundDim, 0f..0.8f, "%.0f%%".format(s.panelBackgroundDim * 100),
+                    { s.panelBackgroundDim = it }, { s.savePanel() })
+            }
+        }
         PSlider("玻璃深浅", s.panelAlpha, 0.08f..0.75f, "%.0f%%".format(s.panelAlpha * 100), { s.panelAlpha = it; s.savePanel() })
         PSlider("圆角", s.panelCorner, 10f..44f, "%.0f".format(s.panelCorner), { s.panelCorner = it; s.savePanel() })
-        PSlider("面板大小", s.panelScale, 0.7f..1.25f, "%.2f×".format(s.panelScale), { s.panelScale = it; s.savePanel() })
+        PSlider("面板大小", s.panelScale, 0.7f..1.25f, "%.2f×".format(s.panelScale), { s.panelScale = it }, { c.resize(); s.savePanel() })
         Spacer(Modifier.height(4.dp))
-        Text("背景画面刷新", color = TextDim, fontSize = 11.sp)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 4.dp)) {
-            listOf(0 to "仅打开时", 1000 to "1 秒", 2000 to "2 秒", 4000 to "4 秒").forEach { (ms, label) ->
-                val on = s.panelSnapMs == ms
-                Text(
-                    label, fontSize = 12.sp, color = if (on) Color(0xFF062A2C) else TextMain,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(if (on) Accent else Color.White.copy(alpha = 0.12f))
-                        .clickable { s.panelSnapMs = ms; s.savePanel() }
-                        .padding(horizontal = 12.dp, vertical = 5.dp),
-                )
+        if (s.liquidGlass && s.panelBackgroundUri == null) {
+            Text("背景画面刷新", color = TextDim, fontSize = 11.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState()).padding(top = 4.dp)) {
+                listOf(0 to "仅打开时", 1000 to "1 秒", 2000 to "2 秒", 4000 to "4 秒").forEach { (ms, label) ->
+                    val on = s.panelSnapMs == ms
+                    Text(
+                        label, fontSize = 12.sp, color = if (on) Color(0xFF062A2C) else TextMain,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(if (on) Accent else Color.White.copy(alpha = 0.12f))
+                            .clickable { s.panelSnapMs = ms; s.savePanel() }
+                            .padding(horizontal = 12.dp, vertical = 5.dp),
+                    )
+                }
             }
         }
     }
@@ -392,8 +425,8 @@ private fun LookTab(c: PanelController) {
     }
     Spacer(Modifier.height(8.dp))
     Group("唤出方式") {
-        SwitchLine("三击音量键唤出面板", s.panelEnabled) { s.panelEnabled = it; s.savePanel() }
-        Text("关闭后面板无法在游戏里唤出，需要回到应用设置里重新打开。", color = TextDim, fontSize = 10.sp)
+        SwitchLine("显示侧边把手", s.panelHandle) { s.panelHandle = it; s.savePanel() }
+        Text("也可以连按三次音量键打开或收起。", color = TextDim, fontSize = 10.sp)
     }
 }
 

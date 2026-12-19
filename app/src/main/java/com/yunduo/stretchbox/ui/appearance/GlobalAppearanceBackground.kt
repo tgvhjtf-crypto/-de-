@@ -21,23 +21,22 @@ import androidx.compose.ui.layout.ContentScale
 fun GlobalAppearanceBackground(
     config: AppearanceConfig,
     modifier: Modifier = Modifier,
+    backgroundModifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit
 ) {
     val bitmap = remember(config.backgroundPath) {
         AppearanceStoreHolder.store?.decode(config.backgroundPath)
     }
     Box(modifier.fillMaxSize()) {
-        // 纯色背景：跟随当前主题底色（浅色白 / 深色 #121212 / AMOLED 黑 / 莫奈取色），不再用渐变色
-        Box(
-            Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
-        )
-        if (bitmap != null) {
-            Image(
-                bitmap = bitmap.asImageBitmap(),
-                contentDescription = null,
-                modifier = Modifier.fillMaxSize().alpha(config.backgroundAlpha),
-                contentScale = ContentScale.Crop
-            )
+        Box(Modifier.fillMaxSize().then(backgroundModifier).background(MaterialTheme.colorScheme.background)) {
+            if (bitmap != null) {
+                Image(
+                    bitmap = bitmap.asImageBitmap(),
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize().alpha(config.backgroundAlpha),
+                    contentScale = ContentScale.Crop,
+                )
+            }
         }
         content()
     }

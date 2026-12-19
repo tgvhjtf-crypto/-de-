@@ -1,19 +1,28 @@
 package com.yunduo.stretchbox.panel
 
 import android.content.Context
+import android.view.Gravity
+import android.view.View
+import android.widget.FrameLayout
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
 import com.yunduo.stretchbox.data.Settings
-
-/** 面板的窗口大小（dp）：面板本体 + 四周留白（给陀螺仪旋转留空间）。 */
-object PanelDims {
-    const val WIDTH_DP = 340f
-    const val HEIGHT_DP = 470f
-    const val PAD_DP = 28f
-}
 
 /**
  * 面板状态：显示/隐藏、当前标签页，以及拖动/定位与设置同步。
@@ -26,7 +35,7 @@ class PanelController(
     val tilt: GyroTilt,
     val snap: FrameSnapshot,
     val directMode: Boolean,
-    private val window: PanelWindow,
+    private var window: PanelWindow,
 ) {
     var chooseBackgroundHook: (() -> Unit)? = null
 
@@ -38,20 +47,42 @@ class PanelController(
         private set
     var tab by mutableIntStateOf(0)
 
-    private val density = ctx.resources.displayMetrics.density
-    private val screenW = ctx.resources.displayMetrics.widthPixels
-    private val screenH = ctx.resources.displayMetrics.heightPixels
+    private lateinit var root: FrameLayout
+    private lateinit var handle: ComposeView
+    private lateinit var view: ComposeView
+    private var width = 0
+    private var height = 0
+    private var x = 0
+    private var y = 0
 
-    private var wPx = 0
-    private var hPx = 0
-    private var curX = 0
-    private var curY = 0
-    private var view: ComposeView? = null
-
-    /** Activity 创建好 ComposeView 后调用一次，绑定内容。 */
-    fun bind(view: ComposeView) {
+    fun bind(view: ComposeView, root: FrameLayout) {
         this.view = view
+        this.root = root
         view.setContent { PanelBox(this) }
+        val density = root.resources.displayMetrics.density
+        handle = ComposeView(ctx).apply {
+            setContent {
+                Box(
+                    Modifier.fillMaxSize().semantics { contentDescription = "打开云朵面板" }
+                        .clickable { show() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(Modifier.size(6.dp, 42.dp).background(Color(0xB4102439), RoundedCornerShape(50)))
+                    Box(Modifier.size(3.dp, 32.dp).background(Color(0xDD8EF5EC), RoundedCornerShape(50)))
+                }
+            }
+        }
+        root.addView(handle, FrameLayout.LayoutParams(
+            (26 * density).roundToInt(), (60 * density).roundToInt(), Gravity.END or Gravity.CENTER_VERTICAL,
+        ))
+        updateHandle()
+        root.addOnLayoutChangeListener { _, left, top, right, bottom, oldL, oldT, oldR, oldB ->
+            if (visible && (right - left != oldR - oldL || bottom - top != oldB - oldT)) resize()
+        }
+    }
+
+    fun updateHandle() {
+        handle.visibility = if (!visible && settings.panelEnabled && settings.panelHandle) View.VISIBLE else View.GONE
     }
 
     fun toggle() {
@@ -59,37 +90,55 @@ class PanelController(
     }
 
     fun show() {
-        if (visible) return
-        if (!settings.panelEnabled) return
-        val v = view ?: return
+        if (visible || !settings.panelEnabled || root.width == 0 || root.height == 0) return
         syncTilt()
-        if (settings.liquidGlass) snap.capture()
-
-        wPx = (((PanelDims.WIDTH_DP + PanelDims.PAD_DP * 2) * settings.panelScale) * density).toInt().coerceAtLeast(120)
-        hPx = (((PanelDims.HEIGHT_DP + PanelDims.PAD_DP * 2) * settings.panelScale) * density).toInt().coerceAtLeast(160)
-        curX = ((screenW - wPx) * settings.panelX).toInt()
-        curY = ((screenH - hPx) * settings.panelY).toInt()
-        window.setPosition(curX, curY)
-        if (!window.isAttached) window.attach(v, wPx, hPx)
+        resize()
+        try {
+            window.attach(view, width, height)
+        } catch (error: RuntimeException) {
+            if (window !is OverlayPanelWindow) throw error
+            // 权限可能在启动后被撤销。
+            window = ContainerPanelWindow(root)
+            window.setPosition(x, y)
+            window.attach(view, width, height)
+        }
         visible = true
+        updateHandle()
+        hub.start()
+    }
+
+    fun resize() {
+        val density = root.resources.displayMetrics.density
+        val scale = settings.panelScale.coerceIn(0.7f, 1.25f)
+        val w = (minOf(640f * density, root.width * 0.80f) * scale).roundToInt()
+        val h = (minOf(438f * density, root.height * 0.88f) * scale).roundToInt()
+        width = w.coerceIn(minOf(root.width, (324 * density).roundToInt()), root.width)
+        height = h.coerceIn(minOf(root.height, (240 * density).roundToInt()), root.height)
+        x = ((root.width - width) * settings.panelX.coerceIn(0f, 1f)).roundToInt()
+        y = ((root.height - height) * settings.panelY.coerceIn(0f, 1f)).roundToInt()
+        if (window.isAttached) window.resize(width, height)
+        window.setPosition(x, y)
     }
 
     fun hide() {
+        if (!visible) return
         visible = false
         window.detach()
+        hub.stop()
+        tilt.stop()
+        snap.clear()
+        updateHandle()
     }
 
-    /** 拖动中：把指针位移（像素）加到窗口位置。 */
     fun moveBy(dxPx: Float, dyPx: Float) {
-        curX = (curX + dxPx.toInt()).coerceIn(-wPx / 2, screenW - wPx / 2)
-        curY = (curY + dyPx.toInt()).coerceIn(-hPx / 2, screenH - hPx / 2)
-        window.setPosition(curX, curY)
+        x = (x + dxPx.roundToInt()).coerceIn(0, (root.width - width).coerceAtLeast(0))
+        y = (y + dyPx.roundToInt()).coerceIn(0, (root.height - height).coerceAtLeast(0))
+        window.setPosition(x, y)
     }
 
-    /** 拖动结束：把位置按比例保存。 */
     fun commitDrag() {
-        settings.panelX = (curX.toFloat() / (screenW - wPx).coerceAtLeast(1)).coerceIn(0f, 1f)
-        settings.panelY = (curY.toFloat() / (screenH - hPx).coerceAtLeast(1)).coerceIn(0f, 1f)
+        if (root.width > width) settings.panelX = x.toFloat() / (root.width - width)
+        if (root.height > height) settings.panelY = y.toFloat() / (root.height - height)
         settings.savePanel()
     }
 
@@ -101,9 +150,7 @@ class PanelController(
     }
 
     fun release() {
-        tilt.stop()
-        hub.stop()
+        hide()
         snap.release()
-        window.detach()
     }
 }

@@ -329,6 +329,8 @@ setContent {
 
  override fun onResume() {
 super.onResume()
+settings.reloadPanel()
+settings.reloadVisual()
 refreshShizuku()
 // 每次回到应用都检查一次：Root 直改比例后游戏已退出、但比例没被恢复，就自动 wm size reset
 RatioControl.restoreIfStale(this)

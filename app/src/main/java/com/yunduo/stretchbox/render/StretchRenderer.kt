@@ -19,9 +19,9 @@ class StretchRenderer(
  private val onSurfaceReady: (Surface) -> Unit
 ) : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailableListener {
 
- private var surfaceTexture: SurfaceTexture? = null
+ @Volatile private var surfaceTexture: SurfaceTexture? = null
  private var surface: Surface? = null
- private var view: GLSurfaceView? = null
+ @Volatile private var view: GLSurfaceView? = null
  private var program = 0
  private var texId = 0
 
@@ -51,7 +51,9 @@ private class ColorState(
 }
 
 @Volatile private var colors = ColorState(0f, 0f, 0f, 0f, 0f, 0f, 0f)
-@Volatile private var rotation = 0
+private var uploadedColors: ColorState? = null
+ private var lastTimestamp = Long.MIN_VALUE
+ @Volatile private var rotation = 0
  @Volatile private var flipV = false
  @Volatile private var flipH = false
  @Volatile private var geometryDirty = true
@@ -112,7 +114,10 @@ if (flipH != h || flipV != v) {
  }
 
  override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
+surfaceTexture?.setOnFrameAvailableListener(null)
 surfaceTexture?.release()
+lastTimestamp = Long.MIN_VALUE
+uploadedColors = null
 surface?.release()
 surfaceTexture = null
 surface = null
@@ -130,6 +135,8 @@ uTexel = GLES20.glGetUniformLocation(program, "uTexel")
 aPos = GLES20.glGetAttribLocation(program, "aPos")
 aUV = GLES20.glGetAttribLocation(program, "aUV")
 
+GLES20.glUseProgram(program)
+GLES20.glUniform2f(uTexel, 1f / bufW, 1f / bufH)
 val ids = IntArray(1)
 GLES20.glGenTextures(1, ids, 0)
 texId = ids[0]
@@ -171,22 +178,29 @@ if (geometryDirty) {
 }
 
 GLES20.glUseProgram(program)
-val cs = colors
 GLES20.glUniformMatrix4fv(uTexMatrix, 1, false, texMatrix, 0)
-GLES20.glUniform1f(uBrightness, cs.b)
-GLES20.glUniform1f(uContrast, cs.c)
-GLES20.glUniform1f(uSaturation, cs.s)
-GLES20.glUniform1f(uWarmth, cs.w)
-GLES20.glUniform1f(uVibrance, cs.v)
-GLES20.glUniform1f(uShadows, cs.sh)
-GLES20.glUniform1f(uSharp, cs.sharp)
-GLES20.glUniform2f(uTexel, 1f / bufW, 1f / bufH)
-
+val cs = colors
+if (uploadedColors !== cs) {
+ GLES20.glUniform1f(uBrightness, cs.b)
+ GLES20.glUniform1f(uContrast, cs.c)
+ GLES20.glUniform1f(uSaturation, cs.s)
+ GLES20.glUniform1f(uWarmth, cs.w)
+ GLES20.glUniform1f(uVibrance, cs.v)
+ GLES20.glUniform1f(uShadows, cs.sh)
+ GLES20.glUniform1f(uSharp, cs.sharp)
+ uploadedColors = cs
+}
 GLES20.glEnableVertexAttribArray(aPos)
 GLES20.glVertexAttribPointer(aPos, 2, GLES20.GL_FLOAT, false, 0, quad)
 GLES20.glEnableVertexAttribArray(aUV)
 GLES20.glVertexAttribPointer(aUV, 2, GLES20.GL_FLOAT, false, 0, texCoords)
 GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+// 多个通知可能合并成一帧，调色重绘也可能再次使用同一帧。
+val timestamp = st.timestamp
+if (timestamp != lastTimestamp && timestamp != 0L) {
+ lastTimestamp = timestamp
+ recordFrame()
+}
  }
 
  @Volatile private var fpsValue = 0
@@ -213,9 +227,21 @@ if (SystemClock.elapsedRealtime() - lastFrameAt > 1500) 0 else low1FpsValue
  }
 
  override fun onFrameAvailable(st: SurfaceTexture) {
+  if (st === surfaceTexture) view?.requestRender()
+ }
+
+ private fun recordFrame() {
 val nowNs = SystemClock.elapsedRealtimeNanos()
 val now = nowNs / 1_000_000L
-if (prevFrameNs > 0L) {
+if (prevFrameNs == 0L || nowNs - prevFrameNs > 1_500_000_000L) {
+ fpsCount = 0
+ fpsT0 = now
+ fpsValue = 0
+ low1FpsValue = 0
+ intervalFilled = 0
+ intervalIdx = 0
+} else {
+ fpsCount++
  val dtMs = ((nowNs - prevFrameNs) / 1_000_000f).coerceIn(1f, 500f)
  frameIntervalsMs[intervalIdx] = dtMs
  intervalIdx = (intervalIdx + 1) % frameIntervalsMs.size
@@ -228,8 +254,6 @@ if (!firstFrameLogged) {
  firstFrameLogged = true
  com.yunduo.stretchbox.util.AppLog.i("Render", "收到游戏第一帧")
 }
-if (fpsT0 == 0L) fpsT0 = now
-fpsCount++
 if (now - fpsT0 >= 1000) {
  fpsValue = Math.round(fpsCount * 1000f / (now - fpsT0))
  if (intervalFilled > 5) {
@@ -243,7 +267,6 @@ if (now - fpsT0 >= 1000) {
  fpsCount = 0
  fpsT0 = now
 }
-view?.requestRender()
  }
 
  private fun buildProgram(vs: String, fs: String): Int {

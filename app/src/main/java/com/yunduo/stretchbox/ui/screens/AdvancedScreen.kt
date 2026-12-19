@@ -219,17 +219,24 @@ fun AdvancedScreen(
             )
             SwitchRow(
                 title = "液态玻璃",
-                summary = "底部导航条、顶部栏与游戏内控制面板的磨砂+折射效果；Android 13+ 有边缘折射，低版本只有模糊；老机型卡顿可关闭",
+                summary = "应用导航和游戏面板共用。Android 13 起支持折射，Android 12 支持模糊。关闭后面板改用纯色玻璃。",
                 checked = settings.liquidGlass,
-                onCheckedChange = { settings.liquidGlass = it; settings.save() },
+                onCheckedChange = { settings.liquidGlass = it; settings.savePanel() },
                 supporting = true,
             )
             SwitchRow(
                 title = "游戏内控制面板",
-                summary = "游戏里三击音量键唤出悬浮控制面板（帧率/温度/占用曲线、画面调色、液态玻璃与陀螺仪倾斜）",
+                summary = "进入虚拟屏容器后，点屏幕右侧把手或连按三次音量键。拖动标题栏移动面板。",
                 checked = settings.panelEnabled,
-                onCheckedChange = { settings.panelEnabled = it; settings.save() },
+                onCheckedChange = { settings.panelEnabled = it; settings.savePanel() },
                 supporting = true,
+            )
+            SwitchRow(
+                title = "显示侧边把手",
+                summary = "关闭后仍可三击音量键打开面板",
+                checked = settings.panelHandle,
+                onCheckedChange = { settings.panelHandle = it; settings.savePanel() },
+                enabled = settings.panelEnabled,
             )
             SwitchRow(
                 title = "系统悬浮窗承载",
@@ -237,7 +244,7 @@ fun AdvancedScreen(
                 checked = settings.panelSysOverlay,
                 onCheckedChange = {
                     settings.panelSysOverlay = it
-                    settings.save()
+                    settings.savePanel()
                     if (it && !android.provider.Settings.canDrawOverlays(ctx)) {
                         try {
                             ctx.startActivity(

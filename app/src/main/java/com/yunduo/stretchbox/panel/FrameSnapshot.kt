@@ -29,11 +29,14 @@ class FrameSnapshot(
     private var failures = 0
     @Volatile private var busy = false
     private val main = Handler(Looper.getMainLooper())
-    private val worker = HandlerThread("frame-snapshot").apply { start() }
-    private val handler = Handler(worker.looper)
+    private val worker = lazy { HandlerThread("frame-snapshot").apply { start() } }
+    private val handler by lazy { Handler(worker.value.looper) }
+    private var generation = 0
+    private var released = false
 
     fun capture() {
-        if (busy) return
+        if (busy || released) return
+        val request = generation
         val sv = source() ?: return
         if (sv.width <= 0 || sv.height <= 0 || !sv.holder.surface.isValid) return
         val w = maxWidth
@@ -42,13 +45,14 @@ class FrameSnapshot(
         busy = true
         try {
             PixelCopy.request(sv, bmp, { result ->
-                busy = false
-                if (result == PixelCopy.SUCCESS && !isMostlyBlack(bmp)) {
-                    failures = 0
-                    main.post { bitmap = bmp.asImageBitmap() }
-                } else {
-                    if (failures++ == 0) AppLog.w("Panel", "快照失败 result=$result（游戏可能禁止截屏）")
-                    main.post { bitmap = null }
+                val image = if (result == PixelCopy.SUCCESS && !isMostlyBlack(bmp)) bmp.asImageBitmap() else null
+                main.post {
+                    if (generation == request) {
+                        busy = false
+                        bitmap = image
+                        if (image != null) failures = 0
+                        else if (failures++ == 0) AppLog.w("Panel", "快照不可用 result=$result")
+                    }
                 }
             }, handler)
         } catch (t: Throwable) {
@@ -57,8 +61,16 @@ class FrameSnapshot(
         }
     }
 
+    fun clear() {
+        generation++
+        busy = false
+        bitmap = null
+    }
+
     fun release() {
-        try { worker.quitSafely() } catch (_: Throwable) {}
+        released = true
+        clear()
+        if (worker.isInitialized()) worker.value.quitSafely()
     }
 
     private fun isMostlyBlack(b: Bitmap): Boolean {

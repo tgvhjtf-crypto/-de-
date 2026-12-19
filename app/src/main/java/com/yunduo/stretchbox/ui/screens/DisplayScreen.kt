@@ -100,10 +100,10 @@ fun DisplayScreen(settings: Settings, device: DeviceInfo, modifier: Modifier = M
                 NumberField("DPI", settings.dpiText, { settings.dpiText = it }, Modifier.weight(1f))
             }
             Spacer(Modifier.height(6.dp))
-            HintText("清晰度倍率：把虚拟屏按倍率超采样，DPI 同步放大，界面大小不变、画面更细腻。按需滑动，越高越吃 GPU。")
+            HintText("1× 使用上方分辨率。降低倍率可减轻 GPU 负担，升高倍率可改善细节。DPI 同步调整。")
             SliderRow(
                 title = "清晰度倍率",
-                valueText = if (settings.resScale <= 1.01f) "跟随真屏" else "%.2f×".format(settings.resScale),
+                valueText = "%.2f×".format(settings.resScale),
                 value = settings.resScale,
                 onValueChange = { settings.resScale = it },
                 valueRange = 0.5f..4f,
@@ -119,14 +119,14 @@ fun DisplayScreen(settings: Settings, device: DeviceInfo, modifier: Modifier = M
                         if (r.k < settings.resScale) "（已按像素上限自动降低，避免掉帧）" else "",
                 )
             }
-            HintText("画面糊：先把上面的清晰度倍率滑块往右拖（1.5× 到 3× 按需调节）；如果掉帧明显，就滑回左侧，或去「渲染方式」打开直通模式。")
+            HintText("掉帧时可试 0.8×，像素数约为 1× 的 64%。重新进入容器后生效。")
             Spacer(Modifier.height(8.dp))
         }
 
         // ── 3. 帧率 ──────────────────────────────────────────────
         AppCard {
             SectionTitle("帧率")
-            HintText("虚拟屏的目标帧率。「自动」= 跟随真屏最高刷新率；游戏里实际跑多少，看悬浮帧率窗。")
+            HintText("虚拟屏的目标帧率。「自动」= 跟随真屏最高刷新率；悬浮窗在 GL 模式下显示新画面采样率，直通模式显示屏幕刷新率。")
             val rates = remember(device) { listOf(0) + device.refreshRates.distinct().sorted() }
             ChipRow(
                 items = rates,
