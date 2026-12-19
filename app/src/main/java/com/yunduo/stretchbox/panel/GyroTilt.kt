@@ -74,8 +74,8 @@ class GyroTilt(
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
 
     override fun onSensorChanged(e: SensorEvent) {
-        val v = if (e.values.size > 4) e.values.copyOf(4) else e.values
-        SensorManager.getRotationMatrixFromVector(rm, v)
+        // Android 仅使用旋转向量的前四项。
+        SensorManager.getRotationMatrixFromVector(rm, e.values)
 
         val (ax, ay) = when (displayRotation()) {
             Surface.ROTATION_90 -> SensorManager.AXIS_Y to SensorManager.AXIS_MINUS_X

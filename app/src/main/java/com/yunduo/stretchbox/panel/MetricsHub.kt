@@ -4,6 +4,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.setValue
 import com.yunduo.stretchbox.shizuku.ServiceClient
 import com.yunduo.stretchbox.util.AppLog
 import kotlin.math.abs
@@ -30,7 +33,7 @@ class MetricsHub(
     val gpuS = Series()
     val powerS = Series()
 
-    @Volatile var screenRefresh = 0f
+    var screenRefresh by mutableFloatStateOf(0f)
         private set
 
     @Volatile private var thread: Thread? = null

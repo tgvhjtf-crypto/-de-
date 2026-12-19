@@ -40,7 +40,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.graphicsLayer
@@ -175,7 +174,19 @@ fun PanelBox(c: PanelController) {
 
 @Composable
 private fun Header(c: PanelController, onDrag: (Float, Float) -> Unit, onDragEnd: () -> Unit) {
-    Row(Modifier.fillMaxWidth().height(30.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier.fillMaxWidth().height(34.dp).pointerInput(c) {
+            detectDragGestures(
+                onDragEnd = onDragEnd,
+                onDragCancel = onDragEnd,
+                onDrag = { change, drag ->
+                    change.consume()
+                    onDrag(drag.x, drag.y)
+                },
+            )
+        },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Text("云朵", color = TextMain, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.width(10.dp))
         Text(
@@ -189,16 +200,7 @@ private fun Header(c: PanelController, onDrag: (Float, Float) -> Unit, onDragEnd
                 .fillMaxSize()
                 .padding(horizontal = 12.dp, vertical = 4.dp)
                 .clip(RoundedCornerShape(50))
-                .background(Color.White.copy(alpha = 0.08f))
-                .pointerInput(Unit) {
-                    detectDragGestures(
-                        onDragEnd = onDragEnd,
-                        onDrag = { change, drag ->
-                            change.consume()
-                            onDrag(drag.x, drag.y)
-                        },
-                    )
-                },
+                .background(Color.White.copy(alpha = 0.08f)),
             contentAlignment = Alignment.Center,
         ) { Box(Modifier.size(36.dp, 3.dp).background(TextDim, RoundedCornerShape(50))) }
         if (c.settings.panelTilt && c.tilt.available) PillButton("校准") { c.tilt.calibrate() }
@@ -337,8 +339,8 @@ private fun VisualTab(c: PanelController) {
     val s = c.settings
     Group("画面调色（实时生效）") {
         if (c.directMode) {
-            Text("当前是直通模式：滤镜和锐化需要 GL 渲染，不会生效。去「画面」页关掉直通后重进游戏。", color = CLow, fontSize = 11.sp)
-            Spacer(Modifier.height(6.dp))
+            Text("直通模式已跳过 GL 重绘。要实时调色，请在应用的「画面」页关闭直通后重新进入游戏。", color = CLow, fontSize = 11.sp)
+            return@Group
         }
         SwitchLine("启用画面调色", s.colorAdjust) { s.colorAdjust = it; s.saveVisual(true) }
         Spacer(Modifier.height(4.dp))
@@ -369,7 +371,7 @@ private fun VisualTab(c: PanelController) {
         PSlider("暗部提亮", s.shadows, 0f..1f, "%.2f".format(s.shadows), { s.shadows = it; s.saveVisual() }, { s.saveVisual(true) })
         PSlider("锐化", s.sharpness, 0f..1f, "%.2f".format(s.sharpness), { s.sharpness = it; s.saveVisual() }, { s.saveVisual(true) })
         Spacer(Modifier.height(4.dp))
-        PillButton("全部重置") { s.resetAdjust(); s.sharpness = 0.35f; s.saveVisual(true) }
+        PillButton("全部重置") { s.resetAdjust(); s.sharpness = 0f; s.saveVisual(true) }
     }
 }
 
@@ -393,7 +395,8 @@ private fun LookTab(c: PanelController) {
         }
         PSlider("玻璃深浅", s.panelAlpha, 0.08f..0.75f, "%.0f%%".format(s.panelAlpha * 100), { s.panelAlpha = it; s.savePanel() })
         PSlider("圆角", s.panelCorner, 10f..44f, "%.0f".format(s.panelCorner), { s.panelCorner = it; s.savePanel() })
-        PSlider("面板大小", s.panelScale, 0.7f..1.25f, "%.2f×".format(s.panelScale), { s.panelScale = it }, { c.resize(); s.savePanel() })
+        PSlider("面板大小", s.panelScale, 0.7f..1.25f, "%.2f×".format(s.panelScale),
+            { s.panelScale = it }, { c.resize(); s.savePanel() })
         Spacer(Modifier.height(4.dp))
         if (s.liquidGlass && s.panelBackgroundUri == null) {
             Text("背景画面刷新", color = TextDim, fontSize = 11.sp)

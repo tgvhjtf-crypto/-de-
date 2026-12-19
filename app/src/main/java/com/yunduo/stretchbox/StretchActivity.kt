@@ -199,8 +199,10 @@ settings = Settings(this)
 
 goImmersive()
 
-// 增强分辨率：按倍率放大虚拟屏（并同步放大 DPI），首页填的分辨率不变
-ResBoost.apply(vdW, vdH, dpi, settings.resScale).let { vdW = it.w; vdH = it.h; dpi = it.dpi }
+val scaled = ResBoost.apply(vdW, vdH, dpi, settings.resScale)
+vdW = scaled.w
+vdH = scaled.h
+dpi = scaled.dpi
 // 提升帧率模式：虚拟屏帧率为“自动”时请求真屏最高刷新率
 if (settings.boostFps && hz == 0) {
  hz = Math.round(display?.supportedModes?.maxOfOrNull { it.refreshRate } ?: 0f)
@@ -218,7 +220,7 @@ if (hz > 0) {
 AppLog.init(this)
 FpsRecorder.start(pkg)
 AppLog.i("Stretch", "启动游戏 pkg=$pkg 先结束进程=$forceStop 陀螺仪修复=$gyroFix")
-AppLog.i("Stretch", "虚拟屏 ${vdW}x$vdH dpi=$dpi 请求帧率=${hz}Hz（倍率 ${settings.resScale}×，提升帧率=${settings.boostFps}，锐化 ${settings.sharpness}）")
+AppLog.i("Stretch", "虚拟屏 ${vdW}x$vdH dpi=$dpi 请求帧率=${hz}Hz（倍率 ${scaled.k}×，提升帧率=${settings.boostFps}，锐化 ${settings.sharpness}）")
 AppLog.i("Stretch", "设备 ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} Android ${android.os.Build.VERSION.RELEASE}(API ${android.os.Build.VERSION.SDK_INT}) ${android.os.Build.DISPLAY}")
 AppLog.i("Stretch", "真屏 ${display?.mode?.physicalWidth}x${display?.mode?.physicalHeight} 当前 ${display?.refreshRate}Hz 最高 ${display?.supportedModes?.maxOfOrNull { it.refreshRate }}Hz")
 
@@ -600,7 +602,7 @@ val tick = object : Runnable {
   val r = renderer
   tv.text = if (r == null) {
    // 直通模式没有 GL 采样点，这里只显示屏幕刷新率，不冒充游戏 FPS
-   "直通 · 屏幕 ${(display?.refreshRate ?: 60f).toInt()}Hz"
+   "直通 · 屏幕 ${Math.round(display?.refreshRate ?: 60f)}Hz"
   } else {
    "${r.currentFps()} FPS · 1%L ${r.low1Fps()}"
   }

@@ -56,7 +56,7 @@ class Settings(context: Context) {
  var showRootDisclaimer by mutableStateOf(false)
 
  /** 画质增强（锐化）0..1，补偿拉伸缩放带来的发糊 */
- var sharpness by mutableStateOf(0.35f)
+ var sharpness by mutableStateOf(0f)
 
  /** 性能模式：0 = 智能自动 / 1 = 极限性能 / 2 = 专业手动 */
  var perfMode by mutableIntStateOf(0)
@@ -96,7 +96,7 @@ class Settings(context: Context) {
  var panelSysOverlay by mutableStateOf(true)
  /** 面板位置（0..1 相对比例）与大小/圆角/底色透明度 */
  var panelX by mutableStateOf(0.5f)
- var panelY by mutableStateOf(0.08f)
+ var panelY by mutableStateOf(0.5f)
  var panelScale by mutableStateOf(1f)
  var panelCorner by mutableStateOf(24f)
  var panelAlpha by mutableStateOf(0.55f)
@@ -208,7 +208,7 @@ accentHue = sp.getFloat("accentHue", 150f)
 accentSat = sp.getFloat("accentSat", 0.6f)
 rootAgreed = sp.getBoolean("rootAgreed", false)
 perfMode = sp.getInt("perfMode", 0)
-sharpness = sp.getFloat("sharp2", 0.35f)
+sharpness = sp.getFloat("sharp2", 0f)
 resScale = sp.getFloat("resScale", 1f).coerceIn(0.5f, 4f)
 showLog = sp.getBoolean("showLog", true)
 themeMode = sp.getInt("themeMode", 0)
@@ -319,7 +319,7 @@ com.yunduo.stretchbox.lsp.LspConfig.write(appCtx, this)
   panelHandle = sp.getBoolean("panelHandle", true)
   panelSysOverlay = sp.getBoolean("panelSys", true)
   panelX = sp.getFloat("panelX", 0.5f)
-  panelY = sp.getFloat("panelY", 0.08f)
+  panelY = sp.getFloat("panelY", 0.5f)
   panelScale = sp.getFloat("panelScale", 1f)
   panelCorner = sp.getFloat("panelCorner", 24f)
   panelAlpha = sp.getFloat("panelAlpha", 0.55f)

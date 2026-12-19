@@ -10,6 +10,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 
@@ -22,6 +24,7 @@ fun GlobalAppearanceBackground(
     config: AppearanceConfig,
     modifier: Modifier = Modifier,
     backgroundModifier: Modifier = Modifier,
+    glassGradient: Boolean = false,
     content: @Composable BoxScope.() -> Unit
 ) {
     val bitmap = remember(config.backgroundPath) {
@@ -29,6 +32,19 @@ fun GlobalAppearanceBackground(
     }
     Box(modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().then(backgroundModifier).background(MaterialTheme.colorScheme.background)) {
+            if (bitmap == null && glassGradient) {
+                val colors = MaterialTheme.colorScheme
+                val wash = remember(colors) {
+                    Brush.linearGradient(
+                        listOf(
+                            colors.primary.copy(alpha = 0.20f),
+                            Color.Transparent,
+                            colors.tertiary.copy(alpha = 0.18f),
+                        ),
+                    )
+                }
+                Box(Modifier.fillMaxSize().background(wash))
+            }
             if (bitmap != null) {
                 Image(
                     bitmap = bitmap.asImageBitmap(),

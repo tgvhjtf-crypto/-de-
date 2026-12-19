@@ -165,6 +165,7 @@ fun MainScreen(
     GlobalAppearanceBackground(
         config = appearanceConfig,
         backgroundModifier = Modifier.glassBackdropLayer(glassBackdrop),
+        glassGradient = glassEnabled && !settings.amoled,
     ) {
     CompositionLocalProvider(LocalGlassBackdrop provides glassBackdrop) {
     Scaffold(
