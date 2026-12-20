@@ -114,38 +114,6 @@ override fun run() {
   HeatAlert.check(this@StretchActivity, temp, settings.tempLimit.toInt())
  }
  uiHandler.postDelayed(this, 1000)
-    private fun openPanelBackgroundPicker() {
-        val intent = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(android.content.Intent.CATEGORY_OPENABLE)
-            type = "image/*"
-            addFlags(
-                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                    android.content.Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
-            )
-        }
-        try {
-            startActivityForResult(intent, REQUEST_PANEL_BACKGROUND)
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "无法打开图片选择器：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REQUEST_PANEL_BACKGROUND || resultCode != RESULT_OK) return
-
-        val uri = data?.data ?: return
-        try {
-            val granted = data.flags and android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
-            if (granted != 0) contentResolver.takePersistableUriPermission(uri, granted)
-            settings.panelBackgroundUri = uri.toString()
-            settings.savePanel()
-            android.widget.Toast.makeText(this, "悬浮面板背景已更新", android.widget.Toast.LENGTH_SHORT).show()
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "读取背景图片失败：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
 }
  }
  private val statusTick = object : Runnable {
@@ -166,38 +134,6 @@ override fun run() {
   }
  }
  uiHandler.postDelayed(this, 10000)
-    private fun openPanelBackgroundPicker() {
-        val intent = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(android.content.Intent.CATEGORY_OPENABLE)
-            type = "image/*"
-            addFlags(
-                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                    android.content.Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
-            )
-        }
-        try {
-            startActivityForResult(intent, REQUEST_PANEL_BACKGROUND)
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "无法打开图片选择器：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REQUEST_PANEL_BACKGROUND || resultCode != RESULT_OK) return
-
-        val uri = data?.data ?: return
-        try {
-            val granted = data.flags and android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
-            if (granted != 0) contentResolver.takePersistableUriPermission(uri, granted)
-            settings.panelBackgroundUri = uri.toString()
-            settings.savePanel()
-            android.widget.Toast.makeText(this, "悬浮面板背景已更新", android.widget.Toast.LENGTH_SHORT).show()
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "读取背景图片失败：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
 }
  }
  private var hzChecked = false
@@ -232,38 +168,6 @@ override fun onDisplayChanged(id: Int) {
  else if (gyroFix && id == (display?.displayId ?: -1) &&
   android.os.SystemClock.elapsedRealtime() - lastSensorRotAt > 1500
  ) applyVdRotation()
-    private fun openPanelBackgroundPicker() {
-        val intent = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(android.content.Intent.CATEGORY_OPENABLE)
-            type = "image/*"
-            addFlags(
-                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                    android.content.Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
-            )
-        }
-        try {
-            startActivityForResult(intent, REQUEST_PANEL_BACKGROUND)
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "无法打开图片选择器：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REQUEST_PANEL_BACKGROUND || resultCode != RESULT_OK) return
-
-        val uri = data?.data ?: return
-        try {
-            val granted = data.flags and android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
-            if (granted != 0) contentResolver.takePersistableUriPermission(uri, granted)
-            settings.panelBackgroundUri = uri.toString()
-            settings.savePanel()
-            android.widget.Toast.makeText(this, "悬浮面板背景已更新", android.widget.Toast.LENGTH_SHORT).show()
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "读取背景图片失败：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
 }
  }
 
@@ -287,38 +191,6 @@ ResBoost.apply(vdW, vdH, dpi, settings.resScale).let { vdW = it.w; vdH = it.h; d
 // 提升帧率模式：虚拟屏帧率为“自动”时请求真屏最高刷新率
 if (settings.boostFps && hz == 0) {
  hz = (display?.supportedModes?.maxOfOrNull { it.refreshRate } ?: 0f).toInt()
-    private fun openPanelBackgroundPicker() {
-        val intent = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(android.content.Intent.CATEGORY_OPENABLE)
-            type = "image/*"
-            addFlags(
-                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                    android.content.Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
-            )
-        }
-        try {
-            startActivityForResult(intent, REQUEST_PANEL_BACKGROUND)
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "无法打开图片选择器：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REQUEST_PANEL_BACKGROUND || resultCode != RESULT_OK) return
-
-        val uri = data?.data ?: return
-        try {
-            val granted = data.flags and android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
-            if (granted != 0) contentResolver.takePersistableUriPermission(uri, granted)
-            settings.panelBackgroundUri = uri.toString()
-            settings.savePanel()
-            android.widget.Toast.makeText(this, "悬浮面板背景已更新", android.widget.Toast.LENGTH_SHORT).show()
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "读取背景图片失败：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
 }
 // 用户选的档位这台设备如果没有，落到最接近的支持档，避免系统直接退回 60Hz
 if (hz > 0) {
@@ -328,38 +200,6 @@ if (hz > 0) {
   android.util.Log.w("Stretch", "设备没有 ${hz}Hz 档位，改用最接近的 ${nearest}Hz（支持：${modes.sorted()}）")
   hz = nearest
  }
-    private fun openPanelBackgroundPicker() {
-        val intent = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(android.content.Intent.CATEGORY_OPENABLE)
-            type = "image/*"
-            addFlags(
-                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                    android.content.Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
-            )
-        }
-        try {
-            startActivityForResult(intent, REQUEST_PANEL_BACKGROUND)
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "无法打开图片选择器：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REQUEST_PANEL_BACKGROUND || resultCode != RESULT_OK) return
-
-        val uri = data?.data ?: return
-        try {
-            val granted = data.flags and android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
-            if (granted != 0) contentResolver.takePersistableUriPermission(uri, granted)
-            settings.panelBackgroundUri = uri.toString()
-            settings.savePanel()
-            android.widget.Toast.makeText(this, "悬浮面板背景已更新", android.widget.Toast.LENGTH_SHORT).show()
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "读取背景图片失败：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
 }
 
 AppLog.init(this)
@@ -375,38 +215,6 @@ directMode = settings.directMode && !gyroFix
 if (settings.directMode && !directMode) {
  Toast.makeText(this, "陀螺仪修复需要 GL 渲染，已跳过直通模式", Toast.LENGTH_LONG).show()
  AppLog.w("Direct", "陀螺仪修复与直通模式冲突，本次使用 GL 渲染")
-    private fun openPanelBackgroundPicker() {
-        val intent = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(android.content.Intent.CATEGORY_OPENABLE)
-            type = "image/*"
-            addFlags(
-                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                    android.content.Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
-            )
-        }
-        try {
-            startActivityForResult(intent, REQUEST_PANEL_BACKGROUND)
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "无法打开图片选择器：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REQUEST_PANEL_BACKGROUND || resultCode != RESULT_OK) return
-
-        val uri = data?.data ?: return
-        try {
-            val granted = data.flags and android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
-            if (granted != 0) contentResolver.takePersistableUriPermission(uri, granted)
-            settings.panelBackgroundUri = uri.toString()
-            settings.savePanel()
-            android.widget.Toast.makeText(this, "悬浮面板背景已更新", android.widget.Toast.LENGTH_SHORT).show()
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "读取背景图片失败：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
 }
 
 val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
@@ -434,38 +242,6 @@ if (directMode) {
  directView = sv
  root.addView(sv, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
  AppLog.i("Stretch", "直通模式：缓冲固定 ${vdW}x$vdH，系统硬件拉伸铺满（无滤镜/锐化/翻转）")
-    private fun openPanelBackgroundPicker() {
-        val intent = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(android.content.Intent.CATEGORY_OPENABLE)
-            type = "image/*"
-            addFlags(
-                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                    android.content.Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
-            )
-        }
-        try {
-            startActivityForResult(intent, REQUEST_PANEL_BACKGROUND)
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "无法打开图片选择器：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REQUEST_PANEL_BACKGROUND || resultCode != RESULT_OK) return
-
-        val uri = data?.data ?: return
-        try {
-            val granted = data.flags and android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
-            if (granted != 0) contentResolver.takePersistableUriPermission(uri, granted)
-            settings.panelBackgroundUri = uri.toString()
-            settings.savePanel()
-            android.widget.Toast.makeText(this, "悬浮面板背景已更新", android.widget.Toast.LENGTH_SHORT).show()
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "读取背景图片失败：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
 } else {
  // 陀螺仪修复模式下虚拟屏是竖屏，缓冲区宽高对调
  val r = StretchRenderer(if (gyroFix) vdH else vdW, if (gyroFix) vdW else vdH) { s -> onOutputSurfaceReady(s) }
@@ -482,38 +258,6 @@ if (directMode) {
  r.setView(gv)
  glView = gv
  root.addView(gv, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-    private fun openPanelBackgroundPicker() {
-        val intent = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(android.content.Intent.CATEGORY_OPENABLE)
-            type = "image/*"
-            addFlags(
-                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                    android.content.Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
-            )
-        }
-        try {
-            startActivityForResult(intent, REQUEST_PANEL_BACKGROUND)
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "无法打开图片选择器：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REQUEST_PANEL_BACKGROUND || resultCode != RESULT_OK) return
-
-        val uri = data?.data ?: return
-        try {
-            val granted = data.flags and android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
-            if (granted != 0) contentResolver.takePersistableUriPermission(uri, granted)
-            settings.panelBackgroundUri = uri.toString()
-            settings.savePanel()
-            android.widget.Toast.makeText(this, "悬浮面板背景已更新", android.widget.Toast.LENGTH_SHORT).show()
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "读取背景图片失败：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
 }
 setContentView(root)
 
@@ -524,38 +268,6 @@ if (crosshairConfig != null && crosshairConfig.enabled) {
  }
  root.addView(cv, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
  AppLog.i("Stretch", "加载图片准星 (size=${crosshairConfig.sizeDp}dp alpha=${crosshairConfig.alpha})")
-    private fun openPanelBackgroundPicker() {
-        val intent = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(android.content.Intent.CATEGORY_OPENABLE)
-            type = "image/*"
-            addFlags(
-                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                    android.content.Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
-            )
-        }
-        try {
-            startActivityForResult(intent, REQUEST_PANEL_BACKGROUND)
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "无法打开图片选择器：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REQUEST_PANEL_BACKGROUND || resultCode != RESULT_OK) return
-
-        val uri = data?.data ?: return
-        try {
-            val granted = data.flags and android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
-            if (granted != 0) contentResolver.takePersistableUriPermission(uri, granted)
-            settings.panelBackgroundUri = uri.toString()
-            settings.savePanel()
-            android.widget.Toast.makeText(this, "悬浮面板背景已更新", android.widget.Toast.LENGTH_SHORT).show()
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "读取背景图片失败：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
 }
 
 if (settings.showLog) setupLogPanel(root)
@@ -566,38 +278,6 @@ if (settings.boostFps) applyBoost()
 if (settings.showFps) setupFpsOverlay(root)
 if (settings.showStats) {
  statsMonitor = StatsMonitor(this) { renderer?.currentFps() ?: 0 }.also { it.start() }
-    private fun openPanelBackgroundPicker() {
-        val intent = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(android.content.Intent.CATEGORY_OPENABLE)
-            type = "image/*"
-            addFlags(
-                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                    android.content.Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
-            )
-        }
-        try {
-            startActivityForResult(intent, REQUEST_PANEL_BACKGROUND)
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "无法打开图片选择器：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REQUEST_PANEL_BACKGROUND || resultCode != RESULT_OK) return
-
-        val uri = data?.data ?: return
-        try {
-            val granted = data.flags and android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
-            if (granted != 0) contentResolver.takePersistableUriPermission(uri, granted)
-            settings.panelBackgroundUri = uri.toString()
-            settings.savePanel()
-            android.widget.Toast.makeText(this, "悬浮面板背景已更新", android.widget.Toast.LENGTH_SHORT).show()
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "读取背景图片失败：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
 }
 setupOrientationListener()
 setupGamePanel(root)
@@ -623,38 +303,6 @@ val s = outputSurface
 if (s != null && displayId >= 0) {
  thread { try { ServiceClient.service?.setSurface(s) } catch (_: Throwable) {} }
  glView?.requestRender()
-    private fun openPanelBackgroundPicker() {
-        val intent = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(android.content.Intent.CATEGORY_OPENABLE)
-            type = "image/*"
-            addFlags(
-                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                    android.content.Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
-            )
-        }
-        try {
-            startActivityForResult(intent, REQUEST_PANEL_BACKGROUND)
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "无法打开图片选择器：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REQUEST_PANEL_BACKGROUND || resultCode != RESULT_OK) return
-
-        val uri = data?.data ?: return
-        try {
-            val granted = data.flags and android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
-            if (granted != 0) contentResolver.takePersistableUriPermission(uri, granted)
-            settings.panelBackgroundUri = uri.toString()
-            settings.savePanel()
-            android.widget.Toast.makeText(this, "悬浮面板背景已更新", android.widget.Toast.LENGTH_SHORT).show()
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "读取背景图片失败：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
 }
  }
 
@@ -697,38 +345,6 @@ statsMonitor?.stop()
 if (isFinishing) {
  val s = ServiceClient.service
  thread { try { s?.releaseDisplay() } catch (_: Throwable) {} }
-    private fun openPanelBackgroundPicker() {
-        val intent = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(android.content.Intent.CATEGORY_OPENABLE)
-            type = "image/*"
-            addFlags(
-                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                    android.content.Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
-            )
-        }
-        try {
-            startActivityForResult(intent, REQUEST_PANEL_BACKGROUND)
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "无法打开图片选择器：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REQUEST_PANEL_BACKGROUND || resultCode != RESULT_OK) return
-
-        val uri = data?.data ?: return
-        try {
-            val granted = data.flags and android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
-            if (granted != 0) contentResolver.takePersistableUriPermission(uri, granted)
-            settings.panelBackgroundUri = uri.toString()
-            settings.savePanel()
-            android.widget.Toast.makeText(this, "悬浮面板背景已更新", android.widget.Toast.LENGTH_SHORT).show()
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "读取背景图片失败：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
 }
  }
 
@@ -759,76 +375,12 @@ AppLog.e("Svc", "第 $attempt 次检查：服务仍未连接（状态=${ServiceC
 if (attempt <= 2) {
  ServiceClient.rebind(this)
  uiHandler.postDelayed({ checkServiceConnected(attempt + 1) }, 4000)
-    private fun openPanelBackgroundPicker() {
-        val intent = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(android.content.Intent.CATEGORY_OPENABLE)
-            type = "image/*"
-            addFlags(
-                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                    android.content.Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
-            )
-        }
-        try {
-            startActivityForResult(intent, REQUEST_PANEL_BACKGROUND)
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "无法打开图片选择器：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REQUEST_PANEL_BACKGROUND || resultCode != RESULT_OK) return
-
-        val uri = data?.data ?: return
-        try {
-            val granted = data.flags and android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
-            if (granted != 0) contentResolver.takePersistableUriPermission(uri, granted)
-            settings.panelBackgroundUri = uri.toString()
-            settings.savePanel()
-            android.widget.Toast.makeText(this, "悬浮面板背景已更新", android.widget.Toast.LENGTH_SHORT).show()
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "读取背景图片失败：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
 } else {
  Toast.makeText(
   this,
   "Shizuku 服务没有连上。请打开 Shizuku 确认正在运行，重新授权本应用后再试；有 Root 的话可在“画面”页开启“Root 直改比例”",
   Toast.LENGTH_LONG,
  ).show()
-    private fun openPanelBackgroundPicker() {
-        val intent = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(android.content.Intent.CATEGORY_OPENABLE)
-            type = "image/*"
-            addFlags(
-                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                    android.content.Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
-            )
-        }
-        try {
-            startActivityForResult(intent, REQUEST_PANEL_BACKGROUND)
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "无法打开图片选择器：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REQUEST_PANEL_BACKGROUND || resultCode != RESULT_OK) return
-
-        val uri = data?.data ?: return
-        try {
-            val granted = data.flags and android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
-            if (granted != 0) contentResolver.takePersistableUriPermission(uri, granted)
-            settings.panelBackgroundUri = uri.toString()
-            settings.savePanel()
-            android.widget.Toast.makeText(this, "悬浮面板背景已更新", android.widget.Toast.LENGTH_SHORT).show()
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "读取背景图片失败：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
 }
  }
 
@@ -845,38 +397,6 @@ val panel = android.widget.LinearLayout(this).apply {
   cornerRadius = 12 * d
  }
  setPadding((8 * d).toInt(), (2 * d).toInt(), (8 * d).toInt(), (8 * d).toInt())
-    private fun openPanelBackgroundPicker() {
-        val intent = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(android.content.Intent.CATEGORY_OPENABLE)
-            type = "image/*"
-            addFlags(
-                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                    android.content.Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
-            )
-        }
-        try {
-            startActivityForResult(intent, REQUEST_PANEL_BACKGROUND)
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "无法打开图片选择器：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REQUEST_PANEL_BACKGROUND || resultCode != RESULT_OK) return
-
-        val uri = data?.data ?: return
-        try {
-            val granted = data.flags and android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
-            if (granted != 0) contentResolver.takePersistableUriPermission(uri, granted)
-            settings.panelBackgroundUri = uri.toString()
-            settings.savePanel()
-            android.widget.Toast.makeText(this, "悬浮面板背景已更新", android.widget.Toast.LENGTH_SHORT).show()
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "读取背景图片失败：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
 }
 fun btn(label: String, onClick: () -> Unit) = android.widget.TextView(this).apply {
  text = label
@@ -884,113 +404,17 @@ fun btn(label: String, onClick: () -> Unit) = android.widget.TextView(this).appl
  textSize = 14f
  setPadding((12 * d).toInt(), (8 * d).toInt(), (12 * d).toInt(), (8 * d).toInt())
  setOnClickListener { onClick() }
-    private fun openPanelBackgroundPicker() {
-        val intent = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(android.content.Intent.CATEGORY_OPENABLE)
-            type = "image/*"
-            addFlags(
-                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                    android.content.Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
-            )
-        }
-        try {
-            startActivityForResult(intent, REQUEST_PANEL_BACKGROUND)
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "无法打开图片选择器：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REQUEST_PANEL_BACKGROUND || resultCode != RESULT_OK) return
-
-        val uri = data?.data ?: return
-        try {
-            val granted = data.flags and android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
-            if (granted != 0) contentResolver.takePersistableUriPermission(uri, granted)
-            settings.panelBackgroundUri = uri.toString()
-            settings.savePanel()
-            android.widget.Toast.makeText(this, "悬浮面板背景已更新", android.widget.Toast.LENGTH_SHORT).show()
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "读取背景图片失败：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
 }
 val title = android.widget.TextView(this).apply {
  text = "运行日志"
  setTextColor(Color.WHITE)
  textSize = 13f
-    private fun openPanelBackgroundPicker() {
-        val intent = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(android.content.Intent.CATEGORY_OPENABLE)
-            type = "image/*"
-            addFlags(
-                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                    android.content.Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
-            )
-        }
-        try {
-            startActivityForResult(intent, REQUEST_PANEL_BACKGROUND)
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "无法打开图片选择器：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REQUEST_PANEL_BACKGROUND || resultCode != RESULT_OK) return
-
-        val uri = data?.data ?: return
-        try {
-            val granted = data.flags and android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
-            if (granted != 0) contentResolver.takePersistableUriPermission(uri, granted)
-            settings.panelBackgroundUri = uri.toString()
-            settings.savePanel()
-            android.widget.Toast.makeText(this, "悬浮面板背景已更新", android.widget.Toast.LENGTH_SHORT).show()
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "读取背景图片失败：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
 }
 val tv = android.widget.TextView(this).apply {
  textSize = 10f
  typeface = android.graphics.Typeface.MONOSPACE
  setTextColor(Color.rgb(200, 255, 210))
  text = AppLog.sessionText()
-    private fun openPanelBackgroundPicker() {
-        val intent = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(android.content.Intent.CATEGORY_OPENABLE)
-            type = "image/*"
-            addFlags(
-                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                    android.content.Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
-            )
-        }
-        try {
-            startActivityForResult(intent, REQUEST_PANEL_BACKGROUND)
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "无法打开图片选择器：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REQUEST_PANEL_BACKGROUND || resultCode != RESULT_OK) return
-
-        val uri = data?.data ?: return
-        try {
-            val granted = data.flags and android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
-            if (granted != 0) contentResolver.takePersistableUriPermission(uri, granted)
-            settings.panelBackgroundUri = uri.toString()
-            settings.savePanel()
-            android.widget.Toast.makeText(this, "悬浮面板背景已更新", android.widget.Toast.LENGTH_SHORT).show()
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "读取背景图片失败：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
 }
 val sv = android.widget.ScrollView(this).apply { addView(tv) }
 val bar = android.widget.LinearLayout(this).apply { gravity = android.view.Gravity.CENTER_VERTICAL }
@@ -999,74 +423,10 @@ bar.addView(btn("复制") {
  getSystemService(android.content.ClipboardManager::class.java)
   .setPrimaryClip(android.content.ClipData.newPlainText("log", AppLog.sessionText()))
  android.widget.Toast.makeText(this, "已复制日志", android.widget.Toast.LENGTH_SHORT).show()
-    private fun openPanelBackgroundPicker() {
-        val intent = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(android.content.Intent.CATEGORY_OPENABLE)
-            type = "image/*"
-            addFlags(
-                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                    android.content.Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
-            )
-        }
-        try {
-            startActivityForResult(intent, REQUEST_PANEL_BACKGROUND)
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "无法打开图片选择器：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REQUEST_PANEL_BACKGROUND || resultCode != RESULT_OK) return
-
-        val uri = data?.data ?: return
-        try {
-            val granted = data.flags and android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
-            if (granted != 0) contentResolver.takePersistableUriPermission(uri, granted)
-            settings.panelBackgroundUri = uri.toString()
-            settings.savePanel()
-            android.widget.Toast.makeText(this, "悬浮面板背景已更新", android.widget.Toast.LENGTH_SHORT).show()
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "读取背景图片失败：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
 })
 bar.addView(btn("✕") {
  panel.visibility = View.GONE
  AppLog.listener = null
-    private fun openPanelBackgroundPicker() {
-        val intent = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(android.content.Intent.CATEGORY_OPENABLE)
-            type = "image/*"
-            addFlags(
-                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                    android.content.Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
-            )
-        }
-        try {
-            startActivityForResult(intent, REQUEST_PANEL_BACKGROUND)
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "无法打开图片选择器：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REQUEST_PANEL_BACKGROUND || resultCode != RESULT_OK) return
-
-        val uri = data?.data ?: return
-        try {
-            val granted = data.flags and android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
-            if (granted != 0) contentResolver.takePersistableUriPermission(uri, granted)
-            settings.panelBackgroundUri = uri.toString()
-            settings.savePanel()
-            android.widget.Toast.makeText(this, "悬浮面板背景已更新", android.widget.Toast.LENGTH_SHORT).show()
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "读取背景图片失败：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
 })
 panel.addView(bar)
 panel.addView(sv, android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
@@ -1092,74 +452,10 @@ val flush = object : Runnable {
   if (tv.length() > 30000) tv.text = tv.text.toString().takeLast(20000)
   sv.post { sv.fullScroll(View.FOCUS_DOWN) }
  }
-    private fun openPanelBackgroundPicker() {
-        val intent = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(android.content.Intent.CATEGORY_OPENABLE)
-            type = "image/*"
-            addFlags(
-                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                    android.content.Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
-            )
-        }
-        try {
-            startActivityForResult(intent, REQUEST_PANEL_BACKGROUND)
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "无法打开图片选择器：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REQUEST_PANEL_BACKGROUND || resultCode != RESULT_OK) return
-
-        val uri = data?.data ?: return
-        try {
-            val granted = data.flags and android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
-            if (granted != 0) contentResolver.takePersistableUriPermission(uri, granted)
-            settings.panelBackgroundUri = uri.toString()
-            settings.savePanel()
-            android.widget.Toast.makeText(this, "悬浮面板背景已更新", android.widget.Toast.LENGTH_SHORT).show()
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "读取背景图片失败：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
 }
 AppLog.listener = { line ->
  synchronized(pending) { pending.append(line).append('\n') }
  if (scheduled.compareAndSet(false, true)) uiHandler.postDelayed(flush, 400)
-    private fun openPanelBackgroundPicker() {
-        val intent = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(android.content.Intent.CATEGORY_OPENABLE)
-            type = "image/*"
-            addFlags(
-                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                    android.content.Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
-            )
-        }
-        try {
-            startActivityForResult(intent, REQUEST_PANEL_BACKGROUND)
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "无法打开图片选择器：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REQUEST_PANEL_BACKGROUND || resultCode != RESULT_OK) return
-
-        val uri = data?.data ?: return
-        try {
-            val granted = data.flags and android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
-            if (granted != 0) contentResolver.takePersistableUriPermission(uri, granted)
-            settings.panelBackgroundUri = uri.toString()
-            settings.savePanel()
-            android.widget.Toast.makeText(this, "悬浮面板背景已更新", android.widget.Toast.LENGTH_SHORT).show()
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "读取背景图片失败：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
 }
  }
 
@@ -1233,38 +529,6 @@ try {
  } else {
   s.setFrameRate(hz, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT)
  }
-    private fun openPanelBackgroundPicker() {
-        val intent = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(android.content.Intent.CATEGORY_OPENABLE)
-            type = "image/*"
-            addFlags(
-                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                    android.content.Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
-            )
-        }
-        try {
-            startActivityForResult(intent, REQUEST_PANEL_BACKGROUND)
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "无法打开图片选择器：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REQUEST_PANEL_BACKGROUND || resultCode != RESULT_OK) return
-
-        val uri = data?.data ?: return
-        try {
-            val granted = data.flags and android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
-            if (granted != 0) contentResolver.takePersistableUriPermission(uri, granted)
-            settings.panelBackgroundUri = uri.toString()
-            settings.savePanel()
-            android.widget.Toast.makeText(this, "悬浮面板背景已更新", android.widget.Toast.LENGTH_SHORT).show()
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "读取背景图片失败：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
 } catch (t: Throwable) { AppLog.w("Boost", "setFrameRate 失败：$t") }
  }
 
@@ -1283,38 +547,6 @@ val tv = android.widget.TextView(this).apply {
   setColor(Color.argb(150, 0, 0, 0))
   cornerRadius = 10 * d
  }
-    private fun openPanelBackgroundPicker() {
-        val intent = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(android.content.Intent.CATEGORY_OPENABLE)
-            type = "image/*"
-            addFlags(
-                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                    android.content.Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
-            )
-        }
-        try {
-            startActivityForResult(intent, REQUEST_PANEL_BACKGROUND)
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "无法打开图片选择器：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REQUEST_PANEL_BACKGROUND || resultCode != RESULT_OK) return
-
-        val uri = data?.data ?: return
-        try {
-            val granted = data.flags and android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
-            if (granted != 0) contentResolver.takePersistableUriPermission(uri, granted)
-            settings.panelBackgroundUri = uri.toString()
-            settings.savePanel()
-            android.widget.Toast.makeText(this, "悬浮面板背景已更新", android.widget.Toast.LENGTH_SHORT).show()
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "读取背景图片失败：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
 }
 val lp = FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
 lp.gravity = android.view.Gravity.TOP or android.view.Gravity.START
@@ -1327,38 +559,6 @@ root.post {
  val maxY = (root.height - tv.height).coerceAtLeast(1)
  tv.x = (settings.fpsX * maxX).coerceIn(0f, maxX.toFloat())
  tv.y = (settings.fpsY * maxY).coerceIn(0f, maxY.toFloat())
-    private fun openPanelBackgroundPicker() {
-        val intent = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(android.content.Intent.CATEGORY_OPENABLE)
-            type = "image/*"
-            addFlags(
-                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                    android.content.Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
-            )
-        }
-        try {
-            startActivityForResult(intent, REQUEST_PANEL_BACKGROUND)
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "无法打开图片选择器：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REQUEST_PANEL_BACKGROUND || resultCode != RESULT_OK) return
-
-        val uri = data?.data ?: return
-        try {
-            val granted = data.flags and android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
-            if (granted != 0) contentResolver.takePersistableUriPermission(uri, granted)
-            settings.panelBackgroundUri = uri.toString()
-            settings.savePanel()
-            android.widget.Toast.makeText(this, "悬浮面板背景已更新", android.widget.Toast.LENGTH_SHORT).show()
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "读取背景图片失败：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
 }
 
 // 锁定位置时完全不响应触摸，避免游戏中误拖
@@ -1380,38 +580,6 @@ if (!settings.fpsLock) {
   }
   true
  }
-    private fun openPanelBackgroundPicker() {
-        val intent = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(android.content.Intent.CATEGORY_OPENABLE)
-            type = "image/*"
-            addFlags(
-                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                    android.content.Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
-            )
-        }
-        try {
-            startActivityForResult(intent, REQUEST_PANEL_BACKGROUND)
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "无法打开图片选择器：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REQUEST_PANEL_BACKGROUND || resultCode != RESULT_OK) return
-
-        val uri = data?.data ?: return
-        try {
-            val granted = data.flags and android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
-            if (granted != 0) contentResolver.takePersistableUriPermission(uri, granted)
-            settings.panelBackgroundUri = uri.toString()
-            settings.savePanel()
-            android.widget.Toast.makeText(this, "悬浮面板背景已更新", android.widget.Toast.LENGTH_SHORT).show()
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "读取背景图片失败：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
 }
 val tick = object : Runnable {
  override fun run() {
@@ -1424,38 +592,6 @@ val tick = object : Runnable {
   }
   uiHandler.postDelayed(this, 500)
  }
-    private fun openPanelBackgroundPicker() {
-        val intent = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(android.content.Intent.CATEGORY_OPENABLE)
-            type = "image/*"
-            addFlags(
-                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                    android.content.Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
-            )
-        }
-        try {
-            startActivityForResult(intent, REQUEST_PANEL_BACKGROUND)
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "无法打开图片选择器：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REQUEST_PANEL_BACKGROUND || resultCode != RESULT_OK) return
-
-        val uri = data?.data ?: return
-        try {
-            val granted = data.flags and android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
-            if (granted != 0) contentResolver.takePersistableUriPermission(uri, granted)
-            settings.panelBackgroundUri = uri.toString()
-            settings.savePanel()
-            android.widget.Toast.makeText(this, "悬浮面板背景已更新", android.widget.Toast.LENGTH_SHORT).show()
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "读取背景图片失败：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
 }
 uiHandler.post(tick)
  }
@@ -1512,38 +648,6 @@ if (r != null) {
  } else {
   r.setAll(0f, 0f, 0f, 0f, 0f, 0f, settings.sharpness)
  }
-    private fun openPanelBackgroundPicker() {
-        val intent = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(android.content.Intent.CATEGORY_OPENABLE)
-            type = "image/*"
-            addFlags(
-                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                    android.content.Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
-            )
-        }
-        try {
-            startActivityForResult(intent, REQUEST_PANEL_BACKGROUND)
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "无法打开图片选择器：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REQUEST_PANEL_BACKGROUND || resultCode != RESULT_OK) return
-
-        val uri = data?.data ?: return
-        try {
-            val granted = data.flags and android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
-            if (granted != 0) contentResolver.takePersistableUriPermission(uri, granted)
-            settings.panelBackgroundUri = uri.toString()
-            settings.savePanel()
-            android.widget.Toast.makeText(this, "悬浮面板背景已更新", android.widget.Toast.LENGTH_SHORT).show()
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "读取背景图片失败：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
 }
 flipV = settings.flipV
 flipH = settings.flipH
@@ -1562,75 +666,11 @@ window.attributes = window.attributes.apply {
   ?.filter { cur != null && it.physicalWidth == cur.physicalWidth && it.physicalHeight == cur.physicalHeight }
   ?.maxByOrNull { it.refreshRate }
  if (best != null) preferredDisplayModeId = best.modeId
-    private fun openPanelBackgroundPicker() {
-        val intent = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(android.content.Intent.CATEGORY_OPENABLE)
-            type = "image/*"
-            addFlags(
-                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                    android.content.Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
-            )
-        }
-        try {
-            startActivityForResult(intent, REQUEST_PANEL_BACKGROUND)
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "无法打开图片选择器：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REQUEST_PANEL_BACKGROUND || resultCode != RESULT_OK) return
-
-        val uri = data?.data ?: return
-        try {
-            val granted = data.flags and android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
-            if (granted != 0) contentResolver.takePersistableUriPermission(uri, granted)
-            settings.panelBackgroundUri = uri.toString()
-            settings.savePanel()
-            android.widget.Toast.makeText(this, "悬浮面板背景已更新", android.widget.Toast.LENGTH_SHORT).show()
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "读取背景图片失败：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
 }
 window.setDecorFitsSystemWindows(false)
 window.decorView.windowInsetsController?.apply {
  hide(WindowInsets.Type.systemBars())
  systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-    private fun openPanelBackgroundPicker() {
-        val intent = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(android.content.Intent.CATEGORY_OPENABLE)
-            type = "image/*"
-            addFlags(
-                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                    android.content.Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
-            )
-        }
-        try {
-            startActivityForResult(intent, REQUEST_PANEL_BACKGROUND)
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "无法打开图片选择器：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REQUEST_PANEL_BACKGROUND || resultCode != RESULT_OK) return
-
-        val uri = data?.data ?: return
-        try {
-            val granted = data.flags and android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
-            if (granted != 0) contentResolver.takePersistableUriPermission(uri, granted)
-            settings.panelBackgroundUri = uri.toString()
-            settings.savePanel()
-            android.widget.Toast.makeText(this, "悬浮面板背景已更新", android.widget.Toast.LENGTH_SHORT).show()
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "读取背景图片失败：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
 }
  }
 
@@ -1690,38 +730,6 @@ ServiceClient.whenReady { svc ->
  runOnUiThread { Toast.makeText(this, "创建虚拟屏失败: ${t.message}", Toast.LENGTH_LONG).show() }
   }
  }
-    private fun openPanelBackgroundPicker() {
-        val intent = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(android.content.Intent.CATEGORY_OPENABLE)
-            type = "image/*"
-            addFlags(
-                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                    android.content.Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
-            )
-        }
-        try {
-            startActivityForResult(intent, REQUEST_PANEL_BACKGROUND)
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "无法打开图片选择器：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REQUEST_PANEL_BACKGROUND || resultCode != RESULT_OK) return
-
-        val uri = data?.data ?: return
-        try {
-            val granted = data.flags and android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
-            if (granted != 0) contentResolver.takePersistableUriPermission(uri, granted)
-            settings.panelBackgroundUri = uri.toString()
-            settings.savePanel()
-            android.widget.Toast.makeText(this, "悬浮面板背景已更新", android.widget.Toast.LENGTH_SHORT).show()
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "读取背景图片失败：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
 }
  }
 
@@ -1731,74 +739,10 @@ val want = targetRefreshHz()
 val t0 = System.currentTimeMillis()
 while (System.currentTimeMillis() - t0 < 1500 && (display?.refreshRate ?: 0f) < want - 1f) {
  Thread.sleep(80)
-    private fun openPanelBackgroundPicker() {
-        val intent = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(android.content.Intent.CATEGORY_OPENABLE)
-            type = "image/*"
-            addFlags(
-                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                    android.content.Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
-            )
-        }
-        try {
-            startActivityForResult(intent, REQUEST_PANEL_BACKGROUND)
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "无法打开图片选择器：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REQUEST_PANEL_BACKGROUND || resultCode != RESULT_OK) return
-
-        val uri = data?.data ?: return
-        try {
-            val granted = data.flags and android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
-            if (granted != 0) contentResolver.takePersistableUriPermission(uri, granted)
-            settings.panelBackgroundUri = uri.toString()
-            settings.savePanel()
-            android.widget.Toast.makeText(this, "悬浮面板背景已更新", android.widget.Toast.LENGTH_SHORT).show()
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "读取背景图片失败：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
 }
 val got = display?.refreshRate ?: 0f
 if (got < want - 1f) {
  AppLog.w("Display", "真屏仍在 ${got}Hz（目标 ${want}Hz），系统没放开高刷；虚拟屏仍按目标创建")
-    private fun openPanelBackgroundPicker() {
-        val intent = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(android.content.Intent.CATEGORY_OPENABLE)
-            type = "image/*"
-            addFlags(
-                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                    android.content.Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
-            )
-        }
-        try {
-            startActivityForResult(intent, REQUEST_PANEL_BACKGROUND)
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "无法打开图片选择器：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REQUEST_PANEL_BACKGROUND || resultCode != RESULT_OK) return
-
-        val uri = data?.data ?: return
-        try {
-            val granted = data.flags and android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
-            if (granted != 0) contentResolver.takePersistableUriPermission(uri, granted)
-            settings.panelBackgroundUri = uri.toString()
-            settings.savePanel()
-            android.widget.Toast.makeText(this, "悬浮面板背景已更新", android.widget.Toast.LENGTH_SHORT).show()
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "读取背景图片失败：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
 }
  }
 
@@ -1828,38 +772,6 @@ for (i in 0 until n) {
  ev.getPointerCoords(i, touchCoordsPool[i])
  touchCoordsPool[i].x = (if (flipH) v.width - touchCoordsPool[i].x else touchCoordsPool[i].x) * sx
  touchCoordsPool[i].y = (if (flipV) v.height - touchCoordsPool[i].y else touchCoordsPool[i].y) * sy
-    private fun openPanelBackgroundPicker() {
-        val intent = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(android.content.Intent.CATEGORY_OPENABLE)
-            type = "image/*"
-            addFlags(
-                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                    android.content.Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
-            )
-        }
-        try {
-            startActivityForResult(intent, REQUEST_PANEL_BACKGROUND)
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "无法打开图片选择器：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REQUEST_PANEL_BACKGROUND || resultCode != RESULT_OK) return
-
-        val uri = data?.data ?: return
-        try {
-            val granted = data.flags and android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
-            if (granted != 0) contentResolver.takePersistableUriPermission(uri, granted)
-            settings.panelBackgroundUri = uri.toString()
-            settings.savePanel()
-            android.widget.Toast.makeText(this, "悬浮面板背景已更新", android.widget.Toast.LENGTH_SHORT).show()
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "读取背景图片失败：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
 }
 val out = MotionEvent.obtain(
  ev.downTime, ev.eventTime, ev.action, n, touchPropsPool, touchCoordsPool,
@@ -1893,38 +805,6 @@ if (id >= 0) thread { try { s.injectKey(id, code) } catch (_: Throwable) {} }
 if (dm == null) {
  dm = getSystemService(DisplayManager::class.java)
  dm?.registerDisplayListener(displayListener, Handler(Looper.getMainLooper()))
-    private fun openPanelBackgroundPicker() {
-        val intent = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(android.content.Intent.CATEGORY_OPENABLE)
-            type = "image/*"
-            addFlags(
-                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                    android.content.Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
-            )
-        }
-        try {
-            startActivityForResult(intent, REQUEST_PANEL_BACKGROUND)
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "无法打开图片选择器：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REQUEST_PANEL_BACKGROUND || resultCode != RESULT_OK) return
-
-        val uri = data?.data ?: return
-        try {
-            val granted = data.flags and android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
-            if (granted != 0) contentResolver.takePersistableUriPermission(uri, granted)
-            settings.panelBackgroundUri = uri.toString()
-            settings.savePanel()
-            android.widget.Toast.makeText(this, "悬浮面板背景已更新", android.widget.Toast.LENGTH_SHORT).show()
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "读取背景图片失败：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
 }
 syncDisplayState()
  }
@@ -1944,38 +824,6 @@ if (gyroFix) {
   renderer?.setRotation(rot)
   glView?.requestRender()
  }
-    private fun openPanelBackgroundPicker() {
-        val intent = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(android.content.Intent.CATEGORY_OPENABLE)
-            type = "image/*"
-            addFlags(
-                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                    android.content.Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
-            )
-        }
-        try {
-            startActivityForResult(intent, REQUEST_PANEL_BACKGROUND)
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "无法打开图片选择器：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REQUEST_PANEL_BACKGROUND || resultCode != RESULT_OK) return
-
-        val uri = data?.data ?: return
-        try {
-            val granted = data.flags and android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
-            if (granted != 0) contentResolver.takePersistableUriPermission(uri, granted)
-            settings.panelBackgroundUri = uri.toString()
-            settings.savePanel()
-            android.widget.Toast.makeText(this, "悬浮面板背景已更新", android.widget.Toast.LENGTH_SHORT).show()
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "读取背景图片失败：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
 }
  }
 
@@ -2030,36 +878,4 @@ val msg = "真屏旋转 = ${display?.rotation}\n" +
  "锁定旋转命令输出：${if (gyroLog.isEmpty()) "（无输出=成功）" else gyroLog}"
 msg.lines().forEach { AppLog.i("陀螺仪", it) }
  }
-    private fun openPanelBackgroundPicker() {
-        val intent = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(android.content.Intent.CATEGORY_OPENABLE)
-            type = "image/*"
-            addFlags(
-                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                    android.content.Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
-            )
-        }
-        try {
-            startActivityForResult(intent, REQUEST_PANEL_BACKGROUND)
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "无法打开图片选择器：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REQUEST_PANEL_BACKGROUND || resultCode != RESULT_OK) return
-
-        val uri = data?.data ?: return
-        try {
-            val granted = data.flags and android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
-            if (granted != 0) contentResolver.takePersistableUriPermission(uri, granted)
-            settings.panelBackgroundUri = uri.toString()
-            settings.savePanel()
-            android.widget.Toast.makeText(this, "悬浮面板背景已更新", android.widget.Toast.LENGTH_SHORT).show()
-        } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "读取背景图片失败：${t.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
 }

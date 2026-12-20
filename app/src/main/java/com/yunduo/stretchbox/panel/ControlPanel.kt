@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntSize
@@ -155,6 +156,7 @@ fun PanelBox(c: PanelController) {
         Column(Modifier.matchParentSize().clip(shape).padding(horizontal = 14.dp, vertical = 10.dp)) {
             Header(
                 c = c,
+                spatial = spatial,
                 onDrag = { dx, dy -> c.moveBy(dx, dy) },
                 onDragEnd = { c.commitDrag() },
             )
@@ -176,7 +178,7 @@ fun PanelBox(c: PanelController) {
 }
 
 @Composable
-private fun Header(c: PanelController, onDrag: (Float, Float) -> Unit, onDragEnd: () -> Unit) {
+private fun Header(c: PanelController, spatial: PanelSpatialMotion, onDrag: (Float, Float) -> Unit, onDragEnd: () -> Unit) {
     Row(Modifier.fillMaxWidth().height(30.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("云朵控制面板", color = TextMain, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.width(10.dp))
