@@ -1,0 +1,14 @@
+English, navigation and virtual display response
+
+• Choose English in Settings → Language. System mode follows English, Simplified Chinese or Traditional Chinese.
+• Liquid glass now applies only to the four bottom tabs on phones and tablets running Android 13 or later. Tap a tab or drag the selected pill. The in-game panel uses a solid tint or your own image and no longer captures game frames.
+• Original aspect ratio has its own Direct output switch. Direct output skips one GL pass and disables filters, flips, sharpening and gyro correction.
+• Detail requests 1.10× on each axis without sharpening. Compare the pixel count with Balanced before raising it. The game may limit its own render size.
+• The window and virtual display now request consistent refresh rates. Gyro axis correction follows system rotation. Display polling runs in the background.
+• Logs include the thermal status and the longest gap between new GL frames. These are not measurements of end-to-end gyro latency.
+
+Previous changes
+
+• Added the crosshair editor, live preview, per-game graphics controls, Traditional Chinese and manual ADB pairing.
+• Added original-ratio filters, a triple-volume-key control panel, frame and temperature charts and a power-saving render preset.
+• The official version is free. Report anyone impersonating the developer to charge for activation.

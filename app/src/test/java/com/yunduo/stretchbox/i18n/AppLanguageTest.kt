@@ -44,4 +44,53 @@ class AppLanguageTest {
         assertTrue(com.yunduo.stretchbox.data.Settings(app).liquidGlass)
     }
 
+    @Test fun englishFollowsSystemAndPersistsManualOverrides() {
+        assertEquals("en", AppLanguage.languageTag(Locale.UK))
+        assertEquals("Home", AppLanguage.text("首页", Locale.US))
+        assertEquals("首页", AppLanguage.text("首页", Locale.CHINA))
+        AppLanguage.select(app, "en")
+        AppLanguage.initialize(app)
+        assertFalse(AppLanguage.isTraditional(Locale.TAIWAN))
+        assertEquals("Crosshair", AppLanguage.text("准星", Locale.TAIWAN))
+        assertEquals("Direct · Screen 120 Hz", messageForUi("直通 · 屏幕 %sHz", 120))
+        assertEquals("Virtual display 2816×1760 · 352 dpi · 121% of base pixels",
+            messageForUi("虚拟屏 %d×%d · %d dpi · 基准像素的 %d%%", 2816, 1760, 352, 121))
+        assertEquals("我的游戏 / 画面", AppLanguage.text("我的游戏 / 画面"))
+        val cfg = android.content.res.Configuration(app.resources.configuration)
+        cfg.setLocale(Locale.US)
+        assertTrue(app.createConfigurationContext(cfg).getString(R.string.free_notice).contains("free forever"))
+        AppLanguage.select(app, "zh-Hans")
+        assertEquals("画面", AppLanguage.text("画面", Locale.US))
+    }
+
+    @Test fun originalRatioKeepsItsOwnDirectPreferenceAndRespectsGyro() {
+        val s = com.yunduo.stretchbox.data.Settings(app)
+        s.directMode = true
+        s.ratioIdx = -1
+        assertFalse(s.effectiveDirect)
+        s.requestedDirect = true
+        assertTrue(s.effectiveDirect)
+        s.gyroFix = true
+        assertFalse(s.effectiveDirect)
+        s.gyroFix = false
+        s.refreshHz = 90
+        s.applyPerfMode(com.yunduo.stretchbox.data.RenderPreset.DETAIL)
+        assertEquals(90, s.refreshHz)
+        s.saveProfile("example.game")
+        s.requestedDirect = false
+        s.loadProfile("example.game")
+        assertTrue(s.effectiveDirect)
+        s.requestedDirect = false
+        s.ratioIdx = 0
+        assertTrue(s.effectiveDirect)
+    }
+    @Test fun savingGamePanelDoesNotOverrideNavigationGlass() {
+        val inactivePanel = com.yunduo.stretchbox.data.Settings(app)
+        val home = com.yunduo.stretchbox.data.Settings(app)
+        home.setBarGlass(true)
+        inactivePanel.savePanel()
+        assertTrue(com.yunduo.stretchbox.data.Settings(app).liquidGlass)
+        home.setBarGlass(false)
+        assertFalse(com.yunduo.stretchbox.data.Settings(app).liquidGlass)
+    }
 }

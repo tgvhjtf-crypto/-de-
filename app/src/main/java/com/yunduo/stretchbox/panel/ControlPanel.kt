@@ -1,8 +1,8 @@
 package com.yunduo.stretchbox.panel
 
+import com.yunduo.stretchbox.i18n.messageForUi
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -37,7 +37,6 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -47,19 +46,13 @@ import com.yunduo.stretchbox.ui.appearance.AppearanceStoreHolder
 import com.yunduo.stretchbox.ui.appearance.CrosshairConfig
 import com.yunduo.stretchbox.ui.appearance.Reticle
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.kyant.backdrop.backdrops.layerBackdrop
 import com.yunduo.stretchbox.data.COLOR_FILTERS
-import com.yunduo.stretchbox.ui.glass.glassChrome
-import com.yunduo.stretchbox.ui.glass.rememberGlassBackdrop
-import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 private val Accent = Color(0xFFB3D9FF)
@@ -81,9 +74,8 @@ private val CPower = Color(0xFFFFB454)
 fun PanelBox(c: PanelController) {
     val s = c.settings
     val density = LocalDensity.current.density
-    val glass = s.liquidGlass
     val shape = RoundedCornerShape(s.panelCorner.dp)
-    val customUri = if (glass) s.panelBackgroundUri else null
+    val customUri = s.panelBackgroundUri
     val spatial by remember(c, density) {
         derivedStateOf {
             calculatePanelSpatialMotion(c.tilt.rotX, c.tilt.rotY, density, s.panelTilt)
@@ -95,16 +87,6 @@ fun PanelBox(c: PanelController) {
         onDispose { c.tilt.stop() }
     }
     LaunchedEffect(s.panelDamping, s.panelTiltStrength, s.panelTiltInvX, s.panelTiltInvY, s.panelAutoCenter) { c.syncTilt() }
-    LaunchedEffect(glass, customUri, s.panelSnapMs) {
-        c.snap.clear()
-        if (glass && customUri == null) {
-            c.snap.capture()
-            while (s.panelSnapMs > 0) {
-                delay(s.panelSnapMs.toLong())
-                c.snap.capture()
-            }
-        }
-    }
     val enter = remember { Animatable(0f) }
     LaunchedEffect(Unit) { enter.animateTo(1f, tween(240)) }
 
@@ -122,43 +104,13 @@ fun PanelBox(c: PanelController) {
             clip = true
         },
     ) {
-        val backdrop = if (glass) rememberGlassBackdrop() else null
-        if (backdrop != null) {
-            val custom = rememberPanelBackgroundBitmap(customUri, LocalContext.current.contentResolver)
-            Canvas(Modifier.matchParentSize().layerBackdrop(backdrop)) {
-                val image = if (customUri == null) c.snap.bitmap else custom
-                drawRect(PanelTint)
-                if (image != null) {
-                    if (custom != null) {
-                        val ratio = maxOf(size.width / image.width, size.height / image.height)
-                        val w = (image.width * ratio).roundToInt()
-                        val h = (image.height * ratio).roundToInt()
-                        drawImage(
-                            image,
-                            dstOffset = IntOffset(((size.width - w) / 2).roundToInt(), ((size.height - h) / 2).roundToInt()),
-                            dstSize = IntSize(w, h),
-                            filterQuality = FilterQuality.Low,
-                        )
-                    } else {
-                        // 使用面板实际覆盖的位置，移动面板时不再把整屏背景缩进面板。
-                        drawImage(image, dstOffset = c.backgroundOffset((10 * density).roundToInt()),
-                            dstSize = c.backgroundSize(), filterQuality = FilterQuality.Low)
-                    }
-                    if (custom != null) drawRect(Color.Black.copy(alpha = s.panelBackgroundDim))
-                }
-            }
+        val custom = rememberPanelBackgroundBitmap(customUri, LocalContext.current.contentResolver)
+        if (custom != null) {
+            androidx.compose.foundation.Image(custom, null, Modifier.matchParentSize(),
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+            Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = s.panelBackgroundDim)))
         }
-        Box(
-            Modifier.matchParentSize().glassChrome(
-                backdrop = backdrop,
-                shape = shape,
-                tint = PanelTint.copy(alpha = s.panelAlpha),
-                blurDp = if (customUri == null) s.glassBlur else s.glassBlur * 0.6f,
-                lensDp = minOf(s.glassLens, s.panelCorner * 0.7f),
-                shine = s.glassShine * 0.72f,
-                sheen = { spatial.highlightShift },
-            ),
-        )
+        Box(Modifier.matchParentSize().background(PanelTint.copy(alpha = 0.56f + s.panelAlpha * 0.42f)))
         Column(Modifier.matchParentSize().graphicsLayer {
             translationX = spatial.contentTranslationX
             translationY = spatial.contentTranslationY
@@ -240,7 +192,7 @@ private fun PillButton(label: String, onClick: () -> Unit) {
 private fun TabRail(c: PanelController) {
     val names = listOf("监控", "画面", "准星", "外观")
     Column(
-        Modifier.width(64.dp).verticalScroll(rememberScrollState())
+        Modifier.width(if (com.yunduo.stretchbox.i18n.AppLanguage.languageTag() == "en") 88.dp else 64.dp).verticalScroll(rememberScrollState())
             .clip(RoundedCornerShape(18.dp)).background(PanelTint.copy(alpha = 0.32f)).padding(5.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -252,7 +204,7 @@ private fun TabRail(c: PanelController) {
                     .clickable { c.tab = i },
                 contentAlignment = Alignment.Center,
             ) {
-                Text(label, color = if (selected) PanelTint else TextMain, fontSize = 13.sp,
+                Text(label, color = if (selected) PanelTint else TextMain, fontSize = 12.sp, maxLines = 1,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
             }
         }
@@ -274,7 +226,7 @@ private fun MonitorTab(c: PanelController) {
                     if (!compact) StatCell("电池", h.batS, 1, "°", CBat, Modifier.weight(1f))
                 }
             } else {
-                Text("直通模式仅显示屏幕刷新率  ${h.screenRefresh.roundToInt()} Hz", color = TextDim, fontSize = 12.sp)
+                Text(messageForUi("直通模式仅显示屏幕刷新率  %s Hz", h.screenRefresh.roundToInt()), color = TextDim, fontSize = 12.sp)
             }
             if (details) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -444,15 +396,7 @@ private fun <T> Choices(items: List<T>, selected: T, label: (T) -> String, selec
 private fun LookTab(c: PanelController) {
     val s = c.settings
     var expanded by remember { mutableStateOf(false) }
-    val dynamic = s.liquidGlass && s.panelBackgroundUri == null
     Group("效果与功耗") {
-        SwitchLine("液态玻璃", s.liquidGlass) { s.liquidGlass = it; s.savePanel() }
-        if (dynamic) {
-            SwitchLine("定时刷新背景", s.panelSnapMs > 0) {
-                s.panelSnapMs = if (it) 2000 else 0
-                s.savePanel()
-            }
-        }
         if (c.tilt.available) SwitchLine("空间悬浮", s.panelTilt) { s.panelTilt = it; s.savePanel() }
         else Text("设备未提供旋转向量传感器", color = TextDim, fontSize = 11.sp)
         SwitchLine("硬件监控", s.panelDetails) {
@@ -466,14 +410,12 @@ private fun LookTab(c: PanelController) {
     Group("面板") {
         PSlider("面板大小", s.panelScale, 0.7f..1.25f, "%.2f×".format(s.panelScale),
             { s.panelScale = it }, { c.resize(); s.savePanel() })
-        PSlider("玻璃深浅", s.panelAlpha, 0.08f..0.75f, "%.0f%%".format(s.panelAlpha * 100),
+        PSlider("底色深浅", s.panelAlpha, 0.08f..0.75f, "%.0f%%".format(s.panelAlpha * 100),
             { s.panelAlpha = it }, { s.savePanel() })
-        if (s.liquidGlass) {
-            Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                PillButton("选择背景图") { c.chooseBackground() }
-                if (s.panelBackgroundUri != null) {
-                    PillButton("恢复游戏背景") { s.panelBackgroundUri = null; s.savePanel() }
-                }
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            PillButton("选择背景图") { c.chooseBackground() }
+            if (s.panelBackgroundUri != null) {
+                PillButton("恢复纯色") { s.panelBackgroundUri = null; s.savePanel() }
             }
         }
         SwitchLine("显示侧边把手", s.panelHandle) { s.panelHandle = it; s.savePanel() }
@@ -481,30 +423,13 @@ private fun LookTab(c: PanelController) {
     }
     if (!expanded) return
     Spacer(Modifier.height(8.dp))
-    Group("玻璃细节") {
+    Group("面板细节") {
         PSlider("圆角", s.panelCorner, 10f..44f, "%.0f dp".format(s.panelCorner),
             { s.panelCorner = it }, { s.savePanel() })
-        if (dynamic && s.panelSnapMs > 0) {
-            Choices(listOf(1000, 2000, 4000), s.panelSnapMs, { "${it / 1000} 秒" }) {
-                s.panelSnapMs = it
-                s.savePanel()
-            }
-        }
-        if (!s.liquidGlass) return@Group
         if (s.panelBackgroundUri != null) {
             PSlider("背景压暗", s.panelBackgroundDim, 0f..0.8f, "%.0f%%".format(s.panelBackgroundDim * 100),
                 { s.panelBackgroundDim = it }, { s.savePanel() })
         }
-        if (android.os.Build.VERSION.SDK_INT >= 31) {
-            PSlider("模糊", s.glassBlur, 0f..22f, "%.0f dp".format(s.glassBlur),
-                { s.glassBlur = it }, { s.savePanel() })
-        }
-        if (android.os.Build.VERSION.SDK_INT >= 33) {
-            PSlider("折射", s.glassLens, 0f..18f, "%.0f dp".format(s.glassLens),
-                { s.glassLens = it }, { s.savePanel() })
-        }
-        PSlider("高光", s.glassShine, 0f..0.32f, "%.0f%%".format(s.glassShine * 100),
-            { s.glassShine = it }, { s.savePanel() })
     }
     if (s.panelTilt && c.tilt.available) {
         Spacer(Modifier.height(8.dp))

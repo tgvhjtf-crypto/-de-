@@ -1,5 +1,6 @@
 package com.yunduo.stretchbox.ui
 
+import com.yunduo.stretchbox.i18n.messageForUi
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -124,7 +125,7 @@ private fun buildChecks(ctx: Context, settings: Settings, shizuku: ShizukuState,
 
  // 7. 倍率提示
  if (settings.resScale > 1f) {
-  list.add(Check(2, "增强分辨率已开启", "当前 ${settings.resScale}×，发热或掉帧时先把它关掉再试"))
+  list.add(Check(2, "增强分辨率已开启", messageForUi("当前 %s×，发热或掉帧时先把它关掉再试", settings.resScale)))
  }
  return list
 }
@@ -148,7 +149,7 @@ fun SetupDialog(
   text = {
    Column(Modifier.verticalScroll(rememberScrollState())) {
     Text(
-     if (bad == 0) "必要条件都满足了，可以开始使用。" else "有 $bad 项没通过，处理后点“重新检查”。",
+     if (bad == 0) "必要条件都满足了，可以开始使用。" else messageForUi("有 %s 项没通过，处理后点“重新检查”。", bad),
      style = MaterialTheme.typography.bodyMedium,
      color = MaterialTheme.colorScheme.onSurfaceVariant,
      modifier = Modifier.padding(bottom = 8.dp),

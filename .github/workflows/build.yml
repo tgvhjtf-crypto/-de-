@@ -35,7 +35,7 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 17
+          java-version: 21
 
       - name: Compute build number
         run: echo "BUILD_NUMBER=$(( $(date +%s) - 1735689600 ))" >> "$GITHUB_ENV"
@@ -43,7 +43,7 @@ jobs:
       - name: Compile Xposed API stub
         run: |
           mkdir -p xposedstub/classes app/libs
-          javac -d xposedstub/classes $(find xposedstub/src -name '*.java')
+          javac --release 17 -d xposedstub/classes $(find xposedstub/src -name '*.java')
           jar cf app/libs/xposed-api-stub.jar -C xposedstub/classes .
 
       - name: Prepare assets (changelog & update metadata)
@@ -82,7 +82,7 @@ jobs:
         with:
           gradle-version: 8.13
 
-      - name: Test touch, pairing address, preview and localization
+      - name: Test input, display, navigation and localization
         run: gradle testDebugUnitTest --no-daemon
 
       - name: Upload regression test report

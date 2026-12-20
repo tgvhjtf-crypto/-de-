@@ -1,5 +1,6 @@
 package com.yunduo.stretchbox.ui.screens
 
+import com.yunduo.stretchbox.i18n.messageForUi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import com.yunduo.stretchbox.ui.glass.barInset
 import androidx.compose.material3.OutlinedTextField
 import com.yunduo.stretchbox.i18n.LocalizedText as Text
 import androidx.compose.material3.TextButton
@@ -63,7 +65,7 @@ fun DisplayScreen(settings: Settings, device: DeviceInfo, modifier: Modifier = M
 
     AdaptiveColumn(
         modifier = modifier
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(rememberScrollState()).barInset()
             .padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
         AppCard {
@@ -74,7 +76,7 @@ fun DisplayScreen(settings: Settings, device: DeviceInfo, modifier: Modifier = M
         // ── 1. 拉伸比例 ────────────────────────────────────────────
         AppCard {
             SectionTitle("拉伸比例")
-            HintText("只想用滤镜？选「原比例」保留屏幕宽高比，再到「滤镜」选择预设。")
+            HintText("只想用滤镜？选「原比例」，关闭直通模式后去「画面滤镜」选择预设。")
             ChipRow(
                 items = listOf(RatioMath.ORIGINAL_IDX to "原比例") + RatioMath.PRESETS.mapIndexed { i, t -> i to t.first } +
                     (RatioMath.CUSTOM_IDX to "自定义"),
@@ -90,8 +92,9 @@ fun DisplayScreen(settings: Settings, device: DeviceInfo, modifier: Modifier = M
             }
             if (settings.originalRatio) {
                 HintText(if (settings.launchMode == 3) "LSP 直启不支持滤镜，请切换到虚拟屏启动。"
-                    else "原比例 · ${device.screenLong} × ${device.screenShort} · GL 虚拟屏，不修改系统分辨率。")
-            } else HintText("当前 %.2f : 1".format(settings.ratioValue()))
+                    else if (settings.effectiveDirect) "原比例 · 系统直通，滤镜已暂停。"
+                    else messageForUi("原比例 · %s × %s · GL 虚拟屏，不修改系统分辨率。", device.screenLong, device.screenShort))
+            } else HintText(messageForUi("当前 %.2f : 1", settings.ratioValue()))
             Spacer(Modifier.height(8.dp))
         }
 
@@ -102,7 +105,7 @@ fun DisplayScreen(settings: Settings, device: DeviceInfo, modifier: Modifier = M
                 items = RenderPreset.entries,
                 isSelected = {
                     kotlin.math.abs(settings.resScale - it.scale) < 0.001f &&
-                        settings.sharpness == it.sharpness && settings.refreshHz == 0
+                        settings.sharpness == it.sharpness
                 },
                 label = { it.label },
                 onClick = settings::applyPerfMode,
@@ -133,14 +136,13 @@ fun DisplayScreen(settings: Settings, device: DeviceInfo, modifier: Modifier = M
             val w = settings.widthText.toIntOrNull()
             val h = settings.heightText.toIntOrNull()
             val d = settings.dpiText.toIntOrNull()
-            if (w != null && h != null && d != null) {
+            if (w != null && h != null && d != null && w >= 200 && h >= 200 && d >= 72) {
                 val r = ResBoost.apply(w, h, d, settings.resScale)
-                HintText(
-                    "实际虚拟屏：${r.w}×${r.h} · ${r.dpi} dpi" +
-                        if (r.k + 0.001f < settings.resScale) "（已按像素上限自动降低，避免掉帧）" else "",
-                )
+                HintText(messageForUi("虚拟屏 %d×%d · %d dpi · 基准像素的 %d%%",
+                    r.w, r.h, r.dpi, r.pixelPercent(w, h)))
+                if (r.k + 0.001f < settings.resScale) HintText("已按 4096 像素单边和 830 万总像素上限降低倍率。")
             }
-            HintText("预设同步调整倍率、锐化和目标刷新率，重新进入容器生效。")
+            HintText("轻超采样请求 1.10×，不加锐化。画质档请求 1.25×。游戏可能自行限制分辨率，发热或跟手变差时请回到均衡。重进虚拟屏生效。")
             Spacer(Modifier.height(8.dp))
         }
 
@@ -156,15 +158,15 @@ fun DisplayScreen(settings: Settings, device: DeviceInfo, modifier: Modifier = M
                 onClick = { settings.refreshHz = it },
             )
             if (settings.refreshHz > 0 && settings.refreshHz !in device.refreshRates) {
-                HintText("这台设备没有 ${settings.refreshHz}Hz 档位，虚拟屏会用最接近的一档")
+                HintText(messageForUi("这台设备没有 %sHz 档位，虚拟屏会用最接近的一档", settings.refreshHz))
             }
             SwitchRow(
                 title = "提升帧率模式",
-                summary = "锁定真屏最高刷新率、开启持续性能调度，并一直向系统声明目标帧率；更费电更热，不会超过游戏自身的帧率上限",
+                summary = "请求持续性能模式并提高系统峰值刷新率上限。可能增加功耗，实际帧率仍由游戏和系统决定。",
                 checked = settings.boostFps,
                 onCheckedChange = { settings.boostFps = it },
             )
-            HintText("帧率上不去时，先确认两件事：真屏是不是真的在高刷（下面那张卡），以及运行日志里「虚拟屏=?Hz」这个数——它才是游戏被允许跑到的上限，比 CPU/GPU 占用更能说明问题。上面的档位是按这台设备真实支持的模式生成的（60/90/120/144/165/185 有多少就显示多少）。")
+            HintText("优先选择游戏能稳定维持的刷新率。对比手感时请关闭插帧，并核对运行日志中的真屏和虚拟屏 Hz。")
             Spacer(Modifier.height(8.dp))
         }
 
@@ -175,42 +177,42 @@ fun DisplayScreen(settings: Settings, device: DeviceInfo, modifier: Modifier = M
         AppCard {
             SectionTitle("渲染方式")
             SwitchRow(
-                title = "直通模式（最低延迟）",
-                summary = "虚拟屏直接输出到屏幕，由系统合成器缩放，省掉一整轮 GL 重绘，帧率最高、延迟最低",
-                checked = settings.directMode && !settings.originalRatio,
-                enabled = !settings.originalRatio,
-                onCheckedChange = { settings.directMode = it },
+                title = "直通模式",
+                summary = "省去一次 GL 重绘，适合优先考虑跟手性的玩家。原比例单独记忆此开关。",
+                checked = settings.effectiveDirect,
+                enabled = !settings.gyroFix,
+                onCheckedChange = { settings.requestedDirect = it },
             )
-            if (settings.originalRatio) {
-                HintText("原比例使用 GL，切换其他比例后恢复之前的直通设置。")
-            } else if (settings.directMode) {
-                HintText("直通模式已开启：滤镜、锐化、翻转、陀螺仪旋转都不生效（和「陀螺仪修复」同开时会自动退回 GL 渲染）。如果个别机型直通下仍有黑边，关闭直通即可强制铺满。")
+            if (settings.gyroFix) {
+                HintText("陀螺仪修复使用 GL。仅在横竖轴错位时开启，它不会提高传感器采样率。")
+            } else if (settings.effectiveDirect) {
+                HintText("直通时暂停滤镜、锐化、翻转和陀螺仪修复。需要这些功能时请关闭直通并重新进入游戏。")
             }
             SwitchRow(
                 title = "上下翻转",
                 summary = "画面倒了就打开",
                 checked = settings.flipV,
-                enabled = (!settings.directMode || settings.originalRatio),
+                enabled = !settings.effectiveDirect,
                 onCheckedChange = { settings.flipV = it },
             )
             SwitchRow(
                 title = "左右翻转",
                 checked = settings.flipH,
-                enabled = (!settings.directMode || settings.originalRatio),
+                enabled = !settings.effectiveDirect,
                 onCheckedChange = { settings.flipH = it },
             )
             SwitchRow(
                 title = "陀螺仪修复模式",
-                summary = "竖屏创建虚拟屏，修复陀螺仪轴错位",
+                summary = "跟随系统横屏方向校正坐标轴，仅在轴向错误时开启",
                 checked = settings.gyroFix,
-                enabled = (!settings.directMode || settings.originalRatio),
+                enabled = !settings.effectiveDirect,
                 onCheckedChange = { settings.gyroFix = it },
             )
             SwitchRow(
                 title = "陀螺仪方向反转",
                 summary = "修复后视角方向反了就打开",
                 checked = settings.gyroInvert,
-                enabled = (!settings.directMode || settings.originalRatio) && settings.gyroFix,
+                enabled = !settings.effectiveDirect && settings.gyroFix,
                 onCheckedChange = { settings.gyroInvert = it },
             )
             Spacer(Modifier.height(8.dp))
@@ -223,7 +225,7 @@ fun DisplayScreen(settings: Settings, device: DeviceInfo, modifier: Modifier = M
             var memcOn by remember { mutableStateOf(false) }
             SectionTitle("系统屏幕刷新率")
             HintText("改的是手机真屏的刷新率（需要 Shizuku 或 Root），和上面虚拟屏帧率不是一回事。")
-            HintText("当前真屏 ${nowHz} Hz")
+            HintText(messageForUi("当前真屏 %s Hz", nowHz))
             if (opts.isEmpty()) {
                 HintText("这块屏幕没有 120 / 144 / 165 / 185 Hz 档位")
             } else {
@@ -241,7 +243,7 @@ fun DisplayScreen(settings: Settings, device: DeviceInfo, modifier: Modifier = M
                                 nowHz = RefreshRateController.currentHz(ctx)
                                 RefreshRateController.postToast(
                                     ctx,
-                                    if (ok) "已请求 ${hz}Hz，当前 ${nowHz}Hz" else "设置失败，这个档位可能不被系统接受",
+                                    if (ok) messageForUi("已请求 %sHz，当前 %sHz", hz, nowHz) else "设置失败，这个档位可能不被系统接受",
                                 )
                             }
                         }
@@ -260,9 +262,9 @@ fun DisplayScreen(settings: Settings, device: DeviceInfo, modifier: Modifier = M
                             memcOn = false
                         } else {
                             val n = RefreshRateController.setMemc(on)
-                            val act = if (on) "开启" else "关闭"
+                            val act = com.yunduo.stretchbox.i18n.AppLanguage.text(if (on) "开启" else "关闭")
                             if (n > 0) {
-                                RefreshRateController.postToast(ctx, "已${act} ${n} 个插帧开关")
+                                RefreshRateController.postToast(ctx, messageForUi("已%s %s 个插帧开关", act, n))
                             } else {
                                 memcOn = false
                                 RefreshRateController.postToast(ctx, "本机没有探测到插帧开关")
@@ -345,7 +347,7 @@ fun DisplayScreen(settings: Settings, device: DeviceInfo, modifier: Modifier = M
                 checked = settings.lspFakeDisplay,
                 onCheckedChange = { settings.lspFakeDisplay = it },
             )
-            HintText("模块状态：" + if (com.yunduo.stretchbox.lsp.LspStatus.isActive()) "已激活" else "未检测到")
+            HintText(messageForUi("模块状态：") + if (com.yunduo.stretchbox.lsp.LspStatus.isActive()) messageForUi("已激活") else messageForUi("未检测到"))
             Spacer(Modifier.height(8.dp))
         }
 
@@ -361,14 +363,14 @@ fun DisplayScreen(settings: Settings, device: DeviceInfo, modifier: Modifier = M
             )
             SwitchRow(
                 title = "启用直改比例",
-                summary = "只需要 su 授权，不依赖 Root 服务。用 Root 启动时直接修改系统显示比例再启动游戏，不经过虚拟屏：没有额外合成，帧率和延迟与原生一致，短边保持原生清晰度；游戏退出后自动恢复。上面的分辨率与倍率只对虚拟屏（Shizuku）模式生效",
+                summary = "直接修改系统显示比例，退出游戏时尝试恢复。需要 su 授权。直改会跳过虚拟屏、滤镜、准星和面板。",
                 checked = settings.ratioMode,
                 onCheckedChange = { settings.ratioMode = it },
             )
             val nat = RatioMath.nativeSize(ctx)
             if (nat != null) {
                 val plan = RatioMath.plan(nat.first, nat.second, settings.ratioValue())
-                HintText("原生 ${nat.first}×${nat.second} → 实际 ${plan.w}×${plan.h}")
+                HintText(messageForUi("原生 %s×%s → 实际 %s×%s", nat.first, nat.second, plan.w, plan.h))
             }
             TextButton(
                 onClick = { RatioControl.restore(ctx) },
@@ -396,7 +398,7 @@ private fun applyRatioToDisplay(settings: Settings, device: DeviceInfo) {
 @Composable
 private fun RatioInput(settings: Settings, onCommit: () -> Unit) {
     fun fmt(v: Float): String =
-        if (v == v.toInt().toFloat()) v.toInt().toString() else "%.2f".format(v).trimEnd('0').trimEnd('.')
+        if (v == v.toInt().toFloat()) v.toInt().toString() else "%.2f".format(java.util.Locale.ROOT, v).trimEnd('0').trimEnd('.')
 
     fun clean(s: String): String {
         var dot = false
@@ -467,8 +469,8 @@ private fun RatioInput(settings: Settings, onCommit: () -> Unit) {
     HintText(
         when {
             parsed == null -> "请填入数字，比如 21 和 9"
-            parsed < 1f || parsed > 3f -> "比例需要在 1 : 1 到 3 : 1 之间（现在是 %.2f : 1），超出范围不会生效".format(parsed)
-            else -> "当前 %.2f : 1".format(parsed)
+            parsed < 1f || parsed > 3f -> messageForUi("比例需要在 1 : 1 到 3 : 1 之间（现在是 %.2f : 1），超出范围不会生效", parsed)
+            else -> messageForUi("当前 %.2f : 1", parsed)
         },
     )
 }

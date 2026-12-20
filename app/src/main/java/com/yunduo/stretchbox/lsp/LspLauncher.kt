@@ -1,5 +1,6 @@
 package com.yunduo.stretchbox.lsp
 
+import com.yunduo.stretchbox.i18n.messageForUi
 import android.content.Context
 import android.content.Intent
 import android.os.Handler
@@ -59,7 +60,7 @@ object LspLauncher {
      if (!stopped) toast("已启动。游戏如果原来就在后台运行，请先手动结束它再启动，否则模块不会生效")
     } catch (t: Throwable) {
      AppLog.e("LSP", "启动游戏失败", t)
-     toast("启动失败：" + (t.message ?: t.javaClass.simpleName))
+     toast(messageForUi("启动失败：") + (t.message ?: t.javaClass.simpleName))
     }
    }
   }

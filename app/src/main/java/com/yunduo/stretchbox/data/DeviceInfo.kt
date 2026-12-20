@@ -25,20 +25,23 @@ fun read(activity: Activity): DeviceInfo {
  } else {
   "${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${Build.MODEL}"
  }
- val hz = activity.display?.supportedModes?.maxOfOrNull { it.refreshRate }
-  ?: activity.display?.refreshRate
+ val display = try { activity.display } catch (_: UnsupportedOperationException) {
+  activity.windowManager.defaultDisplay
+ }
+ val modes = DisplayPolicy.available(display)
+ val hz = modes.maxOfOrNull { it.refreshRate }
+  ?: display?.refreshRate
   ?: 60f
  val version = try {
   activity.packageManager.getPackageInfo(activity.packageName, 0).versionName
  } catch (_: Throwable) {
   null
  }
- val rates = activity.display?.supportedModes
-  ?.map { Math.round(it.refreshRate) }
-  ?.filter { it in 30..240 }
-  ?.distinct()
-  ?.sorted()
-  ?: emptyList()
+ val rates = modes
+  .map { Math.round(it.refreshRate) }
+  .filter { it > 0 }
+  .distinct()
+  .sorted()
  return DeviceInfo(
   model = model,
   androidVersion = "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",

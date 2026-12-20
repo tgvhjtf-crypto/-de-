@@ -1,5 +1,6 @@
 package com.yunduo.stretchbox.ui
 
+import com.yunduo.stretchbox.i18n.messageForUi
 import com.yunduo.stretchbox.i18n.LocalizedToast as Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -38,7 +39,7 @@ fun DownloadDialog(settings: Settings, onDismiss: () -> Unit) {
   Channel(1, "UC 网盘", "直接打开，不需要提取码", Announcement.URL),
   Channel(
    2, "迅雷网盘",
-   "提取码 ${Announcement.XUNLEI_CODE}（链接里已带上，没自动填就手动输入）",
+   messageForUi("提取码 %s（链接里已带上，没自动填就手动输入）", Announcement.XUNLEI_CODE),
    Announcement.URL_XUNLEI, Announcement.XUNLEI_CODE,
   ),
  )

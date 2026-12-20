@@ -1,5 +1,6 @@
 package com.yunduo.stretchbox
 
+import com.yunduo.stretchbox.i18n.messageForUi
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
@@ -144,9 +145,6 @@ setContent {
   }
   onDispose { }
  }
- androidx.compose.runtime.CompositionLocalProvider(
-  com.yunduo.stretchbox.ui.glass.LocalGlassEnabled provides settings.liquidGlass,
- ) {
  StretchTheme(monet = settings.monet, hue = settings.accentHue, sat = settings.accentSat, dark = dark, amoled = settings.amoled) {
   // 启动时先进“选择启动方式”页，选好再进主界面（顶栏“切换”可回来）
   val landing = androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(!settings.modeChosen) }
@@ -278,7 +276,7 @@ setContent {
     title = { Text("日志") },
     text = {
      Text(
-      text = if (logText.isBlank()) androidx.compose.ui.text.AnnotatedString("（暂无日志）") else annotatedLog,
+      text = if (logText.isBlank()) androidx.compose.ui.text.AnnotatedString(com.yunduo.stretchbox.i18n.AppLanguage.text("（暂无日志）")) else annotatedLog,
       fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
       fontSize = 11.sp,
       modifier = Modifier.verticalScroll(sc),
@@ -328,7 +326,6 @@ setContent {
     confirmButton = { TextButton(onClick = { crashReport = null }) { Text("确定") } },
    )
   }
- }
  }
 }
  }
@@ -435,7 +432,7 @@ toast("正在通过 root 启动服务…")
  private fun copyToClipboard(text: String) {
 val cm = getSystemService(ClipboardManager::class.java)
 cm.setPrimaryClip(ClipData.newPlainText("text", text))
-toast("已复制：$text")
+toast(messageForUi("已复制：%s", text))
  }
 
  private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
@@ -526,7 +523,7 @@ try { startActivity(Intent(this, StretchActivity::class.java).apply {
  putExtra(StretchActivity.EXTRA_FORCE_STOP, settings.forceStop)
 }) } catch (t: Throwable) {
  AppLog.e("Launch", "打开容器失败", t)
- toast("打开容器失败：" + (t.message ?: t.javaClass.simpleName))
+ toast(messageForUi("打开容器失败：") + (t.message ?: t.javaClass.simpleName))
 }
  }
 }

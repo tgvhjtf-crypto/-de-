@@ -1,11 +1,13 @@
 package com.yunduo.stretchbox.ui.appearance
 
+import com.yunduo.stretchbox.i18n.messageForUi
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import com.yunduo.stretchbox.ui.glass.barInset
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -38,7 +40,7 @@ fun AppearanceSettingsScreen(
     val scope = rememberCoroutineScope()
     val store = remember { AppearanceStore(context) }
     var config by remember(initial) { mutableStateOf(initial) }
-    var status by remember { mutableStateOf("可使用渐变背景，也可以导入自己的图片。") }
+    var status by remember { mutableStateOf("可使用默认背景，也可以导入自己的图片。") }
 
     val picker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia()
@@ -54,13 +56,13 @@ fun AppearanceSettingsScreen(
                     status = "背景图片已导入"
                 }
             } catch (e: Exception) {
-                status = "导入失败：${e.message ?: "未知错误"}"
+                status = messageForUi("导入失败：%s", e.message ?: messageForUi("未知错误"))
             }
         }
     }
 
     Column(
-        modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+        modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).barInset().padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Text("外观与背景", style = MaterialTheme.typography.headlineSmall)
@@ -78,7 +80,7 @@ fun AppearanceSettingsScreen(
                 modifier = Modifier.weight(1f)
             ) { Text("恢复默认") }
         }
-        Text("背景透明度：${(config.backgroundAlpha * 100).toInt()}%")
+        Text(messageForUi("背景透明度：%s%%", (config.backgroundAlpha * 100).toInt()))
         Slider(
             value = config.backgroundAlpha,
             onValueChange = { config = config.copy(backgroundAlpha = it) },

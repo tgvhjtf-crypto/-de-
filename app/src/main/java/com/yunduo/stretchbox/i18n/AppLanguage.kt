@@ -11,7 +11,7 @@ import java.util.Locale
 
 /** 新文案使用 Android 字符串资源；旧版动态文案通过 ICU 和术语表兼容繁体显示。 */
 object AppLanguage {
-    val choices = listOf("system", "zh-Hans", "zh-Hant")
+    val choices = listOf("system", "zh-Hans", "zh-Hant", "en")
     var mode by mutableStateOf("system")
         private set
     private val cache = LruCache<String, String>(512)
@@ -47,7 +47,7 @@ object AppLanguage {
 
     fun isTraditional(locale: Locale = Resources.getSystem().configuration.locales[0]): Boolean = when (mode) {
         "zh-Hant" -> true
-        "zh-Hans" -> false
+        "zh-Hans", "en" -> false
         else -> locale.language == "zh" && when (locale.script) {
             "Hant" -> true
             "Hans" -> false
@@ -55,9 +55,22 @@ object AppLanguage {
         }
     }
 
+    fun languageTag(locale: Locale = Resources.getSystem().configuration.locales[0]): String = when {
+        mode == "en" || (mode == "system" && locale.language == "en") -> "en"
+        isTraditional(locale) -> "zh-Hant-TW"
+        else -> "zh-Hans-CN"
+    }
+
+    fun text(source: String, locale: Locale = Resources.getSystem().configuration.locales[0]): String =
+        when (languageTag(locale)) {
+            "en" -> EnglishText.lookup(source)
+            "zh-Hant-TW" -> traditional(source)
+            else -> source
+        }
+
     @Synchronized
-    fun text(source: String, traditional: Boolean = isTraditional()): String {
-        if (!traditional || source.none { it in '\u3400'..'\u9fff' }) return source
+    private fun traditional(source: String): String {
+        if (source.none { it in '\u3400'..'\u9fff' }) return source
         cache.get(source)?.let { return it }
         var value = source
         for ((from, to) in terms) value = value.replace(from, to)
@@ -65,4 +78,10 @@ object AppLanguage {
         cache.put(source, result)
         return result
     }
+}
+
+/** 先翻译模板，再填入变量。变量、包名、路径和异常信息均原样保留。 */
+internal fun messageForUi(template: String, vararg values: Any?): String {
+    val text = AppLanguage.text(template)
+    return if (values.isEmpty()) text else text.format(Locale.forLanguageTag(AppLanguage.languageTag()), *values)
 }

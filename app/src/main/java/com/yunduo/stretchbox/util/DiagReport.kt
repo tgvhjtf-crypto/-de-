@@ -32,7 +32,7 @@ object DiagReport {
   sb.appendLine("Root直改比例=${s.ratioMode} 预设序号=${s.ratioIdx} 比例=${s.ratioValue()}")
   sb.appendLine("陀螺仪修复=${s.gyroFix} 反转=${s.gyroInvert} 启动前结束进程=${s.forceStop}")
   sb.appendLine("启动方式=${s.launchMode} 原比例=${s.originalRatio} 直通实际可用=${s.effectiveDirect} Root直改实际启用=${s.rootDirect}")
-  sb.appendLine("面板空间悬浮=${s.panelTilt} 阻尼=${s.panelDamping} 玻璃=${s.liquidGlass} 背景采样间隔=${s.panelSnapMs}ms")
+  sb.appendLine("面板空间悬浮=${s.panelTilt} 阻尼=${s.panelDamping} 底栏玻璃=${s.liquidGlass}")
   try {
    val power = ctx.getSystemService(android.os.PowerManager::class.java)
    sb.appendLine("省电模式=${power.isPowerSaveMode} 热状态=${power.currentThermalStatus}")
@@ -62,7 +62,7 @@ object DiagReport {
    putExtra(Intent.EXTRA_TEXT, text)
   }
   try {
-   ctx.startActivity(Intent.createChooser(send, "分享诊断包").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+   ctx.startActivity(Intent.createChooser(send, com.yunduo.stretchbox.i18n.AppLanguage.text("分享诊断包")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
   } catch (_: Throwable) {
    Toast.makeText(ctx.applicationContext, "无法打开分享面板", Toast.LENGTH_SHORT).show()
   }

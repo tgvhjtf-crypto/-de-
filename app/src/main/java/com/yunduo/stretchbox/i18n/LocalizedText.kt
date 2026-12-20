@@ -39,7 +39,7 @@ fun LocalizedText(
     translate: Boolean = true,
 ) {
     val locale = LocalConfiguration.current.locales[0]
-    val shown = if (translate) AppLanguage.text(text, AppLanguage.isTraditional(locale)) else text
+    val shown = if (translate) AppLanguage.text(text, locale) else text
     androidx.compose.material3.Text(text = shown, modifier = modifier, color = color, fontSize = fontSize,
         fontStyle = fontStyle, fontWeight = fontWeight, fontFamily = fontFamily,
         letterSpacing = letterSpacing, textDecoration = textDecoration, textAlign = textAlign,
@@ -72,10 +72,10 @@ object LocalizedToast {
 fun appString(id: Int): String {
     val base = androidx.compose.ui.platform.LocalContext.current
     val config = LocalConfiguration.current
-    val traditional = AppLanguage.isTraditional(config.locales[0])
-    val localized = androidx.compose.runtime.remember(base, config, traditional) {
+    val language = AppLanguage.languageTag(config.locales[0])
+    val localized = androidx.compose.runtime.remember(base, config, language) {
         val copy = android.content.res.Configuration(config)
-        copy.setLocale(java.util.Locale.forLanguageTag(if (traditional) "zh-Hant-TW" else "zh-Hans-CN"))
+        copy.setLocale(java.util.Locale.forLanguageTag(language))
         base.createConfigurationContext(copy)
     }
     return localized.getString(id)

@@ -1,5 +1,6 @@
 package com.yunduo.stretchbox.ui.appearance
 
+import com.yunduo.stretchbox.i18n.messageForUi
 import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import com.yunduo.stretchbox.ui.glass.barInset
 import androidx.compose.material3.*
 import com.yunduo.stretchbox.i18n.LocalizedText as Text
 import androidx.compose.runtime.*
@@ -74,7 +76,7 @@ fun CrosshairStudioScreen(
                     update(config.copy(enabled = true, style = Reticle.IMAGE, imagePath = path, tint = null))
                     message = "图片已导入，可直接使用。"
                 }
-            } catch (e: Exception) { message = "导入失败：${e.message ?: "未知错误"}" }
+            } catch (e: Exception) { message = messageForUi("导入失败：%s", e.message ?: messageForUi("未知错误")) }
             finally { working = false }
         }
     }
@@ -103,7 +105,7 @@ fun CrosshairStudioScreen(
                 color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.labelSmall)
         }
         }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).barInset(),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SwitchRow("显示准星", checked = config.enabled, onCheckedChange = { update(config.copy(enabled = it)) })
             ChipRow(Reticle.entries, { config.style == it }, { it.label }, { update(config.copy(style = it)) })
@@ -146,7 +148,7 @@ fun CrosshairStudioScreen(
                             val path = withContext(Dispatchers.IO) { store.saveBitmap(cut, "crosshair_cut_${System.currentTimeMillis()}") }
                             update(config.copy(imagePath = path, style = Reticle.IMAGE))
                             message = "人物抠图完成，已应用。"
-                        } catch (e: Exception) { message = "抠图失败：${e.message ?: "未知错误"}" }
+                        } catch (e: Exception) { message = messageForUi("抠图失败：%s", e.message ?: messageForUi("未知错误")) }
                         finally { cutter.close(); working = false }
                     }
                 }) { Text("人物自动抠图") }

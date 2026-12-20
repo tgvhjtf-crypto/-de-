@@ -45,6 +45,7 @@ class StretchRenderer(
 
  private lateinit var light: Pipeline
  private lateinit var full: Pipeline
+ private lateinit var passthrough: Pipeline
 
  /**
  * 画面参数快照（不可变）：明度/对比/饱和/色温/Vibrance/暗部/锐化 七项一次替换。
@@ -55,6 +56,7 @@ private class ColorState(
  val b: Float, val c: Float, val s: Float, val w: Float,
  val v: Float, val sh: Float, val sharp: Float,
 ) {
+ val neutral = b == 0f && c == 0f && s == 0f && w == 0f && v == 0f && sh == 0f && sharp <= 0.01f
  val gain = (1f + c) * (1f + s)
  val gray = -(1f + c) * s
  val offset = b * (1f + c) - 0.5f * c
@@ -87,12 +89,14 @@ ByteBuffer.allocateDirect(v.size * 4).order(ByteOrder.nativeOrder())
   if (!n.same(colors)) colors = n
  }
 
- fun setRotation(r: Int) {
+ fun setRotation(r: Int): Boolean {
 val nr = r and 3
 if (rotation != nr) {
  rotation = nr
  geometryDirty = true
+ return true
 }
+return false
  }
 
  fun setFlip(h: Boolean, v: Boolean) {
@@ -119,6 +123,9 @@ light = runCatching { Pipeline(buildProgram(VERT, FRAG)) }.getOrElse {
  Log.w(TAG, "单采样程序不可用，使用完整滤镜", it)
  full
 }
+// 无滤镜或只需旋转时直接采样。旧设备编译失败仍使用原先的单采样程序。
+passthrough = runCatching { Pipeline(buildProgram(VERT, "#define COPY_ONLY\n" + FRAG)) }
+ .getOrElse { light }
 GLES20.glDisable(GLES20.GL_BLEND)
 GLES20.glDisable(GLES20.GL_DITHER)
 GLES20.glClearColor(0f, 0f, 0f, 1f)
@@ -177,12 +184,16 @@ if (geometryDirty) {
 }
 
 val cs = colors
-val pipe = if (cs.sharp > 0.01f) full else light
+val pipe = when {
+ cs.neutral -> passthrough
+ cs.sharp > 0.01f -> full
+ else -> light
+}
 GLES20.glUseProgram(pipe.id)
 GLES20.glUniformMatrix4fv(pipe.matrix, 1, false, texMatrix, 0)
 // 每次绘制完整绑定当前参数，画面重绘、切换程序和恢复 EGL 均使用同一快照。
-GLES20.glUniform4f(pipe.grade, cs.gain, cs.gray, cs.offset, cs.warm)
-GLES20.glUniform3f(pipe.detail, cs.v, cs.sh, cs.sharp)
+if (pipe.grade >= 0) GLES20.glUniform4f(pipe.grade, cs.gain, cs.gray, cs.offset, cs.warm)
+if (pipe.detail >= 0) GLES20.glUniform3f(pipe.detail, cs.v, cs.sh, cs.sharp)
 GLES20.glEnableVertexAttribArray(pipe.pos)
 GLES20.glVertexAttribPointer(pipe.pos, 2, GLES20.GL_FLOAT, false, 0, quad)
 GLES20.glEnableVertexAttribArray(pipe.uv)
@@ -201,6 +212,10 @@ if (timestamp != lastTimestamp && timestamp != 0L) {
  @Volatile private var low1FpsValue = 0
  @Volatile private var lastFrameAt = 0L
  @Volatile private var firstFrameLogged = false
+ // 记录新纹理之间的最长间隔，不把它称为传感器延迟。
+ private val maxGap = java.util.concurrent.atomic.AtomicInteger()
+ fun takeLongestFrameGapMs() = maxGap.getAndSet(0)
+
  private var fpsCount = 0
  private var fpsT0 = 0L
  private var prevFrameNs = 0L
@@ -243,6 +258,8 @@ if (prevFrameNs == 0L || nowNs - prevFrameNs > 1_500_000_000L) {
 } else {
  fpsCount++
  val dtMs = ((nowNs - prevFrameNs) / 1_000_000f).coerceIn(1f, 500f)
+ val gap = Math.round((nowNs - prevFrameNs) / 1_000_000f)
+ if (gap > maxGap.get()) maxGap.set(gap)
  frameIntervalsMs[intervalIdx] = dtMs
  intervalIdx = (intervalIdx + 1) % frameIntervalsMs.size
  if (intervalFilled < frameIntervalsMs.size) intervalFilled++
@@ -339,6 +356,9 @@ varying highp vec2 vUV;
 varying mediump vec2 vUV;
 #endif
 void main() {
+#ifdef COPY_ONLY
+    gl_FragColor = vec4(texture2D(sTex, vUV).rgb, 1.0);
+#else
     vec3 rgb = texture2D(sTex, vUV).rgb;
 #ifdef SHARPEN
     if (uDetail.z > 0.01) {
@@ -369,6 +389,7 @@ void main() {
         rgb = mix(vec3(luma), rgb, 1.0 + uDetail.x * (1.0 - sat * 0.9));
     }
     gl_FragColor = vec4(clamp(rgb, 0.0, 1.0), 1.0);
+#endif
 }
 """
  }

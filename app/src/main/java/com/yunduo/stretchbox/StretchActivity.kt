@@ -1,16 +1,15 @@
 package com.yunduo.stretchbox
 
+import com.yunduo.stretchbox.i18n.messageForUi
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
-import android.app.AlertDialog
 import android.graphics.Color
 import android.graphics.Point
 import android.hardware.display.DisplayManager
-import android.hardware.SensorManager
-import android.view.OrientationEventListener
+import com.yunduo.stretchbox.data.DisplayPolicy
 import android.opengl.GLSurfaceView
 import android.os.Bundle
 import android.os.Handler
@@ -39,7 +38,6 @@ import com.yunduo.stretchbox.util.FpsRecorder
 import com.yunduo.stretchbox.util.HeatAlert
 import com.yunduo.stretchbox.util.StatsMonitor
 import com.yunduo.stretchbox.panel.ContainerPanelWindow
-import com.yunduo.stretchbox.panel.FrameSnapshot
 import com.yunduo.stretchbox.panel.GyroTilt
 import com.yunduo.stretchbox.panel.MetricsHub
 import com.yunduo.stretchbox.panel.OverlayPanelWindow
@@ -87,23 +85,19 @@ const val EXTRA_GYRO_FIX = "gyroFix"
 
  private var flipV = false
  private var flipH = false
- private var gyroInvert = false
+ @Volatile private var gyroInvert = false
 
  /** 虚拟屏当前的逻辑尺寸（陀螺仪修复模式下以它为准） */
  @Volatile private var logicalW = 0
  @Volatile private var logicalH = 0
  private var gyroLog = ""
- private var lastVdRot = -1
- /** 上一次真正下发旋转命令的时间：传感器与 DisplayListener 会连续报同一方向，用它做防抖 */
- private var lastVdAppliedAt = 0L
- /** 传感器最近一次报方向的时间（用于压掉 DisplayListener 的重复/相反方向） */
- private var lastSensorRotAt = 0L
+ @Volatile private var lastVdRot = -1
+ private val rotateOutput = Runnable { applyVdRotation() }
+ private var preferredMode: android.view.Display.Mode? = null
 
  @Volatile private var displayId = -1
  private var launched = false
- /** 加速陀螺仪感应 */
- private var orientationListener: OrientationEventListener? = null
- private var fpsView: android.widget.TextView? = null
+ private var overlayTick: Runnable? = null
  /** 进容器前的系统峰值刷新率，退出时还原 */
  private var prevPeakRefresh: String? = null
  private var statsMonitor: StatsMonitor? = null
@@ -111,35 +105,54 @@ const val EXTRA_GYRO_FIX = "gyroFix"
  private var panelController: PanelController? = null
  private var volumeTrigger: VolumeTripleTrigger? = null
  private val uiHandler = Handler(Looper.getMainLooper())
+ // 采样不占用触摸线程或 GL 线程。后台不轮询，服务变慢也不积压采样任务。
+ private val samplingThread = android.os.HandlerThread("display-stats", android.os.Process.THREAD_PRIORITY_BACKGROUND)
+ private val sampling by lazy { samplingThread.start(); Handler(samplingThread.looper) }
  private val fpsTick = object : Runnable {
-override fun run() {
- val temp = batteryTemp()
- renderer?.let { FpsRecorder.sample(it.currentFps(), temp) }
- if (settings.tempAlert && temp >= settings.tempLimit) {
-  HeatAlert.check(this@StretchActivity, temp, settings.tempLimit.toInt())
- }
- uiHandler.postDelayed(this, 1000)
-}
+  override fun run() {
+   if (!visibleOutput) return
+   try {
+    val temp = batteryTemp()
+    if (!visibleOutput) return
+    renderer?.let { FpsRecorder.sample(it.currentFps(), temp) }
+    if (settings.tempAlert && temp >= settings.tempLimit) {
+     HeatAlert.check(this@StretchActivity, temp, settings.tempLimit.toInt())
+    }
+   } catch (e: Exception) {
+    AppLog.w("Stats", "读取电池温度失败：$e")
+   }
+   if (visibleOutput) sampling.postDelayed(this, 1000)
+  }
  }
  private val statusTick = object : Runnable {
-override fun run() {
+  override fun run() {
+   if (!visibleOutput) return
+   try {
+    if (displayId >= 0) logDisplayStatus()
+   } catch (e: Exception) {
+    AppLog.w("Stats", "读取显示状态失败：$e")
+   }
+   if (visibleOutput) sampling.postDelayed(this, 10000)
+  }
+ }
+ private fun logDisplayStatus() {
  val vdHz = try { ServiceClient.service?.displayRefreshRate(displayId) ?: 0f } catch (_: Throwable) { 0f }
  val target = targetRefreshHz()
  val fps = renderer?.currentFps() ?: 0
+ val thermal = getSystemService(android.os.PowerManager::class.java).currentThermalStatus
+ val gap = renderer?.takeLongestFrameGapMs() ?: 0
  val low1 = renderer?.low1Fps() ?: 0
  AppLog.i(
   "状态",
-  if (directMode) "直通（GL FPS 不可测）displayId=$displayId 虚拟屏=${vdHz}Hz 真屏=${display?.refreshRate}Hz 目标=${target}Hz"
-  else "帧率=$fps 1%L=$low1 直通=false displayId=$displayId 虚拟屏=${vdHz}Hz 真屏=${display?.refreshRate}Hz 目标=${target}Hz"
+  if (directMode) "直通（GL FPS 不可测）displayId=$displayId 虚拟屏=${vdHz}Hz 真屏=${display?.refreshRate}Hz 目标=${target}Hz 热状态=$thermal"
+  else "帧率=$fps 1%L=$low1 最长新帧间隔=${gap}ms 热状态=$thermal 直通=false displayId=$displayId 虚拟屏=${vdHz}Hz 真屏=${display?.refreshRate}Hz 目标=${target}Hz"
  )
- if (!hzChecked) {
+ if (!hzChecked && vdHz > 0f) {
   hzChecked = true
-  if (vdHz > 0f && target >= 90 && vdHz < target * 0.9f) {
-   AppLog.w("状态", "虚拟屏只有 ${vdHz}Hz，高刷没生效：游戏会被它压在这个帧率上（不是性能不够）。可在「画面 → 帧率」把目标帧率设成和真屏一样，或在「系统屏幕刷新率」把真屏锁到高刷")
+  if (target >= 90 && vdHz < target * 0.9f) {
+   AppLog.w("状态", "虚拟屏仅 ${vdHz}Hz，低于目标 ${target}Hz。请检查系统刷新率、省电模式和温度。")
   }
  }
- uiHandler.postDelayed(this, 10000)
-}
  }
  private var hzChecked = false
 
@@ -190,10 +203,13 @@ override fun onDisplayAdded(id: Int) {}
 override fun onDisplayRemoved(id: Int) {}
 override fun onDisplayChanged(id: Int) {
  if (id == displayId) syncDisplayState()
- // 真屏转向时让虚拟屏跟着转；但如果传感器刚刚报过方向，就以传感器为准，避免两路来回打架（画面会转一圈）
- else if (gyroFix && id == (display?.displayId ?: -1) &&
-  android.os.SystemClock.elapsedRealtime() - lastSensorRotAt > 1500
- ) applyVdRotation()
+ else if (gyroFix && visibleOutput && id == display?.displayId) {
+  // 一次切换可能伴随多次刷新率事件。只跟随系统最终确认的方向。
+  if (lastVdRot != desiredVdRotation()) {
+   uiHandler.removeCallbacks(rotateOutput)
+   uiHandler.postDelayed(rotateOutput, 100)
+  }
+ }
 }
  }
 
@@ -211,26 +227,14 @@ gyroFix = intent.getBooleanExtra(EXTRA_GYRO_FIX, false)
 com.yunduo.stretchbox.i18n.AppLanguage.initialize(this)
 settings = Settings(this)
 
+preferredMode = DisplayPolicy.select(display, hz)
+hz = Math.round(preferredMode?.refreshRate ?: display?.refreshRate ?: 60f)
 goImmersive()
 
 val scaled = ResBoost.apply(vdW, vdH, dpi, settings.resScale)
 vdW = scaled.w
 vdH = scaled.h
 dpi = scaled.dpi
-// 提升帧率模式：虚拟屏帧率为“自动”时请求真屏最高刷新率
-if (settings.boostFps && hz == 0) {
- hz = Math.round(display?.supportedModes?.maxOfOrNull { it.refreshRate } ?: 0f)
-}
-// 用户选的档位这台设备如果没有，落到最接近的支持档，避免系统直接退回 60Hz
-if (hz > 0) {
- val modes = display?.supportedModes?.map { Math.round(it.refreshRate) }?.distinct() ?: emptyList()
- if (modes.isNotEmpty() && hz !in modes) {
-  val nearest = modes.minByOrNull { kotlin.math.abs(it - hz) } ?: hz
-  android.util.Log.w("Stretch", "设备没有 ${hz}Hz 档位，改用最接近的 ${nearest}Hz（支持：${modes.sorted()}）")
-  hz = nearest
- }
-}
-
 AppLog.init(this)
 FpsRecorder.start(pkg)
 AppLog.i("Stretch", "启动游戏 pkg=$pkg 先结束进程=$forceStop 陀螺仪修复=$gyroFix")
@@ -241,7 +245,7 @@ AppLog.i("Stretch", "真屏 ${display?.mode?.physicalWidth}x${display?.mode?.phy
 // 直通模式：虚拟屏直接输出到 SurfaceView，由系统合成器缩放，省掉一整轮 GL 重绘。
 // 代价：滤镜、锐化、翻转、陀螺仪旋转都需要 GL，所以这些功能在直通模式下自动失效。
 directMode = settings.effectiveDirect && !gyroFix
-if (settings.directMode && !directMode && !settings.originalRatio) {
+if (settings.requestedDirect && !directMode) {
  Toast.makeText(this, "陀螺仪修复需要 GL 渲染，已跳过直通模式", Toast.LENGTH_LONG).show()
  AppLog.w("Direct", "陀螺仪修复与直通模式冲突，本次使用 GL 渲染")
 }
@@ -307,15 +311,9 @@ val crosshair = ComposeView(this).apply {
 root.addView(crosshair, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
 
 if (settings.showLog) setupLogPanel(root)
-uiHandler.postDelayed(statusTick, 3000)
-uiHandler.postDelayed(fpsTick, 3000)
 installSurfaceFrameRate()
 if (settings.boostFps) applyBoost()
 if (settings.showFps) setupFpsOverlay(root)
-if (settings.showStats) {
- statsMonitor = StatsMonitor(this) { renderer?.currentFps() ?: 0 }.also { it.start() }
-}
-setupOrientationListener()
 setupGamePanel(root)
 try { settings.prefs.registerOnSharedPreferenceChangeListener(prefsListener) } catch (_: Throwable) {}
 
@@ -326,7 +324,14 @@ uiHandler.postDelayed({ checkServiceConnected(1) }, 4000)
 
  override fun onStart() {
   super.onStart()
+  if (!::settings.isInitialized) return
   visibleOutput = true
+  overlayTick?.let { uiHandler.post(it) }
+  if (settings.showStats) {
+   statsMonitor = StatsMonitor(this) { renderer?.currentFps() }.also { it.start() }
+  }
+  sampling.postDelayed(statusTick, 3000)
+  if (!directMode || settings.tempAlert) sampling.postDelayed(fpsTick, 1500)
   glView?.onResume()
   outputSurface?.let { connectOutput(it) }
  }
@@ -336,15 +341,11 @@ AppLog.i("Stretch", "回到容器（onResume）")
 super.onResume()
 settings.reloadPanel()
 panelController?.updateHandle()
-orientationListener?.enable()
-
-val oldInvert = gyroInvert
 applyUserSettings()
-if (gyroFix && gyroInvert != oldInvert) applyVdRotation()
+if (gyroFix && dm != null) applyVdRotation()
  }
 
  override fun onPause() {
-orientationListener?.disable()
 AppLog.i("Stretch", "离开容器（onPause）isFinishing=$isFinishing")
 // 临时失去焦点但仍可见时维持原来的输出。
 super.onPause()
@@ -352,6 +353,11 @@ super.onPause()
 
  override fun onStop() {
   visibleOutput = false
+  overlayTick?.let { uiHandler.removeCallbacks(it) }
+  statsMonitor?.stop()
+  statsMonitor = null
+  if (samplingThread.isAlive) sampling.removeCallbacksAndMessages(null)
+  uiHandler.removeCallbacks(rotateOutput)
   detachOutput()
   glView?.onPause()
   super.onStop()
@@ -373,6 +379,7 @@ panelController = null
 volumeTrigger = null
 try { settings.prefs.unregisterOnSharedPreferenceChangeListener(prefsListener) } catch (_: Throwable) {}
 try { dm?.unregisterDisplayListener(displayListener) } catch (_: Throwable) {}
+if (samplingThread.isAlive) samplingThread.quitSafely()
 FpsRecorder.finish(this)
 AppLog.i("Stretch", "容器关闭")
 AppLog.listener = null
@@ -503,7 +510,7 @@ AppLog.listener = { line ->
 
  /** 目标刷新率：用户指定优先，否则跟随真屏最高 */
  private fun targetRefreshHz(): Float =
-  if (hz > 0) hz.toFloat() else (display?.supportedModes?.maxOfOrNull { it.refreshRate } ?: 60f)
+  preferredMode?.refreshRate ?: hz.toFloat()
 
  /**
   * 无条件向系统声明本容器的目标帧率。
@@ -528,7 +535,7 @@ AppLog.listener = { line ->
 
  /** 持续性能模式 +（可选）抬高系统峰值刷新率上限 */
  private fun applyBoost() {
-  val maxHz = display?.supportedModes?.maxOfOrNull { it.refreshRate } ?: 60f
+  val maxHz = targetRefreshHz()
   try {
    android.view.Window::class.java
     .getMethod("setSustainedPerformanceMode", Boolean::class.javaPrimitiveType)
@@ -540,6 +547,7 @@ AppLog.listener = { line ->
    try {
     val svc = ServiceClient.service ?: return@thread
     val cur = svc.exec("settings get system peak_refresh_rate").trim()
+    if ((cur.toFloatOrNull() ?: 0f) >= maxHz) return@thread
     if (prevPeakRefresh == null) prevPeakRefresh = cur
     svc.exec("settings put system peak_refresh_rate ${Math.round(maxHz)}")
     AppLog.i("Boost", "系统峰值刷新率 $cur → ${Math.round(maxHz)}Hz")
@@ -591,7 +599,7 @@ val tv = android.widget.TextView(this).apply {
 val lp = FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
 lp.gravity = android.view.Gravity.TOP or android.view.Gravity.START
 root.addView(tv, lp)
-fpsView = tv
+
 
 // 按保存的相对位置复位（等布局完成后再算，避免宽高还是 0）
 root.post {
@@ -626,14 +634,14 @@ val tick = object : Runnable {
   val r = renderer
   tv.text = if (r == null) {
    // 直通模式没有 GL 采样点，这里只显示屏幕刷新率，不冒充游戏 FPS
-   "直通 · 屏幕 ${Math.round(display?.refreshRate ?: 60f)}Hz"
+   messageForUi("直通 · 屏幕 %sHz", Math.round(display?.refreshRate ?: 60f))
   } else {
    "${r.currentFps()} FPS · 1%L ${r.low1Fps()}"
   }
   uiHandler.postDelayed(this, 500)
  }
 }
-uiHandler.post(tick)
+overlayTick = tick
  }
 
  // ---------------- 游戏内控制面板 ----------------
@@ -649,7 +657,6 @@ uiHandler.post(tick)
    { display?.refreshRate ?: 60f },
   )
   val tilt = GyroTilt(this) { display?.rotation ?: Surface.ROTATION_0 }
-  val snap = FrameSnapshot(source = { directView ?: glView })
   val canOverlay = android.provider.Settings.canDrawOverlays(this)
   if (settings.panelSysOverlay && !canOverlay) {
    AppLog.w("Panel", "未授予悬浮窗权限，控制面板退回容器内层承载（不影响使用）")
@@ -659,7 +666,7 @@ uiHandler.post(tick)
   } else {
    ContainerPanelWindow(root)
   }
-  val pc = PanelController(this, settings, hub, tilt, snap, directMode, win)
+  val pc = PanelController(this, settings, hub, tilt, directMode, win)
   panelController = pc
   volumeTrigger = VolumeTripleTrigger(this) { pc.toggle() }
   pc.chooseBackgroundHook = {
@@ -695,9 +702,12 @@ if (r != null) {
   r.setAll(0f, 0f, 0f, 0f, 0f, 0f, settings.sharpness)
  }
 }
-flipV = settings.flipV
-flipH = settings.flipH
+// 直通没有画面翻转，旧的 GL 偏好也不能单独翻转触摸。
+flipV = !directMode && settings.flipV
+flipH = !directMode && settings.flipH
+val oldInvert = gyroInvert
 gyroInvert = settings.gyroInvert
+if (gyroFix && dm != null && oldInvert != gyroInvert) applyVdRotation()
 renderer?.setFlip(flipH, flipV)
 glView?.requestRender()
  }
@@ -706,12 +716,7 @@ glView?.requestRender()
 window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 window.attributes = window.attributes.apply {
  layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
- // 在同一分辨率下选最高刷新率的模式
- val cur = display?.mode
- val best = display?.supportedModes
-  ?.filter { cur != null && it.physicalWidth == cur.physicalWidth && it.physicalHeight == cur.physicalHeight }
-  ?.maxByOrNull { it.refreshRate }
- if (best != null) preferredDisplayModeId = best.modeId
+ preferredMode?.let { preferredDisplayModeId = it.modeId }
 }
 window.setDecorFitsSystemWindows(false)
 window.decorView.windowInsetsController?.apply {
@@ -758,7 +763,7 @@ window.decorView.windowInsetsController?.apply {
       // 先给虚拟屏的输入面声明帧率，SurfaceFlinger 才会按高刷调度合成
       frameRateHint(s, targetRefreshHz())
       val t0 = android.os.SystemClock.elapsedRealtime()
-      displayId = svc.createDisplay(dispW, dispH, dpi, hz.toFloat(), s)
+      displayId = svc.createDisplay(dispW, dispH, dpi, targetRefreshHz(), s)
       AppLog.i("Display", "创建虚拟屏 ${dispW}x$dispH dpi=$dpi 请求${hz}Hz → displayId=$displayId（${android.os.SystemClock.elapsedRealtime() - t0}ms）")
 
       if (gyroFix) {
@@ -768,7 +773,7 @@ window.decorView.windowInsetsController?.apply {
        val rr = svc.setDisplayRotation(displayId, rot)
        AppLog.i("Display", "锁定虚拟屏旋转 rot=$rot 输出=${rr.ifBlank { "（空=成功）" }}")
        if (first) gyroLog = rr
-       runOnUiThread { startDisplayWatch() }
+       runOnUiThread { if (!isDestroyed && !isFinishing) startDisplayWatch() }
       }
 
       if (!launched) {
@@ -784,7 +789,7 @@ window.decorView.windowInsetsController?.apply {
       }
      } catch (t: Throwable) {
       AppLog.e("Display", "创建虚拟屏失败", t)
-    runOnUiThread { Toast.makeText(this, "创建虚拟屏失败: ${t.message}", Toast.LENGTH_LONG).show() }
+    runOnUiThread { Toast.makeText(this, messageForUi("创建虚拟屏失败: %s", t.message), Toast.LENGTH_LONG).show() }
      }
     }
    }
@@ -794,8 +799,8 @@ window.decorView.windowInsetsController?.apply {
  /** 等真屏把刷新率抬到目标值（我们已经声明过帧率，通常几百毫秒内到位） */
  private fun waitForMaxRefreshRate() {
 val want = targetRefreshHz()
-val t0 = System.currentTimeMillis()
-while (System.currentTimeMillis() - t0 < 1500 && (display?.refreshRate ?: 0f) < want - 1f) {
+val t0 = android.os.SystemClock.elapsedRealtime()
+while (android.os.SystemClock.elapsedRealtime() - t0 < 1500 && (display?.refreshRate ?: 0f) < want - 1f) {
  Thread.sleep(80)
 }
 val got = display?.refreshRate ?: 0f
@@ -865,6 +870,7 @@ if (dm == null) {
  dm?.registerDisplayListener(displayListener, Handler(Looper.getMainLooper()))
 }
 syncDisplayState()
+applyVdRotation()
  }
 
  @Suppress("DEPRECATION")
@@ -872,66 +878,47 @@ syncDisplayState()
 val d = dm?.getDisplay(displayId) ?: return
 val p = Point()
 d.getRealSize(p)
-logicalW = p.x
-logicalH = p.y
+if (p.x >= p.y && p.y > 0) {
+ logicalW = p.x
+ logicalH = p.y
+}
 if (gyroFix) {
  // 只在 1/3（两个横屏方向）时才改渲染旋转：旋转过程中系统会短暂报 0/2，
  // 如果照着 0/2 去转，画面会先转 90° 再转回来，看起来就像「转了一圈」
  val rot = d.rotation
  if (rot == 1 || rot == 3) {
-  renderer?.setRotation(rot)
-  glView?.requestRender()
+  if (renderer?.setRotation(rot) == true) glView?.requestRender()
  }
 }
  }
 
- /** 虚拟屏应锁定的旋转方向：跟随真屏的横屏方向(1或3)，可手动反转 */
- private fun desiredVdRotation(): Int {
-val r = display?.rotation ?: 1
-val base = if (r == 1 || r == 3) r else 1
-return if (gyroInvert) 4 - base else base
- }
+ private fun desiredVdRotation() =
+  DisplayPolicy.landscapeRotation(display?.rotation ?: Surface.ROTATION_90, gyroInvert)
 
- private fun applyVdRotation(fromSensor: Int = -1) {
-val id = displayId
-val s = ServiceClient.service ?: return
-if (id < 0 || !gyroFix) return
-val rot = if (fromSensor in 1..3) (if (gyroInvert) 4 - fromSensor else fromSensor) else desiredVdRotation()
-if (rot == lastVdRot) return
-// 防抖：传感器和 DisplayListener 会先后报同一个方向，太快连发会让画面「转一圈」
-val now = android.os.SystemClock.elapsedRealtime()
-if (now - lastVdAppliedAt < 600) return
-lastVdAppliedAt = now
-lastVdRot = rot
-thread { try { s.setDisplayRotation(id, rot) } catch (_: Throwable) {} }
- }
-
- /** OrientationEventListener：加速度计直读，比 DisplayListener 早 100-300ms 感知旋转 */
- private fun setupOrientationListener() {
-  if (!gyroFix) return
-  var lastLandscape = -1
-  orientationListener = object : OrientationEventListener(this, SensorManager.SENSOR_DELAY_GAME) {
-   override fun onOrientationChanged(orientation: Int) {
-    if (orientation == ORIENTATION_UNKNOWN) return
-    val landscape = when {
-     orientation in 60..120  -> 1
-     orientation in 240..300 -> 3
-     else -> return
-    }
-    if (landscape != lastLandscape) {
-     lastLandscape = landscape
-     lastSensorRotAt = android.os.SystemClock.elapsedRealtime()
-     applyVdRotation(landscape)   // 直接用传感器方向，不等滞后的 DisplayListener
-    }
+ private fun applyVdRotation() {
+  val id = displayId
+  val svc = ServiceClient.service ?: return
+  if (!gyroFix || !visibleOutput || id < 0 || outputQueue.isShutdown) return
+  val rotation = desiredVdRotation()
+  if (rotation == lastVdRot) return
+  lastVdRot = rotation
+  outputQueue.execute {
+   try {
+    if (displayId != id || lastVdRot != rotation) return@execute
+    val out = svc.setDisplayRotation(id, rotation)
+    AppLog.i("Display", "虚拟屏方向 → $rotation $out")
+   } catch (e: Exception) {
+    if (lastVdRot == rotation) lastVdRot = -1
+    AppLog.w("Display", "旋转失败：$e")
    }
-  }.also { if (it.canDetectOrientation()) it.enable() }
+  }
  }
 
  private fun showGyroDiag() {
 syncDisplayState()
 val d = dm?.getDisplay(displayId)
 val msg = "真屏旋转 = ${display?.rotation}\n" +
- "虚拟屏旋转 = ${d?.rotation}（应为 1 或 3，且与真屏一致）\n" +
+ "虚拟屏旋转 = ${d?.rotation}（期望 ${desiredVdRotation()}）\n" +
  "逻辑尺寸 = ${logicalW}x${logicalH}\n" +
  "锁定旋转命令输出：${if (gyroLog.isEmpty()) "（无输出=成功）" else gyroLog}"
 msg.lines().forEach { AppLog.i("陀螺仪", it) }

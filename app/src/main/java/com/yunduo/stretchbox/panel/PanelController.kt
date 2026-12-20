@@ -33,7 +33,6 @@ class PanelController(
     val settings: Settings,
     val hub: MetricsHub,
     val tilt: GyroTilt,
-    val snap: FrameSnapshot,
     val directMode: Boolean,
     private var window: PanelWindow,
 ) {
@@ -55,8 +54,6 @@ class PanelController(
     private var x by mutableIntStateOf(0)
     private var y by mutableIntStateOf(0)
 
-    fun backgroundSize() = androidx.compose.ui.unit.IntSize(root.width, root.height)
-    fun backgroundOffset(inset: Int) = androidx.compose.ui.unit.IntOffset(-x - inset, -y - inset)
 
     fun bind(view: ComposeView, root: FrameLayout) {
         this.view = view
@@ -131,7 +128,6 @@ class PanelController(
         window.detach()
         hub.stop()
         tilt.stop()
-        snap.clear()
         updateHandle()
     }
 
@@ -157,6 +153,5 @@ class PanelController(
 
     fun release() {
         hide()
-        snap.release()
     }
 }

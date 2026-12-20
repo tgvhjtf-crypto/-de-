@@ -1,5 +1,6 @@
 package com.yunduo.stretchbox.ui.screens
 
+import com.yunduo.stretchbox.i18n.messageForUi
 import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import com.yunduo.stretchbox.ui.glass.barInset
 import androidx.compose.material3.MaterialTheme
 import com.yunduo.stretchbox.i18n.LocalizedText as Text
 import androidx.compose.runtime.Composable
@@ -126,7 +128,7 @@ private class Sampler(private val ctx: Context) {
   if (abs(cur) >= 20000) cur /= 1000.0
   val watt = if (cur == 0.0 || volt == 0.0) null else abs(cur) / 1000.0 * volt
   return listOf(
-   "电量" to "${level * 100 / scale}%（$status）",
+   "电量" to "${level * 100 / scale}% (${com.yunduo.stretchbox.i18n.AppLanguage.text(status)})",
    "电源" to plugged,
    "电压" to "%.2f V".format(volt),
    "电流" to if (cur == 0.0) "--" else "%.0f mA".format(abs(cur)),
@@ -218,14 +220,14 @@ private fun staticInfo(ctx: Context): List<Pair<String, String>> {
  val soc = if (Build.VERSION.SDK_INT >= 31) Build.SOC_MODEL else Build.HARDWARE
  return listOf(
   "设备" to "${Build.MANUFACTURER} ${Build.MODEL}",
-  "处理器" to "$soc · ${Runtime.getRuntime().availableProcessors()} 核",
+  "处理器" to messageForUi("%s · %s 核", soc, Runtime.getRuntime().availableProcessors()),
   "Android" to "${Build.VERSION.RELEASE}（API ${Build.VERSION.SDK_INT}）",
   "系统版本" to Build.DISPLAY,
   "内核" to (System.getProperty("os.version") ?: "-"),
   "架构" to (Build.SUPPORTED_ABIS.firstOrNull() ?: "-"),
-  "屏幕" to "${m?.physicalWidth}×${m?.physicalHeight} · ${ctx.resources.displayMetrics.densityDpi}dpi · ${d?.refreshRate?.toInt()}Hz（最高 ${maxHz.toInt()}Hz）",
-  "内存" to "%.1f / %.1f GB 可用".format(mi.availMem / gb, mi.totalMem / gb),
-  "存储" to "%.1f / %.1f GB 可用".format(st.availableBytes / gb, st.totalBytes / gb),
+  "屏幕" to messageForUi("%s×%s · %sdpi · %sHz（最高 %sHz）", m?.physicalWidth, m?.physicalHeight, ctx.resources.displayMetrics.densityDpi, d?.refreshRate?.toInt(), maxHz.toInt()),
+  "内存" to messageForUi("%.1f / %.1f GB 可用", mi.availMem / gb, mi.totalMem / gb),
+  "存储" to messageForUi("%.1f / %.1f GB 可用", st.availableBytes / gb, st.totalBytes / gb),
  )
 }
 
@@ -292,7 +294,7 @@ fun OverviewScreen(
   AdaptiveColumn(
    modifier = Modifier
     .fillMaxSize()
-    .verticalScroll(rememberScrollState())
+    .verticalScroll(rememberScrollState()).barInset()
     .padding(horizontal = 16.dp, vertical = 8.dp),
   ) {
    AppCard {
@@ -399,7 +401,7 @@ fun ToolboxScreen(
   AdaptiveColumn(
    modifier = Modifier
     .fillMaxSize()
-    .verticalScroll(rememberScrollState())
+    .verticalScroll(rememberScrollState()).barInset()
     .padding(horizontal = 16.dp, vertical = 8.dp),
   ) {
    AppCard {
@@ -447,7 +449,7 @@ private fun ColorTestDialog(onClose: () -> Unit) {
    contentAlignment = Alignment.BottomCenter,
   ) {
    Text(
-    "点击切换 ${i + 1}/$total，最后一页再点退出",
+    messageForUi("点击切换 %s/%s，最后一页再点退出", i + 1, total),
     color = if (i == 1) Color.Black else Color.White,
     modifier = Modifier.padding(24.dp),
    )

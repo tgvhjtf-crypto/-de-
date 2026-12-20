@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import com.yunduo.stretchbox.ui.glass.barInset
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import com.yunduo.stretchbox.i18n.LocalizedText as Text
@@ -86,7 +87,7 @@ fun FiltersScreen(
 
     Column(
         modifier = modifier
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(rememberScrollState()).barInset()
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -101,6 +102,7 @@ fun FiltersScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         currentApp?.label ?: settings.pkg ?: "还没有选择游戏",
+                        translate = currentApp == null,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.weight(1f),
@@ -127,7 +129,7 @@ fun FiltersScreen(
                         when {
                             settings.launchMode == 3 -> "LSP 直启不支持滤镜，请切换到虚拟屏。"
                             (settings.launchMode == 2 && settings.rootDirect) || settings.effectiveDirect ->
-                                "当前启动方式会跳过滤镜。在「画面」选择「原比例」后重新进入游戏。"
+                                "请关闭直通和 Root 直改比例，再通过虚拟屏启动游戏。"
                             settings.originalRatio -> "原比例 · 保持屏幕宽高比，仅处理画面。"
                             else -> "在 GL 虚拟屏中实时生效，锐化独立于调色开关。"
                         },

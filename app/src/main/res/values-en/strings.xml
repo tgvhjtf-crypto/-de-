@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">StretchBox</string>
+    <string name="xposed_description">LSP launch adjusts the game aspect ratio and remaps touch coordinates.</string>
+    <string name="language_title">Language</string>
+    <string name="language_hint">Follow the system or choose Simplified Chinese, Traditional Chinese or English.</string>
+    <string name="announcement_title">StretchBox notice</string>
+    <string name="free_notice">StretchBox is free forever. Anyone claiming to sell it on our behalf is scamming you.</string>
+    <string name="free_notice_detail">We do not sell activation codes or upgrades. GPL-3.0 permits paid redistribution under its terms. Third-party service fees are independent of the official app.</string>
+</resources>

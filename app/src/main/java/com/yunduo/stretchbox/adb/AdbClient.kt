@@ -1,5 +1,6 @@
 package com.yunduo.stretchbox.adb
 
+import com.yunduo.stretchbox.i18n.messageForUi
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -92,7 +93,7 @@ object AdbClient {
    if (ok) null else "配对失败，请检查配对码是否过期、地址是否来自配对窗口。"
   } catch (t: Throwable) {
    AppLog.e("Adb", "配对异常", t)
-   "配对出错：${t.javaClass.simpleName}"
+   messageForUi("配对出错：%s", t.javaClass.simpleName)
   }
  }
 
@@ -120,7 +121,7 @@ object AdbClient {
   } catch (t: Throwable) {
    AppLog.e("Adb", "连接 adbd 失败", t)
    return if (t.javaClass.simpleName.contains("Pairing")) "还没有配对，请先点“开始配对”"
-   else "连接失败：" + (t.message ?: t.javaClass.simpleName)
+   else messageForUi("连接失败：") + (t.message ?: t.javaClass.simpleName)
   }
   val apk = ctx.applicationInfo.sourceDir
   val main = AdbMain::class.java.name
@@ -137,7 +138,7 @@ object AdbClient {
    reader.join(6000)
   } catch (t: Throwable) {
    AppLog.e("Adb", "启动服务命令失败", t)
-   return "启动服务失败：" + (t.message ?: t.javaClass.simpleName)
+   return messageForUi("启动服务失败：") + (t.message ?: t.javaClass.simpleName)
   }
   AppLog.i("Adb", "已通过 ADB 启动服务，输出：" + out.toString().ifBlank { "（无）" })
   val end = SystemClock.elapsedRealtime() + 15_000
@@ -145,6 +146,6 @@ object AdbClient {
    if (ServiceClient.adbAlive()) return null
    Thread.sleep(300)
   }
-  return "服务没有回连：" + out.toString().take(200).ifBlank { "（命令无输出）" } + "。请在设置里查看日志"
+  return messageForUi("服务没有回连：") + out.toString().take(200).ifBlank { messageForUi("（命令无输出）") } + messageForUi("。请在设置里查看日志")
  }
 }

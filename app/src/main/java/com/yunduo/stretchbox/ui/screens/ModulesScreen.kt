@@ -1,5 +1,6 @@
 package com.yunduo.stretchbox.ui.screens
 
+import com.yunduo.stretchbox.i18n.messageForUi
 import com.yunduo.stretchbox.i18n.LocalizedToast as Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -155,7 +156,7 @@ fun ModulesScreen(settings: Settings, modifier: Modifier = Modifier) {
        }
        if (m.author.isNotBlank()) {
         Text(
-         "作者：" + m.author,
+         messageForUi("作者：") + m.author,
          style = MaterialTheme.typography.bodySmall,
          color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -191,7 +192,7 @@ fun ModulesScreen(settings: Settings, modifier: Modifier = Modifier) {
           scope.launch {
            withContext(Dispatchers.IO) { ModuleStore.uninstall(ctx, m) }
            modules = ModuleStore.list(ctx)
-           Toast.makeText(ctx, "已卸载：" + m.name, Toast.LENGTH_SHORT).show()
+           Toast.makeText(ctx, messageForUi("已卸载：") + m.name, Toast.LENGTH_SHORT).show()
           }
          },
         ) {
@@ -224,14 +225,14 @@ fun ModulesScreen(settings: Settings, modifier: Modifier = Modifier) {
       FilledTonalButton(
        onClick = {
         Links.copy(ctx, Announcement.XUNLEI_CODE)
-        Toast.makeText(ctx, "提取码 " + Announcement.XUNLEI_CODE + " 已复制", Toast.LENGTH_SHORT).show()
+        Toast.makeText(ctx, messageForUi("提取码 ") + Announcement.XUNLEI_CODE + messageForUi(" 已复制"), Toast.LENGTH_SHORT).show()
         Links.open(ctx, Announcement.URL_XUNLEI)
        },
        modifier = Modifier.weight(1f),
       ) { Text("迅雷网盘") }
      }
      Text(
-      "迅雷提取码：" + Announcement.XUNLEI_CODE + "（点迅雷按钮会自动复制）",
+      messageForUi("迅雷提取码：") + Announcement.XUNLEI_CODE + messageForUi("（点迅雷按钮会自动复制）"),
       style = MaterialTheme.typography.bodySmall,
      )
     }

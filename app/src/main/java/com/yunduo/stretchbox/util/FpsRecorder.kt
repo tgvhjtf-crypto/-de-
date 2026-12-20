@@ -36,14 +36,19 @@ object FpsRecorder {
   val text = "游戏 $pkg\n时长 ${samples.size} 秒\n平均 %.1f · 最低 $mn · 最高 $mx\n5%%低帧 %.1f · 稳定度 $stable%%".format(avg, low)
   ctx.applicationContext.getSharedPreferences("fpsrec", Context.MODE_PRIVATE).edit()
    .putString("last", text)
+   .putString("last_en", ("Game $pkg\nSampled ${samples.size} s\nAverage %.1f · Min $mn · Max $mx" +
+       "\n5%% low %.1f · Stability $stable%%").format(Locale.US, avg, low))
    .putString("series_fps", encode(samples.map { it.toFloat() }))
    .putString("series_temp", encode(temps))
    .apply()
   AppLog.i("FPS", text.replace("\n", " | "))
  }
 
- fun last(ctx: Context): String? =
-  ctx.applicationContext.getSharedPreferences("fpsrec", Context.MODE_PRIVATE).getString("last", null)
+ fun last(ctx: Context): String? {
+  val sp = ctx.applicationContext.getSharedPreferences("fpsrec", Context.MODE_PRIVATE)
+  val key = if (com.yunduo.stretchbox.i18n.AppLanguage.languageTag() == "en") "last_en" else "last"
+  return sp.getString(key, null) ?: sp.getString("last", null)
+ }
 
  /** 上一次游戏的曲线数据（帧率, 电池温度）；没有则 null */
  fun series(ctx: Context): Pair<List<Float>, List<Float>>? {

@@ -1,5 +1,6 @@
 package com.yunduo.stretchbox.ui
 
+import com.yunduo.stretchbox.i18n.messageForUi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -168,7 +169,7 @@ fun AdbConnectionDialog(onDismiss: () -> Unit, onEnter: () -> Unit = {}) {
        try {
         val error = withContext(Dispatchers.IO) {
             runCatching { AdbClient.pair(ctx, enteredCode, pairAddress.trim()) }
-                .getOrElse { "配对异常：${it.javaClass.simpleName}" }
+                .getOrElse { messageForUi("配对异常：%s", it.javaClass.simpleName) }
         }
         code = ""
         msg = error ?: "配对成功。接下来填写无线调试主页面的连接地址，再点「连接并启动」。"
@@ -196,7 +197,7 @@ fun AdbConnectionDialog(onDismiss: () -> Unit, onEnter: () -> Unit = {}) {
       try {
        val err = withContext(Dispatchers.IO) {
         runCatching { AdbClient.connectAndStart(ctx, if (manual) connectAddress.trim() else "") }
-            .getOrElse { "连接异常：${it.javaClass.simpleName}" }
+            .getOrElse { messageForUi("连接异常：%s", it.javaClass.simpleName) }
        }
        if (err == null && ServiceClient.adbAlive()) {
         msg = "ADB 和工具箱服务均已连接"

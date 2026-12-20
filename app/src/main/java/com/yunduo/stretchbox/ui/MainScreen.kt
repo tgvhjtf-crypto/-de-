@@ -15,10 +15,21 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.style.TextOverflow
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.yunduo.stretchbox.ui.glass.LiquidBottomTabs
+import com.yunduo.stretchbox.ui.glass.LiquidBottomTab
+import com.yunduo.stretchbox.ui.glass.LocalBarInset
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
@@ -63,10 +74,6 @@ import com.yunduo.stretchbox.ui.appearance.AppearanceSettingsScreen
 import com.yunduo.stretchbox.ui.appearance.AppearanceStoreHolder
 import com.yunduo.stretchbox.ui.appearance.CrosshairStudioScreen
 import com.yunduo.stretchbox.ui.appearance.GlobalAppearanceBackground
-import com.yunduo.stretchbox.ui.glass.LocalGlassBackdrop
-import com.yunduo.stretchbox.ui.glass.glassBackdropLayer
-import com.yunduo.stretchbox.ui.glass.glassChrome
-import com.yunduo.stretchbox.ui.glass.rememberGlassBackdrop
 import com.yunduo.stretchbox.ui.screens.AdvancedScreen
 import com.yunduo.stretchbox.ui.screens.DisplayScreen
 import com.yunduo.stretchbox.ui.screens.HomeScreen
@@ -131,7 +138,8 @@ fun MainScreen(
     onSwitchMode: () -> Unit = {},
 ) {
     var page by rememberSaveable { mutableStateOf(0) }
-    val wide = LocalConfiguration.current.screenWidthDp >= 600
+    val floating = settings.liquidGlass && android.os.Build.VERSION.SDK_INT >= 33
+    val wide = !floating && LocalConfiguration.current.screenWidthDp >= 600
     val inSub = page >= PAGE_TOOLS
     val tabIndex = when {
         page == PAGE_FILTERS -> 1
@@ -160,32 +168,17 @@ fun MainScreen(
     }
 
     val appearanceConfig = AppearanceStoreHolder.store?.current ?: AppearanceConfig()
-    val glassEnabled = settings.liquidGlass
-    val glassBackdrop = if (glassEnabled) rememberGlassBackdrop() else null
+    val backdrop = if (floating && android.os.Build.VERSION.SDK_INT >= 33) rememberLayerBackdrop() else null
 
-    GlobalAppearanceBackground(
-        config = appearanceConfig,
-        backgroundModifier = Modifier.glassBackdropLayer(glassBackdrop),
-        glassGradient = glassEnabled && !settings.amoled,
-    ) {
-    CompositionLocalProvider(LocalGlassBackdrop provides glassBackdrop) {
     Scaffold(
-        containerColor = Color.Transparent,
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                modifier = if (glassBackdrop != null) Modifier.glassChrome(
-                    backdrop = glassBackdrop,
-                    shape = RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp),
-                    tint = MaterialTheme.colorScheme.surface.copy(alpha = 0.5f),
-                    blurDp = settings.glassBlur,
-                    lensDp = settings.glassLens * 0.6f,
-                    shine = settings.glassShine,
-                ) else Modifier,
                 title = {
                     Column {
-                        Text(title, fontWeight = FontWeight.SemiBold)
+                        Text(title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
-                            hint,
+                            hint, maxLines = 1, overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -196,7 +189,7 @@ fun MainScreen(
                         IconButton(onClick = {
                             page = if (page == PAGE_FILTERS) 1 else TABS.lastIndex
                         }) {
-                            Icon(Icons.Filled.ArrowBack, contentDescription = com.yunduo.stretchbox.i18n.AppLanguage.text("返回"))
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = com.yunduo.stretchbox.i18n.AppLanguage.text("返回"))
                         }
                     }
                 },
@@ -212,20 +205,27 @@ fun MainScreen(
             )
         },
         bottomBar = {
-            if (!wide) {
-                NavigationBar(
-                    modifier = if (glassBackdrop != null) Modifier
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
-                        .glassChrome(
-                            backdrop = glassBackdrop,
-                            shape = RoundedCornerShape(22.dp),
-                            tint = MaterialTheme.colorScheme.surface.copy(alpha = 0.5f),
-                            blurDp = settings.glassBlur,
-                            lensDp = settings.glassLens * 0.6f,
-                            shine = settings.glassShine,
-                        ) else Modifier,
-                    containerColor = if (glassBackdrop != null) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer,
-                ) {
+            if (backdrop != null && android.os.Build.VERSION.SDK_INT >= 33) {
+                Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.Center) {
+                    LiquidBottomTabs(
+                        selectedTabIndex = tabIndex,
+                        onTabSelected = { page = it },
+                        backdrop = backdrop,
+                        tabsCount = TABS.size,
+                        modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth(),
+                    ) {
+                        TABS.forEachIndexed { index, item ->
+                            LiquidBottomTab(selected = tabIndex == index, onClick = { page = index }) {
+                                TabIcon(item, showDot = index == TABS.lastIndex && hasUpdate)
+                                Text(item.label, style = MaterialTheme.typography.labelMedium,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                }
+            } else if (!wide) {
+                NavigationBar {
                     TABS.forEachIndexed { index, item ->
                         NavigationBarItem(
                             selected = tabIndex == index,
@@ -247,21 +247,21 @@ fun MainScreen(
             }
         },
     ) { inner ->
-        Row(Modifier.fillMaxSize().padding(inner)) {
+        val direction = LocalLayoutDirection.current
+        val padding = if (backdrop == null) inner else PaddingValues(
+            start = inner.calculateStartPadding(direction),
+            top = inner.calculateTopPadding(),
+            end = inner.calculateEndPadding(direction),
+        )
+        // 只采集底栏后面的实际页面。底栏本身是同级节点，避免递归采集。
+        CompositionLocalProvider(LocalBarInset provides if (backdrop == null) 0.dp else inner.calculateBottomPadding()) {
+        GlobalAppearanceBackground(
+            config = appearanceConfig,
+            modifier = Modifier.then(if (backdrop == null) Modifier else Modifier.layerBackdrop(backdrop))
+        ) {
+        Row(Modifier.fillMaxSize().padding(padding)) {
             if (wide) {
-                NavigationRail(
-                    modifier = if (glassBackdrop != null) Modifier
-                        .padding(vertical = 12.dp)
-                        .glassChrome(
-                            backdrop = glassBackdrop,
-                            shape = RoundedCornerShape(topEnd = 22.dp, bottomEnd = 22.dp),
-                            tint = MaterialTheme.colorScheme.surface.copy(alpha = 0.5f),
-                            blurDp = settings.glassBlur,
-                            lensDp = settings.glassLens * 0.6f,
-                            shine = settings.glassShine,
-                        ) else Modifier,
-                    containerColor = if (glassBackdrop != null) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer,
-                ) {
+                NavigationRail(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
                     TABS.forEachIndexed { index, item ->
                         NavigationRailItem(
                             selected = tabIndex == index,

@@ -1,5 +1,6 @@
 package com.yunduo.stretchbox.ui
 
+import com.yunduo.stretchbox.i18n.messageForUi
 import android.app.Activity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -75,7 +76,7 @@ fun UpdateDialog(settings: Settings, currentVersion: String, onDismiss: () -> Un
     modifier = Modifier.verticalScroll(rememberScrollState()),
     verticalArrangement = Arrangement.spacedBy(10.dp),
    ) {
-    Text("当前版本：$currentVersion", style = MaterialTheme.typography.bodyMedium)
+    Text(messageForUi("当前版本：%s", currentVersion), style = MaterialTheme.typography.bodyMedium)
     when {
      r == null -> Row(
       verticalAlignment = Alignment.CenterVertically,
@@ -85,13 +86,13 @@ fun UpdateDialog(settings: Settings, currentVersion: String, onDismiss: () -> Un
       Text("正在检查…", style = MaterialTheme.typography.bodyMedium)
      }
      !r.ok -> Text(
-      "检查失败：${r.error}",
+      messageForUi("检查失败：%s", r.error),
       style = MaterialTheme.typography.bodyMedium,
       color = MaterialTheme.colorScheme.error,
      )
      r.hasNew -> {
       Text(
-       "发现新版本：${r.latest}",
+       messageForUi("发现新版本：%s", r.latest),
        style = MaterialTheme.typography.titleSmall,
        fontWeight = FontWeight.SemiBold,
       )
@@ -105,14 +106,14 @@ fun UpdateDialog(settings: Settings, currentVersion: String, onDismiss: () -> Un
       Text("请只从官方渠道下载安装。", style = MaterialTheme.typography.bodySmall)
       if (forced) {
        Text(
-        "你已累计跳过 $limit 个版本更新，请更新到最新版后再继续使用。",
+        messageForUi("你已累计跳过 %s 个版本更新，请更新到最新版后再继续使用。", limit),
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.error,
        )
       } else {
        val left = limit - settings.updateSkips
        Text(
-        "已跳过 ${settings.updateSkips} 个不同版本，再跳过 $left 个版本将强制更新。",
+        messageForUi("已跳过 %s 个不同版本，再跳过 %s 个版本将强制更新。", settings.updateSkips, left),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.primary,
        )
@@ -125,7 +126,7 @@ fun UpdateDialog(settings: Settings, currentVersion: String, onDismiss: () -> Un
        settings.lastSkippedVersion = ""
        settings.save()
       }
-      Text("已经是最新版本（线上最新：" + r.latest + "）。", style = MaterialTheme.typography.bodyMedium)
+      Text(messageForUi("已经是最新版本（线上最新：%s）。", r.latest), style = MaterialTheme.typography.bodyMedium)
      }
     }
    }

@@ -20,9 +20,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import com.yunduo.stretchbox.ui.glass.AppDialog
-import com.yunduo.stretchbox.ui.glass.LocalGlassBackdrop
-import com.yunduo.stretchbox.ui.glass.LocalGlassEnabled
-import com.yunduo.stretchbox.ui.glass.glassChrome
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -54,7 +51,7 @@ import androidx.core.graphics.drawable.toBitmap
 
 val CardShape = RoundedCornerShape(20.dp)
 
-/** 普通列表使用轻量半透明表面，首页状态卡单独采样背景。 */
+/** 普通卡片使用主题表面。 */
 @Composable
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 fun AppCard(
@@ -65,29 +62,21 @@ fun AppCard(
  content: @Composable ColumnScope.() -> Unit,
 ) {
  val cardShape = CardShape
- val glass = LocalGlassEnabled.current
- val cardModifier = if (glass && containerColor.alpha > 0f) modifier.border(
-  0.75.dp, androidx.compose.ui.graphics.Brush.linearGradient(listOf(
-   Color.White.copy(alpha = 0.38f), MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.22f),
-   Color.White.copy(alpha = 0.15f),
-  )), cardShape,
- ) else modifier
- val cardColor = if (glass) containerColor.copy(alpha = containerColor.alpha * 0.72f) else containerColor
  val cardElevation = 0.dp   // KSU 风格：扁平无阴影，靠圆角和底色区分层级
  if (onClick != null) {
   androidx.compose.material3.ElevatedCard(
    onClick = onClick,
-   modifier = cardModifier,
+   modifier = modifier,
    shape = cardShape,
-   colors = CardDefaults.elevatedCardColors(containerColor = cardColor, contentColor = contentColor),
+   colors = CardDefaults.elevatedCardColors(containerColor = containerColor, contentColor = contentColor),
    elevation = CardDefaults.elevatedCardElevation(defaultElevation = cardElevation),
    content = content,
   )
  } else {
   androidx.compose.material3.ElevatedCard(
-   modifier = cardModifier,
+   modifier = modifier,
    shape = cardShape,
-   colors = CardDefaults.elevatedCardColors(containerColor = cardColor, contentColor = contentColor),
+   colors = CardDefaults.elevatedCardColors(containerColor = containerColor, contentColor = contentColor),
    elevation = CardDefaults.elevatedCardElevation(defaultElevation = cardElevation),
    content = content,
   )
@@ -105,13 +94,9 @@ fun StatusCard(
  onClick: () -> Unit,
  modifier: Modifier = Modifier,
 ) {
- val backdrop = LocalGlassBackdrop.current
- val surface = if (backdrop == null) modifier else modifier.glassChrome(
-  backdrop, CardShape, containerColor.copy(alpha = 0.62f), blurDp = 12f, lensDp = 9f,
- )
  AppCard(
-modifier = surface,
-containerColor = if (backdrop == null) containerColor else Color.Transparent,
+modifier = modifier,
+containerColor = containerColor,
 contentColor = contentColor,
 onClick = onClick,
  ) {

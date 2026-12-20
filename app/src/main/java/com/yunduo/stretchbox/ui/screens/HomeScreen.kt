@@ -1,5 +1,6 @@
 package com.yunduo.stretchbox.ui.screens
 
+import com.yunduo.stretchbox.i18n.messageForUi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import com.yunduo.stretchbox.ui.glass.barInset
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Warning
@@ -66,7 +68,7 @@ fun HomeScreen(
 
  AdaptiveColumn(
  modifier = modifier
-  .verticalScroll(rememberScrollState())
+  .verticalScroll(rememberScrollState()).barInset()
   .padding(horizontal = 16.dp, vertical = 8.dp),
 ) {
 // ---- 状态卡 + 两个数据卡（对应 KernelSU 首页顶部） ----
@@ -85,7 +87,7 @@ val style = if (settings.lspMode) {
   icon = Icons.Filled.CheckCircle,
   title = "工作中",
   subtitle = buildString {
-   append(if (ServiceClient.adbMode) "内置 ADB" else "Shizuku")
+   append(if (ServiceClient.adbMode) com.yunduo.stretchbox.i18n.AppLanguage.text("内置 ADB") else "Shizuku")
    if (shizuku.version > 0) append(" v${shizuku.version}")
    shizuku.mode?.let { append(" · $it") }
   },
@@ -220,7 +222,7 @@ AppCard {
  InfoRow("系统版本", device.androidVersion)
  InfoRow(
   "屏幕",
-  "${device.screenLong}×${device.screenShort} · ${device.densityDpi} dpi · 最高 ${device.maxRefreshRate.roundToInt()} Hz",
+  messageForUi("%s×%s · %s dpi · 最高 %s Hz", device.screenLong, device.screenShort, device.densityDpi, device.maxRefreshRate.roundToInt()),
  )
  Spacer(Modifier.height(4.dp))
 }

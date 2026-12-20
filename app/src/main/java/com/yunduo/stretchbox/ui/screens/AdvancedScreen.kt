@@ -1,10 +1,12 @@
 package com.yunduo.stretchbox.ui.screens
 
+import com.yunduo.stretchbox.i18n.messageForUi
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import com.yunduo.stretchbox.ui.glass.barInset
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
@@ -55,7 +57,7 @@ fun AdvancedScreen(
 
     AdaptiveColumn(
         modifier = modifier
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(rememberScrollState()).barInset()
             .padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
         AppCard {
@@ -63,7 +65,7 @@ fun AdvancedScreen(
             ChipRow(
                 items = com.yunduo.stretchbox.i18n.AppLanguage.choices,
                 isSelected = { com.yunduo.stretchbox.i18n.AppLanguage.mode == it },
-                label = { when (it) { "zh-Hans" -> "简体中文"; "zh-Hant" -> "繁體中文"; else -> "跟随系统" } },
+                label = { when (it) { "en" -> "English"; "zh-Hans" -> "简体中文"; "zh-Hant" -> "繁體中文"; else -> "跟随系统" } },
                 onClick = { com.yunduo.stretchbox.i18n.AppLanguage.select(ctx, it) },
             )
             HintText(com.yunduo.stretchbox.i18n.appString(com.yunduo.stretchbox.R.string.language_hint))
@@ -80,8 +82,8 @@ fun AdvancedScreen(
             )
             ClickRow(
                 title = "立即检查更新",
-                summary = if (settings.updateAvailable.isNotEmpty()) "发现新版本：" + settings.updateAvailable
-                else if (settings.updateSkips > 0) "已跳过 ${settings.updateSkips} 个版本"
+                summary = if (settings.updateAvailable.isNotEmpty()) messageForUi("发现新版本：") + settings.updateAvailable
+                else if (settings.updateSkips > 0) messageForUi("已跳过 %s 个版本", settings.updateSkips)
                 else "联网查看是否有新版本",
                 onClick = { settings.showUpdate = true },
                 badge = settings.updateAvailable.isNotEmpty() || settings.updateSkips > 0,
@@ -141,15 +143,6 @@ fun AdvancedScreen(
                     checked = settings.panelDetails,
                     onCheckedChange = { settings.panelDetails = it; settings.savePanel() },
                 )
-                if (settings.liquidGlass && settings.panelBackgroundUri == null) {
-                    SwitchRow(
-                        title = "定时刷新游戏背景",
-                        summary = "关闭时只在打开面板时取一帧",
-                        supporting = true,
-                        checked = settings.panelSnapMs > 0,
-                        onCheckedChange = { settings.panelSnapMs = if (it) 2000 else 0; settings.savePanel() },
-                    )
-                }
                 SwitchRow(
                     title = "显示侧边把手",
                     summary = "关闭后仍可三击音量键打开面板",
@@ -214,7 +207,7 @@ fun AdvancedScreen(
             SectionTitle("个性化与工具")
             ClickRow(
                 title = "外观与全局背景",
-                summary = "自定义准星图片、应用背景、沉浸透明化",
+                summary = "应用背景与透明度",
                 onClick = onOpenAppearance,
             )
             ClickRow(
@@ -230,7 +223,7 @@ fun AdvancedScreen(
             SectionTitle("帮助与下载")
             ClickRow(
                 title = "使用说明",
-                summary = "快速上手、三种启动方式、画面与帧率怎么用",
+                summary = "快速上手、四种启动方式、画面与帧率怎么用",
                 onClick = { settings.helpIndex = 0; settings.showHelp = true },
             )
             ClickRow(
@@ -303,10 +296,12 @@ fun AdvancedScreen(
                 onCheckedChange = { settings.amoled = it },
             )
             SwitchRow(
-                title = "液态玻璃",
-                summary = "导航、卡片、弹窗和游戏面板共用。关闭后面板切换为纯色玻璃。",
-                checked = settings.liquidGlass,
-                onCheckedChange = { settings.liquidGlass = it; settings.savePanel() },
+                title = "底栏液态玻璃",
+                summary = if (android.os.Build.VERSION.SDK_INT >= 33) "仅底部四个标签使用悬浮玻璃。可点按标签或拖动选中项。"
+                    else "液态玻璃需要 Android 13 或更高版本，本机使用普通底栏。",
+                checked = settings.liquidGlass && android.os.Build.VERSION.SDK_INT >= 33,
+                enabled = android.os.Build.VERSION.SDK_INT >= 33,
+                onCheckedChange = settings::setBarGlass,
                 supporting = true,
             )
             Spacer(Modifier.height(8.dp))
@@ -330,7 +325,7 @@ fun AdvancedScreen(
             )
             ClickRow(
                 title = "签名指纹（核对官方版本）",
-                summary = fingerprint + "（点一下复制，和作者公布的一致才是官方包）",
+                summary = fingerprint + messageForUi("（点一下复制，和作者公布的一致才是官方包）"),
                 onClick = { onCopy(fingerprint) },
             )
             ClickRow(
@@ -340,7 +335,7 @@ fun AdvancedScreen(
             )
             ClickRow(
                 title = "反馈 bug，获取最新版",
-                summary = "QQ 新群：$FEEDBACK_GROUP（点击复制群号）",
+                summary = messageForUi("QQ 新群：%s（点击复制群号）", FEEDBACK_GROUP),
                 onClick = { onCopy(FEEDBACK_GROUP) },
             )
             ClickRow(
@@ -348,7 +343,7 @@ fun AdvancedScreen(
                 summary = "支持开发，感谢你的鼓励",
                 onClick = { settings.showSponsor = true },
             )
-            HintText("本项目以 GPL-3.0 开源：可以自由使用、修改，但分发时必须同样开源并保留版权声明。名称和图标不在授权范围内，二次分发请改名换图标。非官方渠道的付费版本与本项目无关，也不是上面的官方签名。")
+            HintText("本项目按 GPL-3.0 开源，分发时请保留版权声明并按许可证提供对应源码。请勿冒充官方。官方软件永久免费，签名一致也不代表卖家获得官方授权。")
             Spacer(Modifier.height(8.dp))
         }
 

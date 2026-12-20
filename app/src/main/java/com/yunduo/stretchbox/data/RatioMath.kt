@@ -1,5 +1,6 @@
 package com.yunduo.stretchbox.data
 
+import com.yunduo.stretchbox.i18n.messageForUi
 import android.content.Context
 import android.hardware.display.DisplayManager
 import android.os.Handler
@@ -154,7 +155,7 @@ object RatioControl {
     val (c1, o1) = RootShell.run("wm size ${plan.size}")
     AppLog.i("Ratio", "wm size ${plan.size} → exit=$c1 ${o1.ifBlank { "OK" }}")
     if (c1 != 0) {
-     toast(ctx, "修改比例失败（退出码 $c1）：" + o1.take(100))
+     toast(ctx, messageForUi("修改比例失败（退出码 %s）：", c1) + o1.take(100))
      return@thread
     }
     // 看守：等游戏进程出现（最多 60 秒）再等它退出，然后自动恢复系统比例
@@ -170,12 +171,12 @@ object RatioControl {
     val (c2, o2) = RootShell.run("${stop}am start --user ${user} --display 0 --activity-exclude-from-recents$clear -n $comp")
     AppLog.i("Launch", "am start（主屏）exit=$c2 输出：" + o2.ifBlank { "（无输出）" })
     if (c2 != 0 || o2.contains("Error", true) || o2.contains("Exception", true)) {
-     toast(ctx, "启动失败：" + o2.take(120))
+     toast(ctx, messageForUi("启动失败：") + o2.take(120))
      RootShell.run("wm size reset")
     }
    } catch (t: Throwable) {
     AppLog.e("Ratio", "直改比例启动失败", t)
-    toast(ctx, "启动失败：${t.message}")
+    toast(ctx, messageForUi("启动失败：%s", t.message))
    }
   }
  }

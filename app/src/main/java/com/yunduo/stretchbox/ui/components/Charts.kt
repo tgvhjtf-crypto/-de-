@@ -1,5 +1,6 @@
 package com.yunduo.stretchbox.ui.components
 
+import com.yunduo.stretchbox.i18n.messageForUi
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -29,7 +30,7 @@ fun LineChart(title: String, values: List<Float>, color: Color, modifier: Modifi
   Row {
    Text(title, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
    Text(
-    "最低 %.1f · 最高 %.1f".format(mn, mx),
+    messageForUi("最低 %.1f · 最高 %.1f", mn, mx),
     style = MaterialTheme.typography.labelMedium,
     color = MaterialTheme.colorScheme.onSurfaceVariant,
    )

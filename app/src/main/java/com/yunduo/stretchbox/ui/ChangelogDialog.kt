@@ -1,5 +1,6 @@
 package com.yunduo.stretchbox.ui
 
+import com.yunduo.stretchbox.i18n.messageForUi
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import com.yunduo.stretchbox.ui.glass.AppDialog
@@ -14,7 +15,7 @@ import androidx.compose.ui.Modifier
 fun ChangelogDialog(version: String, text: String, onDismiss: () -> Unit) {
  AppDialog(
   onDismissRequest = onDismiss,
-  title = { Text("更新日志 · $version") },
+  title = { Text(messageForUi("更新日志 · %s", version)) },
   text = {
    Text(
     text.ifBlank { "暂无更新日志" },

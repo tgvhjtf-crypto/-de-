@@ -1,5 +1,6 @@
 package com.yunduo.stretchbox.ui
 
+import com.yunduo.stretchbox.i18n.messageForUi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -89,7 +90,7 @@ fun AnnouncementDialog(
     }
     if (locked) {
      Text(
-      "请先阅读公告，${left} 秒后可以点“同意”。",
+      messageForUi("请先阅读公告，%s 秒后可以点“同意”。", left),
       style = MaterialTheme.typography.bodySmall,
       color = MaterialTheme.colorScheme.primary,
      )
@@ -100,7 +101,7 @@ fun AnnouncementDialog(
    TextButton(onClick = onAgree, enabled = !locked) {
     Text(
      when {
-      locked -> "同意（${left}）"
+      locked -> messageForUi("同意（%s）", left)
       mustWait -> "我已阅读并同意"
       else -> "知道了"
      },

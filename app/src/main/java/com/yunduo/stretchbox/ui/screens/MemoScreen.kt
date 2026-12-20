@@ -1,5 +1,6 @@
 package com.yunduo.stretchbox.ui.screens
 
+import com.yunduo.stretchbox.i18n.messageForUi
 import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -23,6 +24,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import com.yunduo.stretchbox.ui.glass.barInset
 import com.yunduo.stretchbox.ui.glass.AppDialog
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
@@ -67,14 +69,14 @@ import java.io.File
 
 /** 当前的比例设置，一键填进备忘里 */
 private fun currentRatioText(ctx: Context, s: Settings): String {
- if (s.originalRatio) return "原比例 ｜ 虚拟屏 ${s.widthText}×${s.heightText} dpi ${s.dpiText}"
+ if (s.originalRatio) return messageForUi("原比例 ｜ 虚拟屏 %s×%s dpi %s", s.widthText, s.heightText, s.dpiText)
  val label = RatioMath.PRESETS.getOrNull(s.ratioIdx)?.first ?: "%.2f:1".format(s.ratioCustom)
  val nat = RatioMath.nativeSize(ctx)
  val plan = nat?.let { RatioMath.plan(it.first, it.second, s.ratioValue()) }
  return buildString {
-  append("直改比例 ").append(label)
+  append(messageForUi("直改比例 ")).append(label)
   if (plan != null) append(" → ").append(plan.w).append("×").append(plan.h)
-  append(" ｜ 虚拟屏 ").append(s.widthText).append("×").append(s.heightText)
+  append(messageForUi(" ｜ 虚拟屏 ")).append(s.widthText).append("×").append(s.heightText)
   append(" dpi ").append(s.dpiText)
  }
 }
@@ -107,7 +109,7 @@ fun MemoScreen(settings: Settings, modifier: Modifier = Modifier) {
   AdaptiveColumn(
    modifier = Modifier
     .fillMaxSize()
-    .verticalScroll(rememberScrollState())
+    .verticalScroll(rememberScrollState()).barInset()
     .padding(horizontal = 16.dp, vertical = 8.dp),
   ) {
    AppCard {

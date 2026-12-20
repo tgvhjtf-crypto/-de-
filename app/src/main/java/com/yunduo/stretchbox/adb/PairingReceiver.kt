@@ -1,5 +1,6 @@
 package com.yunduo.stretchbox.adb
 
+import com.yunduo.stretchbox.i18n.messageForUi
 import android.app.RemoteInput
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -21,7 +22,7 @@ class PairingReceiver : BroadcastReceiver() {
      AdbClient.pair(context, code)
     } catch (t: Throwable) {
      AppLog.e("Adb", "配对异常", t)
-     "配对出错：${t.javaClass.simpleName}"
+     messageForUi("配对出错：%s", t.javaClass.simpleName)
     }
     AdbClient.postPairNotification(
      context,

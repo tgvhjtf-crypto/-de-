@@ -12,7 +12,8 @@ import kotlin.math.roundToInt
 enum class RenderPreset(val label: String, val scale: Float, val sharpness: Float) {
     SMOOTH("流畅", 0.8f, 0f),
     BALANCED("均衡", 1f, 0f),
-    QUALITY("画质", 1.25f, 0.35f)
+    QUALITY("画质", 1.25f, 0.35f),
+    DETAIL("轻超采样", 1.10f, 0f)
 }
 
 /**
@@ -64,7 +65,7 @@ class Settings(context: Context) {
  /** 画质增强（锐化）0..1，补偿拉伸缩放带来的发糊 */
  var sharpness by mutableStateOf(0f)
 
- /** 画面预设：0 流畅 / 1 均衡 / 2 画质 */
+ /** 画面预设：0 流畅 / 1 均衡 / 2 画质 / 3 轻超采样 */
  var perfMode by mutableIntStateOf(0)
 
  /** 增强分辨率倍率（1 = 关）与提升帧率模式 */
@@ -73,6 +74,8 @@ class Settings(context: Context) {
 
  /** 直通模式：虚拟屏直接输出到屏幕，由系统缩放，零 GL 重绘；代价是滤镜/锐化/翻转/陀螺仪旋转失效 */
  var directMode by mutableStateOf(false)
+ // 原比例默认继续使用 GL 滤镜，不继承其他比例下的直通选择。
+ var originalDirect by mutableStateOf(false)
 
  /** 启动后在容器内显示实时日志窗口/ 历史日志对话框（仅界面状态） */
  var showLog by mutableStateOf(false)
@@ -90,7 +93,6 @@ class Settings(context: Context) {
  var showLicenses by mutableStateOf(false)
  var showSetup by mutableStateOf(false)
 
- /** 全局液态玻璃：整个界面（底部导航条/卡片）与游戏内控制面板的磨砂+折射效果 */
  var panelBackgroundUri by mutableStateOf<String?>(null)
  var panelBackgroundDim by mutableStateOf(0.28f)
  var liquidGlass by mutableStateOf(false)
@@ -106,13 +108,8 @@ class Settings(context: Context) {
  var panelScale by mutableStateOf(1f)
  var panelCorner by mutableStateOf(24f)
  var panelAlpha by mutableStateOf(0.55f)
- /** 玻璃背后游戏画面的刷新间隔（毫秒，0 = 仅打开时抓一次） */
- var panelSnapMs by mutableStateOf(0)
  /** 陀螺仪倾斜（空间感知） */
  var panelDetails by mutableStateOf(true)
- var glassBlur by mutableStateOf(10f)
- var glassLens by mutableStateOf(14f)
- var glassShine by mutableStateOf(0.16f)
  var panelDamping by mutableStateOf(0.45f)
  var panelTilt by mutableStateOf(false)
  var panelTiltStrength by mutableStateOf(0.6f)
@@ -180,7 +177,10 @@ var runModuleFromShortcut by mutableStateOf(false)
 
  val originalRatio get() = ratioIdx == RatioMath.ORIGINAL_IDX
  val rootDirect get() = ratioMode && !originalRatio
- val effectiveDirect get() = directMode && !originalRatio && !gyroFix
+ var requestedDirect: Boolean
+  get() = if (originalRatio) originalDirect else directMode
+  set(value) { if (originalRatio) originalDirect = value else directMode = value }
+ val effectiveDirect get() = requestedDirect && !gyroFix
 
  fun ratioValue(): Float {
   if (originalRatio) {
@@ -259,6 +259,7 @@ lspIntroSeen = sp.getBoolean("lspIntroSeen", false)
 changelogSeen = sp.getString("chlogSeen", "") ?: ""
 boostFps = sp.getBoolean("boostFps", false)
 directMode = sp.getBoolean("directMode", false)
+originalDirect = sp.getBoolean("originalDirect", false)
 perGame = sp.getBoolean("perGame", true)
 tempAlert = sp.getBoolean("tempAlert", true)
 tempLimit = sp.getFloat("tempLimit", 42f)
@@ -323,6 +324,7 @@ e.putBoolean("lspIntroSeen", lspIntroSeen)
 e.putString("chlogSeen", changelogSeen)
 e.putBoolean("boostFps", boostFps)
 e.putBoolean("directMode", directMode)
+e.putBoolean("originalDirect", originalDirect)
 e.putBoolean("perGame", perGame)
 e.putBoolean("tempAlert", tempAlert)
 e.putFloat("tempLimit", tempLimit)
@@ -351,17 +353,19 @@ com.yunduo.stretchbox.lsp.LspConfig.write(appCtx, this)
   panelScale = sp.getFloat("panelScale", 1f)
   panelCorner = sp.getFloat("panelCorner", 24f)
   panelAlpha = sp.getFloat("panelAlpha", 0.55f)
-  panelSnapMs = sp.getInt("panelSnapMs", 0).let { if (it > 0) it.coerceAtLeast(1000) else 0 }
   panelDetails = sp.getBoolean("panelDetails", true)
-  glassBlur = sp.getFloat("glassBlur", 10f).coerceIn(0f, 22f)
-  glassLens = sp.getFloat("glassLens", 14f).coerceIn(0f, 18f)
-  glassShine = sp.getFloat("glassShine", 0.16f).coerceIn(0f, 0.32f)
   panelDamping = sp.getFloat("panelDamping", 0.45f).coerceIn(0f, 1f)
   panelTilt = sp.getBoolean("panelTilt", false)
   panelTiltStrength = sp.getFloat("panelTiltStrength", 0.6f)
   panelTiltInvX = sp.getBoolean("panelTiltInvX", false)
   panelTiltInvY = sp.getBoolean("panelTiltInvY", false)
   panelAutoCenter = sp.getBoolean("panelAutoCenter", true)
+ }
+
+ /** 底栏属于应用外观，游戏面板保存位置时不能覆盖它。 */
+ fun setBarGlass(enabled: Boolean) {
+  liquidGlass = enabled
+  sp.edit().putBoolean("liquidGlass", enabled).apply()
  }
 
  fun savePanel() {
@@ -374,11 +378,7 @@ com.yunduo.stretchbox.lsp.LspConfig.write(appCtx, this)
   e.putFloat("panelScale", panelScale)
   e.putFloat("panelCorner", panelCorner)
   e.putFloat("panelAlpha", panelAlpha)
-  e.putInt("panelSnapMs", panelSnapMs)
   e.putBoolean("panelDetails", panelDetails)
-  e.putFloat("glassBlur", glassBlur)
-  e.putFloat("glassLens", glassLens)
-  e.putFloat("glassShine", glassShine)
   e.putFloat("panelDamping", panelDamping)
   e.putBoolean("panelTilt", panelTilt)
   e.putFloat("panelTiltStrength", panelTiltStrength)
@@ -387,7 +387,6 @@ com.yunduo.stretchbox.lsp.LspConfig.write(appCtx, this)
   e.putBoolean("panelAutoCenter", panelAutoCenter)
   e.putString("panelBgUri", panelBackgroundUri)
   e.putFloat("panelBgDim", panelBackgroundDim)
-  e.putBoolean("liquidGlass", liquidGlass)
   e.apply()
  }
 
@@ -443,12 +442,11 @@ vibrance = 0f
 shadows = 0f
  }
 
- /** 仅调整采样倍率、锐化和目标刷新率。 */
+ /** 切换画质不覆盖用户选定的刷新率。 */
  fun applyPerfMode(preset: RenderPreset) {
   perfMode = preset.ordinal
   resScale = preset.scale
   sharpness = preset.sharpness
-  refreshHz = 0
  }
 
  // ---------------- 按游戏单独保存配置 ----------------
@@ -469,6 +467,7 @@ writeVisualProfile(e, p)
 e.putFloat(k("resScale"), resScale)
 e.putBoolean(k("boost"), boostFps)
 e.putBoolean(k("direct"), directMode)
+e.putBoolean(k("originalDirect"), originalDirect)
 e.putBoolean(k("ratioMode"), ratioMode)
 e.putInt(k("ratioIdx"), ratioIdx)
 e.putFloat(k("ratioCustom"), ratioCustom)
@@ -502,6 +501,7 @@ sharpness = sp.getFloat(k("sharp"), sharpness)
 resScale = sp.getFloat(k("resScale"), resScale).coerceIn(0.5f, 4f)
 boostFps = sp.getBoolean(k("boost"), boostFps)
 directMode = sp.getBoolean(k("direct"), directMode)
+originalDirect = sp.getBoolean(k("originalDirect"), false)
 ratioMode = sp.getBoolean(k("ratioMode"), ratioMode)
 ratioIdx = sp.getInt(k("ratioIdx"), ratioIdx)
 ratioCustom = sp.getFloat(k("ratioCustom"), ratioCustom)
