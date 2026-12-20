@@ -9,7 +9,6 @@ import de.robv.android.xposed.XC_MethodHook
 import de.robv.android.xposed.XC_MethodHook.MethodHookParam
 import de.robv.android.xposed.XposedBridge
 import de.robv.android.xposed.XposedHelpers
-import java.lang.ref.WeakReference
 
 /**
 * 在游戏进程里改画面缓冲区尺寸：
@@ -21,10 +20,7 @@ import java.lang.ref.WeakReference
 */
 object StretchHooker {
  @Volatile var config: ModuleConfig? = null
- @Volatile private var lastVw = 0
- @Volatile private var lastVh = 0
  @Volatile private var lastTick = 0L
- @Volatile private var lastSv: WeakReference<SurfaceView>? = null
  private val applying = ThreadLocal<Boolean>()
  private val refreshing = java.util.concurrent.atomic.AtomicBoolean(false)
  private val configWorker by lazy {
@@ -51,10 +47,8 @@ object StretchHooker {
     if (applying.get() == true) return
     val c = config ?: return
     if (!c.enabled) return
-    val vw = lastVw
-    val vh = lastVh
-    if (vw <= 0 || vh <= 0) return
-    val t = c.targetSize(vw, vh)
+    val size = GameSurfaces.forHolder(param.thisObject)?.size ?: return
+    val t = c.targetSize(size.width, size.height)
     val rw = param.args[0] as Int
     val rh = param.args[1] as Int
     if (rw == t[0] && rh == t[1]) return
@@ -71,7 +65,12 @@ object StretchHooker {
  private val holderResetHook = object : XC_MethodHook() {
   override fun afterHookedMethod(param: MethodHookParam) {
    try {
-    lastSv?.get()?.let { apply(it) }
+    val sv = GameSurfaces.forHolder(param.thisObject)?.view?.get() ?: return
+    val handler = sv.handler ?: return
+    if (handler.looper === android.os.Looper.myLooper()) apply(sv)
+    else handler.post {
+     try { apply(sv) } catch (t: Throwable) { XposedBridge.log(t) }
+    }
    } catch (t: Throwable) {
     XposedBridge.log(t)
    }
@@ -180,12 +179,9 @@ object StretchHooker {
   val h = sv.height
   if (w <= 0 || h <= 0) return
   val holder = sv.holder ?: return
-  lastVw = w
-  lastVh = h
-  lastSv = WeakReference(sv)
+  GameSurfaces.select(sv) { if (c.touchFix) TouchFix.bind(sv) else null } ?: return
   hookHolder(holder)
   val t = c.targetSize(w, h)
-  updateMapping(w, h, c)
   val f = holder.surfaceFrame
   if (f != null && f.width() == t[0] && f.height() == t[1]) return
   applying.set(true)
@@ -204,21 +200,8 @@ object StretchHooker {
   lastTick = now
   configWorker.execute {
    try {
-    val c = ModuleConfig.load()
-    config = c
-    if (lastVw > 0 && lastVh > 0) updateMapping(lastVw, lastVh, c)
+    config = ModuleConfig.load()
    } finally { refreshing.set(false) }
   }
- }
-
- private fun updateMapping(vw: Int, vh: Int, c: ModuleConfig) {
-  if (!c.touchFix) {
-   TouchFix.setMapping(1f, 1f, 0f, 0f)
-   return
-  }
-  val t = c.targetSize(vw, vh)
-  val sx = t[0].toFloat() / vw * c.touchScale
-  val sy = t[1].toFloat() / vh
-  TouchFix.setMapping(sx, sy, c.offX, c.offY)
  }
 }

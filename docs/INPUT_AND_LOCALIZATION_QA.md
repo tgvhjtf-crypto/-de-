@@ -2,6 +2,12 @@
 
 使用 JDK 21 运行 gradle testDebugUnitTest。Backdrop 的 JVM 类需要 Java 21，应用的 JVM 目标仍为 17。自动测试覆盖多指和历史坐标、窗口偏移、嵌套分发、事件归还、无效映射、端点解析、准星预览、边界、简繁与英文切换、画质上限、横屏方向、刷新率选择和原比例直通偏好。GitHub 构建在生成 APK 前运行同一测试。
 
+## LSP 坐标回归
+
+- Android 14 的 [ViewRootImpl](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-14.0.0_r1/core/java/android/view/ViewRootImpl.java#L6774-L6787) 先分发给原生输入队列，再处理未消费的控件事件。[InputQueue JNI](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-14.0.0_r1/core/jni/android_view_InputQueue.cpp) 会在入队前复制事件及其历史。因此只在分发时替换参数，返回后恢复，Java 接收到原事件时独立换算一次。
+- 记录实际 SurfaceView 尺寸与 holder.surfaceFrame，不能用设置里请求的尺寸替代。以可见画面 200×100、实际缓冲区 150×120 为例，画面内的 (100, 50) 应映射为 (75, 60)。如果窗口里画面左上角是 (30, 20)，则窗口坐标 (130, 70) 也应得到 (75, 60)。
+- 自动测试通过替身提供缓冲区尺寸和队列身份。真机仍需核对厂商系统的输入队列、引擎是否自行缩放以及实际命中位置。开启触摸坐标修正并先重置微调，结束游戏进程后再启动。分别验证标准、高清和自定义，记录系统、游戏版本、比例、是否同步屏幕尺寸及 LSPosed 中 StretchBox 的挂钩状态。若游戏本身已正确换算，可关闭触摸坐标修正后重启对比。
+
 ## 真机待验证
 
 1. LSP 测试四角与中心落点、单指拖动、多指操作和快速抬指，再测试两个横屏方向、窗口边距及重新进入游戏。

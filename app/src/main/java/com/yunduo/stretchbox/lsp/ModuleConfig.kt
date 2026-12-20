@@ -37,7 +37,7 @@ class ModuleConfig(
  }
 
  companion object {
-  private fun clampScale(v: Float): Float = if (v > 0.2f && v <= 3.0f) v else 1.0f
+  private fun clampScale(v: Float): Float = if (v >= 0.2f && v <= 3.0f) v else 1.0f
 
   fun load(): ModuleConfig {
    return try {

@@ -25,8 +25,8 @@ class TouchFixTest {
         val expectedY = floatArrayOf(4.5f, 24.5f)
         val expectedHistoryX = floatArrayOf(65f, 125f)
         val expectedHistoryY = floatArrayOf(2f, 22f)
-        TouchFix.setMapping(2f, 0.5f, 5f, -3f)
-        val mapped = requireNotNull(TouchFix.transformEvent(event))
+        val mapping = TouchMapping.create(2f, 0.5f, 5f, -3f)
+        val mapped = requireNotNull(mapping.transformEvent(event))
         try {
             assertEquals(1, mapped.historySize)
             assertEquals(2, mapped.pointerCount)
@@ -50,26 +50,60 @@ class TouchFixTest {
     @Test fun identityAndInvalidMappingsLeaveEventUnchanged() {
         val event = MotionEvent.obtain(1, 2, MotionEvent.ACTION_DOWN, 8f, 9f, 0)
         try {
-            TouchFix.setMapping(Float.NaN, Float.POSITIVE_INFINITY, Float.NaN, Float.NEGATIVE_INFINITY)
-            assertNull(TouchFix.transformEvent(event))
+            val mapping = TouchMapping.create(Float.NaN, Float.POSITIVE_INFINITY, Float.NaN, Float.NEGATIVE_INFINITY)
+            assertNull(mapping.transformEvent(event))
         } finally { event.recycle() }
     }
-    @Test fun nestedDispatchIsMappedOnceAndRestoresOriginalEvent() {
+    private class Hooks {
         val field = TouchFix::class.java.getDeclaredField("callback").apply { isAccessible = true }
         val hook = field.get(null)
         val paramType = de.robv.android.xposed.XC_MethodHook.MethodHookParam::class.java
         val before = hook.javaClass.getDeclaredMethod("beforeHookedMethod", paramType).apply { isAccessible = true }
         val after = hook.javaClass.getDeclaredMethod("afterHookedMethod", paramType).apply { isAccessible = true }
-        val lastTick = StretchHooker::class.java.getDeclaredField("lastTick").apply { isAccessible = true }
-        lastTick.setLong(null, android.os.SystemClock.uptimeMillis())
-        TouchFix.setMapping(2f, 2f, 0f, 0f)
+        init {
+            val lastTick = StretchHooker::class.java.getDeclaredField("lastTick").apply { isAccessible = true }
+            lastTick.setLong(null, android.os.SystemClock.uptimeMillis())
+            StretchHooker.config = config()
+        }
+    }
+
+    @Test fun nativeCopyDoesNotRescaleTheJavaFallback() = with(Hooks()) {
+        val game = fixture()
+        val original = MotionEvent.obtain(1, 2, MotionEvent.ACTION_DOWN,
+            game.origin[0] + 100f, game.origin[1] + 50f, 0).apply { source = InputDevice.SOURCE_TOUCHSCREEN }
+        val initialX = original.x
+        val initialY = original.y
+        try {
+            val token = Any()
+            for (receiver in listOf(game.queue, game.activity)) {
+                val param = de.robv.android.xposed.XC_MethodHook.MethodHookParam().apply {
+                    thisObject = receiver
+                    args = if (receiver === game.queue) arrayOf(original, token, false, null) else arrayOf(original)
+                }
+                before.invoke(hook, param)
+                val mapped = param.args[0] as MotionEvent
+                assertNotSame(original, mapped)
+                assertEquals(75f, mapped.x, 0.001f)
+                assertEquals(60f, mapped.y, 0.001f)
+                after.invoke(hook, param)
+                assertSame(original, param.args[0])
+                if (receiver === game.queue) assertSame(token, param.args[1])
+                assertEquals(initialX, original.x, 0.001f)
+                assertEquals(initialY, original.y, 0.001f)
+            }
+        } finally { original.recycle() }
+    }
+
+    @Test fun nestedDispatchIsMappedOnceAndRestoresOriginalEvent() = with(Hooks()) {
+        val sv = fixture().surface
+        sv.holder.surfaceFrame.set(0, 0, sv.width * 2, sv.height * 2)
         val original = MotionEvent.obtain(1, 2, MotionEvent.ACTION_DOWN, 8f, 9f, 0).apply { source = InputDevice.SOURCE_TOUCHSCREEN }
-        val outer = de.robv.android.xposed.XC_MethodHook.MethodHookParam().apply { args = arrayOf(original) }
+        val outer = de.robv.android.xposed.XC_MethodHook.MethodHookParam().apply { thisObject = sv; args = arrayOf(original) }
         before.invoke(hook, outer)
         val mapped = outer.args[0] as MotionEvent
         assertNotSame(original, mapped)
         assertEquals(16f, mapped.x, 0.001f)
-        val child = de.robv.android.xposed.XC_MethodHook.MethodHookParam().apply { args = arrayOf(mapped) }
+        val child = de.robv.android.xposed.XC_MethodHook.MethodHookParam().apply { thisObject = sv; args = arrayOf(mapped) }
         before.invoke(hook, child)
         assertSame(mapped, child.args[0])
         after.invoke(hook, child)

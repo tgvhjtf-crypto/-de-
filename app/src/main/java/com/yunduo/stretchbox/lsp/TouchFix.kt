@@ -1,21 +1,20 @@
 package com.yunduo.stretchbox.lsp
 
-import android.graphics.Matrix
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.view.InputDevice
+import android.view.InputEvent
 import android.view.MotionEvent
+import android.view.SurfaceView
+import android.view.View
 import de.robv.android.xposed.XC_MethodHook
 import de.robv.android.xposed.XC_MethodHook.MethodHookParam
 import de.robv.android.xposed.XposedBridge
 import de.robv.android.xposed.XposedHelpers
 
-/** 在分发入口转换已有的局部坐标，保留多指、历史采样、压力和事件时间。 */
 object TouchFix {
-    @Volatile private var installed = false
-    @Volatile private var mapping = Mapping(1f, 1f, 0f, 0f)
-    private class Mapping(val sx: Float, val sy: Float, val ox: Float, val oy: Float) {
-        val matrix = Matrix().apply { setValues(floatArrayOf(sx, 0f, ox, 0f, sy, oy, 0f, 0f, 1f)) }
-        val identity = sx == 1f && sy == 1f && ox == 0f && oy == 0f
-    }
+    private val hooked = HashSet<Class<*>>()
     private data class Dispatch(val original: MotionEvent?, val mapped: MotionEvent?)
     private val dispatches = ThreadLocal.withInitial { java.util.ArrayDeque<Dispatch>() }
 
@@ -25,10 +24,13 @@ object TouchFix {
             val original = param.args.firstOrNull() as? MotionEvent
             var copy: MotionEvent? = null
             try {
-                // View 级备用入口可能嵌套，最外层完成转换即可。
-                if (stack.isEmpty() && original?.isFromSource(InputDevice.SOURCE_CLASS_POINTER) == true) {
+                if (stack.isEmpty() && original?.isFromSource(InputDevice.SOURCE_CLASS_POINTER) == true &&
+                    original.actionMasked in MotionEvent.ACTION_DOWN..MotionEvent.ACTION_POINTER_UP &&
+                    original.actionMasked != MotionEvent.ACTION_OUTSIDE) {
+                    val target = GameSurfaces.forReceiver(param.thisObject) ?: return
                     StretchHooker.tick()
-                    copy = transformEvent(original)
+                    val config = StretchHooker.config ?: return
+                    copy = target.map(param.thisObject, original, config)
                     if (copy != null) param.args[0] = copy
                 }
             } catch (e: Exception) {
@@ -42,8 +44,7 @@ object TouchFix {
         }
 
         override fun afterHookedMethod(param: MethodHookParam) {
-            val stack = requireNotNull(dispatches.get())
-            val frame = stack.poll() ?: return
+            val frame = requireNotNull(dispatches.get()).poll() ?: return
             frame.mapped?.let {
                 param.args[0] = frame.original
                 it.recycle()
@@ -51,33 +52,57 @@ object TouchFix {
         }
     }
 
-    internal fun transformEvent(event: MotionEvent): MotionEvent? {
-        val current = mapping
-        if (current.identity) return null
-        return MotionEvent.obtain(event).apply { transform(current.matrix) }
-    }
+    private var installed = false
 
     @Synchronized
     fun install(cl: ClassLoader) {
         if (installed) return
-        installed = hookOn(cl, "android.view.ViewRootImpl", "dispatchPointerEvent") ||
-            hookOn(cl, "android.app.Activity", "dispatchTouchEvent") ||
-            hookOn(cl, "android.app.Dialog", "dispatchTouchEvent") ||
-            hookOn(cl, "android.view.View", "dispatchPointerEvent")
-        XposedBridge.log("StretchBox: touch fix " + if (installed) "installed" else "unavailable")
+        installed = true
+        // NativeActivity 在 View 分发之前就能消费事件。AOSP 在 sendInputEvent 内同步复制
+        // MotionEvent，返回后可回收副本，未消费时 Java 路径仍从原始事件开始。
+        try {
+            XposedHelpers.findAndHookMethod(
+                "android.view.InputQueue", cl, "sendInputEvent", InputEvent::class.java,
+                Any::class.java, Boolean::class.javaPrimitiveType,
+                "android.view.InputQueue\$FinishedInputEventCallback", callback
+            )
+            XposedBridge.log("StretchBox: native input queue hook installed")
+        } catch (t: Throwable) {
+            XposedBridge.log("StretchBox: native input unavailable (" + t.javaClass.simpleName + ")")
+        }
+        // 不在窗口命中测试前放大坐标，避免高清模式下右侧或底部的按下事件被丢弃。
+        hookJava(View::class.java, "dispatchTouchEvent")
     }
 
-    private fun hookOn(cl: ClassLoader, cls: String, method: String): Boolean = try {
-        XposedHelpers.findAndHookMethod(cls, cl, method, MotionEvent::class.java, callback)
-        true
-    } catch (_: Throwable) { false }
+    /** 新建窗口时只解析一次。不同弹窗或其他窗口的原生队列不能套用这块画面的比例。 */
+    fun bind(sv: SurfaceView): Any? {
+        hookJava(sv.javaClass, "dispatchTouchEvent")
+        var context: Context = sv.context
+        while (context is ContextWrapper && context !is Activity) {
+            val base = context.baseContext ?: break
+            if (base === context) break
+            context = base
+        }
+        if (context is Activity) hookJava(context.javaClass, "onTouchEvent")
+        val parent = sv.rootView.parent ?: return null
+        return try {
+            XposedHelpers.getObjectField(parent, "mInputQueue")
+        } catch (t: Throwable) {
+            XposedBridge.log("StretchBox: cannot identify window input queue (" + t.javaClass.simpleName + ")")
+            null
+        }
+    }
 
-    fun setMapping(sx: Float, sy: Float, ox: Float, oy: Float) {
-        val x = sx.takeIf { it.isFinite() && it > 0f && it < 8f } ?: 1f
-        val y = sy.takeIf { it.isFinite() && it > 0f && it < 8f } ?: 1f
-        val dx = ox.takeIf { it.isFinite() } ?: 0f
-        val dy = oy.takeIf { it.isFinite() } ?: 0f
-        val old = mapping
-        if (old.sx != x || old.sy != y || old.ox != dx || old.oy != dy) mapping = Mapping(x, y, dx, dy)
+    @Synchronized
+    private fun hookJava(type: Class<*>, name: String) {
+        try {
+            val owner = type.getMethod(name, MotionEvent::class.java).declaringClass
+            if (owner in hooked) return
+            XposedHelpers.findAndHookMethod(owner, name, MotionEvent::class.java, callback)
+            hooked.add(owner)
+            XposedBridge.log("StretchBox: hooked " + owner.name + "." + name)
+        } catch (t: Throwable) {
+            XposedBridge.log("StretchBox: " + type.name + "." + name + " not hooked (" + t.javaClass.simpleName + ")")
+        }
     }
 }

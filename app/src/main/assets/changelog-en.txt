@@ -1,3 +1,9 @@
+LSP touch coordinates
+
+• Touches now follow the active game surface and its actual buffer. Native, window and view input use their own coordinates. Smaller video views and other windows no longer take over the main surface’s mapping.
+• Each drag keeps the mapping used at touch-down. Tests cover corners, the center, portrait and landscape, cancellation and multiple windows.
+• Your manual adjustments are preserved. In Display → LSP mode, enable Touch correction and tap Reset touch adjustments. Force-stop and relaunch the game. Device testing is still required.
+
 English, navigation and virtual display response
 
 • Choose English in Settings → Language. System mode follows English, Simplified Chinese or Traditional Chinese.

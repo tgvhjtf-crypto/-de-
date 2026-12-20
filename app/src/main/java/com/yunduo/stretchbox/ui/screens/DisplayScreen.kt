@@ -314,7 +314,7 @@ fun DisplayScreen(settings: Settings, device: DeviceInfo, modifier: Modifier = M
             }
             SwitchRow(
                 title = "触摸坐标修正",
-                summary = "拉伸后点击位置会偏，开启后按拉伸比例换算触摸；下面可以微调偏移和横向缩放。改完设置后，强行停止游戏再启动才完全生效",
+                summary = "按实际游戏画面换算触点。先用默认值测试，仍有偏差再微调。修改后请强行停止游戏再启动。",
                 checked = settings.lspTouch,
                 onCheckedChange = { settings.lspTouch = it },
             )
@@ -340,6 +340,16 @@ fun DisplayScreen(settings: Settings, device: DeviceInfo, modifier: Modifier = M
                     onValueChange = { settings.lspTouchPct = it.roundToInt() },
                     valueRange = 20f..300f,
                 )
+                TextButton(
+                    onClick = {
+                        settings.lspOffX = 0
+                        settings.lspOffY = 0
+                        settings.lspTouchPct = 100
+                        settings.save()
+                    },
+                    enabled = settings.lspOffX != 0 || settings.lspOffY != 0 || settings.lspTouchPct != 100,
+                    modifier = Modifier.padding(horizontal = 8.dp),
+                ) { Text("重置触摸微调") }
             }
             SwitchRow(
                 title = "同步修改屏幕尺寸（实验）",
