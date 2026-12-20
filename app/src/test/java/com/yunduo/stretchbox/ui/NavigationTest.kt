@@ -1,6 +1,7 @@
 package com.yunduo.stretchbox.ui
 
 import android.os.Looper
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
@@ -38,6 +39,8 @@ class NavigationTest {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         val activity = controller.get()
         val settings = Settings(activity)
+        AppLanguage.select(activity, "zh-Hans")
+        settings.setBarGlass(false)
         val service = ShizukuState()
         val device = DeviceInfo.read(activity)
         activity.setContent {
@@ -46,6 +49,12 @@ class NavigationTest {
             }
         }
         val main = shadowOf(Looper.getMainLooper())
+        // Semantics actions are invoked directly, outside Android's input dispatcher.
+        // Publish pending snapshot changes before advancing the paused Robolectric looper.
+        fun advance(ms: Long) {
+            Snapshot.sendApplyNotifications()
+            main.idleFor(Duration.ofMillis(ms))
+        }
         fun tabs(): List<SemanticsNode> {
             val owner = activity.window.decorView.allViews.filterIsInstance<ViewRootForTest>().first()
             val found = mutableListOf<SemanticsNode>()
@@ -57,12 +66,16 @@ class NavigationTest {
             assertEquals(4, found.size)
             return found
         }
-        main.idleFor(Duration.ofMillis(100))
+        advance(100)
         assertEquals(if (wide) 4 else 1, tabs().map { it.boundsInRoot.top }.distinct().size)
+        val plain = tabs().first()
+        assertEquals("首页", plain.config[SemanticsProperties.Text].single().text)
+        val plainLeft = plain.boundsInRoot.left
         AppLanguage.select(activity, "en")
         settings.setBarGlass(true)
-        main.idleFor(Duration.ofMillis(300))
+        advance(300)
         val bar = tabs()
+        if (!wide) assertTrue(bar.first().boundsInRoot.left > plainLeft)
         assertTrue(bar.all { it.boundsInRoot.width > 0 && it.boundsInRoot.height > 0 })
         assertTrue(bar.zipWithNext().all { (a, b) -> a.boundsInRoot.right <= b.boundsInRoot.left })
         assertEquals(1, bar.map { it.boundsInRoot.top }.distinct().size)
@@ -70,12 +83,17 @@ class NavigationTest {
             bar.map { it.config[SemanticsProperties.Text].single().text })
         for (index in listOf(1, 2, 3, 0)) {
             assertTrue(tabs()[index].config[SemanticsActions.OnClick].action!!.invoke())
-            main.idleFor(Duration.ofMillis(400))
-            assertTrue(tabs()[index].config[SemanticsProperties.Selected])
+            advance(400)
+            val actual = tabs()
+            val selected = actual.map { it.config[SemanticsProperties.Selected] }
+            assertEquals("index=$index wide=$wide. Selected tabs $selected",
+                List(4) { it == index }, selected)
         }
         settings.setBarGlass(false)
-        main.idleFor(Duration.ofMillis(100))
+        advance(100)
         assertEquals(if (wide) 4 else 1, tabs().map { it.boundsInRoot.top }.distinct().size)
+        assertEquals(plainLeft, tabs().first().boundsInRoot.left, 0.01f)
         controller.pause().stop().destroy()
+        advance(100)
     }
 }
