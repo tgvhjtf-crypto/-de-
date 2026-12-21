@@ -113,22 +113,32 @@ internal object GameSurfaces {
     private val windows = WeakHashMap<View, GameSurface>()
     private val queues = WeakHashMap<Any, WeakReference<View>>()
 
-    @Synchronized
     fun select(sv: SurfaceView, queue: () -> Any?): GameSurface? {
         if (!sv.visibleForInput()) return null
         val root = sv.rootView
-        val current = windows[root]
+        val current = synchronized(this) { windows[root] }
         val previous = current?.view?.get()
         if (previous === sv) {
             current.updateSize(sv.width, sv.height)
             return current
         }
         if (previous != null && previous.rootView === root && previous.visibleForInput() &&
-            previous.width.toLong() * previous.height > sv.width.toLong() * sv.height) return null
-        current?.queue?.get()?.let { queues.remove(it) }
+            previous.width.toLong() * previous.height >= sv.width.toLong() * sv.height) return null
+        // 安装回调可能触发类加载，不要同时持有触摸事件查询用的锁。
         val input = queue()
-        if (input != null) queues[input] = WeakReference(root)
-        return GameSurface(sv, input).also { windows[root] = it }
+        return synchronized(this) {
+            if (windows[root] !== current) return null
+            current?.queue?.get()?.let { queues.remove(it) }
+            if (input != null) queues[input] = WeakReference(root)
+            GameSurface(sv, input).also { windows[root] = it }
+        }
+    }
+
+    @Synchronized
+    fun release(view: SurfaceView) {
+        val entry = windows.entries.firstOrNull { it.value.view.get() === view } ?: return
+        entry.value.queue.get()?.let { queues.remove(it) }
+        windows.remove(entry.key)
     }
 
     @Synchronized

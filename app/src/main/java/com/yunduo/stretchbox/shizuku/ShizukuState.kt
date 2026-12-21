@@ -29,7 +29,7 @@ class ShizukuState {
  * 重新检测；就绪时顺便绑定服务。
  * 检测里可能要执行 su（会等 Root 授权），所以放到后台线程，不会卡住界面。
  */
- fun refresh(ctx: Context) {
+ fun refresh(ctx: Context, startRoot: Boolean = false) {
   val app = ctx.applicationContext
   if (!refreshing.compareAndSet(false, true)) return
   thread(name = "shizuku-refresh") {
@@ -50,7 +50,7 @@ class ShizukuState {
       when (st) {
        ServiceClient.Status.READY -> ServiceClient.bind(app)
        ServiceClient.Status.ROOT_READY ->
-        if (ServiceClient.service == null) ServiceClient.startRootService(app)
+        if (startRoot && ServiceClient.service == null) ServiceClient.startRootService(app)
        else -> {}
       }
      } catch (t: Throwable) {
@@ -68,7 +68,11 @@ class ShizukuState {
 
  /** 内置无线 ADB 连着时，状态固定显示为工作中 */
  private fun applyAdb() {
-  if (ServiceClient.adbAlive()) {
+  if (ServiceClient.rootMode && ServiceClient.service != null) {
+   status = ServiceClient.Status.ROOT_READY
+   mode = "Root"
+   version = -1
+  } else if (ServiceClient.adbAlive()) {
    status = ServiceClient.Status.READY
    mode = null
    version = -1

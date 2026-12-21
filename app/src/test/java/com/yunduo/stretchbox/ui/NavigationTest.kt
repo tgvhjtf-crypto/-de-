@@ -96,4 +96,57 @@ class NavigationTest {
         controller.pause().stop().destroy()
         advance(100)
     }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h780dp-port")
+    fun choiceOpensSelectsOnceAndCloses() {
+        // Popup checks its screen position each frame. Give the test a finite vsync clock.
+        val paused = org.robolectric.shadows.ShadowChoreographer.isPaused()
+        org.robolectric.shadows.ShadowChoreographer.setPaused(true)
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        try {
+            val activity = controller.get()
+            val ratio = androidx.compose.runtime.mutableStateOf("16:9")
+            var clicks = 0
+            activity.setContent {
+                MaterialTheme {
+                    com.yunduo.stretchbox.ui.components.ChoiceRow(
+                        "Ratio", "Choose aspect ratio", com.yunduo.stretchbox.ui.components.ChoiceIcon.Display,
+                        listOf("16:9", "4:3"), { it == ratio.value }, { it }, { ratio.value = it; clicks++ })
+                }
+            }
+            fun settle() {
+                Snapshot.sendApplyNotifications()
+                repeat(50) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(17)) }
+            }
+            fun nodes(role: Role): List<SemanticsNode> {
+                val result = mutableListOf<SemanticsNode>()
+                fun visit(node: SemanticsNode) {
+                    if (node.config.getOrNull(SemanticsProperties.Role) == role) result.add(node)
+                    else node.children.forEach(::visit)
+                }
+                for (window in android.view.inspector.WindowInspector.getGlobalWindowViews()) {
+                    window.allViews.filterIsInstance<ViewRootForTest>().forEach {
+                        visit(it.semanticsOwner.rootSemanticsNode)
+                    }
+                }
+                return result
+            }
+            settle()
+            assertTrue(nodes(Role.RadioButton).isEmpty())
+            assertTrue(nodes(Role.Button).single().config[SemanticsActions.OnClick].action!!.invoke())
+            settle()
+            val options = nodes(Role.RadioButton)
+            assertEquals(2, options.size)
+            assertTrue(options.first().config[SemanticsProperties.Selected])
+            assertTrue(options.last().config[SemanticsActions.OnClick].action!!.invoke())
+            settle()
+            assertEquals("4:3", ratio.value)
+            assertEquals(1, clicks)
+            assertTrue(nodes(Role.RadioButton).isEmpty())
+        } finally {
+            controller.pause().stop().destroy()
+            org.robolectric.shadows.ShadowChoreographer.setPaused(paused)
+        }
+    }
 }

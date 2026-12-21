@@ -192,6 +192,7 @@ fun AdbConnectionDialog(onDismiss: () -> Unit, onEnter: () -> Unit = {}) {
     }) { Text("通知栏配对") }
     TextButton(enabled = !busy, onClick = {
      busy = true
+     ServiceClient.selectMode(0)
      msg = "正在连接 ADB 并启动工具箱服务…"
      scope.launch {
       try {

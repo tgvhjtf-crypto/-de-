@@ -14,7 +14,6 @@ import android.opengl.GLSurfaceView
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.Surface
@@ -147,6 +146,7 @@ const val EXTRA_GYRO_FIX = "gyroFix"
   if (directMode) "直通（GL FPS 不可测）displayId=$displayId 虚拟屏=${vdHz}Hz 真屏=${display?.refreshRate}Hz 目标=${target}Hz 热状态=$thermal"
   else "帧率=$fps 1%L=$low1 最长新帧间隔=${gap}ms 热状态=$thermal 直通=false displayId=$displayId 虚拟屏=${vdHz}Hz 真屏=${display?.refreshRate}Hz 目标=${target}Hz"
  )
+ touches?.let { AppLog.i("Touch", it.stats()) }
  if (!hzChecked && vdHz > 0f) {
   hzChecked = true
   if (target >= 90 && vdHz < target * 0.9f) {
@@ -384,7 +384,8 @@ FpsRecorder.finish(this)
 AppLog.i("Stretch", "容器关闭")
 AppLog.listener = null
 uiHandler.removeCallbacksAndMessages(null)
-try { touchThread.quitSafely() } catch (_: Throwable) {}
+touches?.close()
+touches = null
 restorePeakRefresh()
 statsMonitor?.stop()
 if (isFinishing) {
@@ -811,49 +812,26 @@ if (got < want - 1f) {
 
  // ---------------- 触摸转发 ----------------
 
- private val touchPropsPool = Array(10) { MotionEvent.PointerProperties() }
- private val touchCoordsPool = Array(10) { MotionEvent.PointerCoords() }
-
- /** 触摸注入走独立线程：每个事件一次 Binder 调用，放主线程会拖慢输入响应 */
- private val touchThread by lazy {
-  android.os.HandlerThread("touch-inject").apply { start() }
- }
- private val touchHandler by lazy { Handler(touchThread.looper) }
+ private val touchMatrix = android.graphics.Matrix()
+ @Volatile private var touches: TouchDispatcher? = null
 
  private fun forwardTouch(v: View, ev: MotionEvent) {
-val svc = ServiceClient.service ?: return
-val id = displayId
-if (id < 0 || v.width == 0 || v.height == 0) return
-
-val lw = if (gyroFix && logicalW > 0) logicalW else vdW
-val lh = if (gyroFix && logicalH > 0) logicalH else vdH
-val sx = lw.toFloat() / v.width
-val sy = lh.toFloat() / v.height
-val n = ev.pointerCount.coerceAtMost(10)
-for (i in 0 until n) {
- ev.getPointerProperties(i, touchPropsPool[i])
- ev.getPointerCoords(i, touchCoordsPool[i])
- touchCoordsPool[i].x = (if (flipH) v.width - touchCoordsPool[i].x else touchCoordsPool[i].x) * sx
- touchCoordsPool[i].y = (if (flipV) v.height - touchCoordsPool[i].y else touchCoordsPool[i].y) * sy
-}
-val out = MotionEvent.obtain(
- ev.downTime, ev.eventTime, ev.action, n, touchPropsPool, touchCoordsPool,
- ev.metaState, ev.buttonState, 1f, 1f, ev.deviceId, ev.edgeFlags,
- InputDevice.SOURCE_TOUCHSCREEN, ev.flags
-)
- touchHandler.post {
-   try {
-    val t0 = android.os.SystemClock.elapsedRealtimeNanos()
-    svc.injectTouch(id, out)
-    val dt = (android.os.SystemClock.elapsedRealtimeNanos() - t0) / 1_000_000.0
-    // 只在异常慢时记录，避免高频 ACTION_MOVE 刷爆日志
-    if (dt > 33.0) {
-     AppLog.w("Touch", "注入耗时 ${dt}ms（>33ms，可能有卡顿感）")
-    }
-   } catch (_: Throwable) {} finally {
-    out.recycle()
-   }
-  }
+  val svc = ServiceClient.service ?: return
+  val id = displayId
+  if (id < 0 || v.width <= 0 || v.height <= 0) return
+  val w = if (gyroFix && logicalW > 0) logicalW else vdW
+  val h = if (gyroFix && logicalH > 0) logicalH else vdH
+  if (w <= 0 || h <= 0) return
+  if (ev.actionMasked == MotionEvent.ACTION_DOWN) v.requestUnbufferedDispatch(ev)
+  // 保留历史样本、压力、指针 ID 和时间戳，所有点使用相同的缩放和翻转。
+  touchMatrix.setScale((if (flipH) -w else w).toFloat() / v.width,
+      (if (flipV) -h else h).toFloat() / v.height)
+  if (flipH || flipV) touchMatrix.postTranslate(if (flipH) w.toFloat() else 0f,
+      if (flipV) h.toFloat() else 0f)
+  val dispatcher = touches ?: TouchDispatcher().also { touches = it }
+  val out = MotionEvent.obtain(ev)
+  out.transform(touchMatrix)
+  dispatcher.send(svc, id, out)
  }
 
  private fun sendKey(code: Int) {

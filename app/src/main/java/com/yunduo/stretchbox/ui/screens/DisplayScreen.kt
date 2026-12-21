@@ -34,7 +34,8 @@ import com.yunduo.stretchbox.data.Settings
 import com.yunduo.stretchbox.shizuku.ServiceClient
 import com.yunduo.stretchbox.ui.components.AdaptiveColumn
 import com.yunduo.stretchbox.ui.components.AppCard
-import com.yunduo.stretchbox.ui.components.ChipRow
+import com.yunduo.stretchbox.ui.components.ChoiceRow
+import com.yunduo.stretchbox.ui.components.ChoiceIcon
 import com.yunduo.stretchbox.ui.components.HintText
 import com.yunduo.stretchbox.ui.components.HudOverlayCard
 import com.yunduo.stretchbox.ui.components.NumberField
@@ -75,9 +76,7 @@ fun DisplayScreen(settings: Settings, device: DeviceInfo, modifier: Modifier = M
         }
         // ── 1. 拉伸比例 ────────────────────────────────────────────
         AppCard {
-            SectionTitle("拉伸比例")
-            HintText("只想用滤镜？选「原比例」，关闭直通模式后去「画面滤镜」选择预设。")
-            ChipRow(
+            ChoiceRow("拉伸比例", "选择游戏画面比例", ChoiceIcon.Display,
                 items = listOf(RatioMath.ORIGINAL_IDX to "原比例") + RatioMath.PRESETS.mapIndexed { i, t -> i to t.first } +
                     (RatioMath.CUSTOM_IDX to "自定义"),
                 isSelected = { it.first == settings.ratioIdx },
@@ -94,14 +93,13 @@ fun DisplayScreen(settings: Settings, device: DeviceInfo, modifier: Modifier = M
                 HintText(if (settings.launchMode == 3) "LSP 直启不支持滤镜，请切换到虚拟屏启动。"
                     else if (settings.effectiveDirect) "原比例 · 系统直通，滤镜已暂停。"
                     else messageForUi("原比例 · %s × %s · GL 虚拟屏，不修改系统分辨率。", device.screenLong, device.screenShort))
-            } else HintText(messageForUi("当前 %.2f : 1", settings.ratioValue()))
-            Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(8.dp))
+            }
         }
 
         // ── 2. 虚拟屏分辨率 ───────────────────────────────────────
         AppCard {
-            SectionTitle("虚拟屏分辨率")
-            ChipRow(
+            ChoiceRow("虚拟屏分辨率", "选择画质与性能预设", ChoiceIcon.Settings,
                 items = RenderPreset.entries,
                 isSelected = {
                     kotlin.math.abs(settings.resScale - it.scale) < 0.001f &&
@@ -142,16 +140,14 @@ fun DisplayScreen(settings: Settings, device: DeviceInfo, modifier: Modifier = M
                     r.w, r.h, r.dpi, r.pixelPercent(w, h)))
                 if (r.k + 0.001f < settings.resScale) HintText("已按 4096 像素单边和 830 万总像素上限降低倍率。")
             }
-            HintText("轻超采样请求 1.10×，不加锐化。画质档请求 1.25×。游戏可能自行限制分辨率，发热或跟手变差时请回到均衡。重进虚拟屏生效。")
+            if (settings.resScale > 1.0f) HintText("轻超采样请求 1.10×，不加锐化。画质档请求 1.25×。游戏可能自行限制分辨率，发热或跟手变差时请回到均衡。重进虚拟屏生效。")
             Spacer(Modifier.height(8.dp))
         }
 
         // ── 3. 帧率 ──────────────────────────────────────────────
         AppCard {
-            SectionTitle("帧率")
-            HintText("虚拟屏的目标帧率。「自动」= 跟随真屏最高刷新率；悬浮窗在 GL 模式下显示新画面采样率，直通模式显示屏幕刷新率。")
             val rates = remember(device) { listOf(0) + device.refreshRates.distinct().sorted() }
-            ChipRow(
+            ChoiceRow("帧率", "虚拟屏目标刷新率", ChoiceIcon.Rate,
                 items = rates,
                 isSelected = { it == settings.refreshHz },
                 label = { if (it == 0) "自动（最高）" else "$it Hz" },
@@ -223,13 +219,13 @@ fun DisplayScreen(settings: Settings, device: DeviceInfo, modifier: Modifier = M
             val opts = remember { RefreshRateController.availableOptions(ctx) }
             var nowHz by remember { mutableStateOf(RefreshRateController.currentHz(ctx)) }
             var memcOn by remember { mutableStateOf(false) }
-            SectionTitle("系统屏幕刷新率")
-            HintText("改的是手机真屏的刷新率（需要 Shizuku 或 Root），和上面虚拟屏帧率不是一回事。")
-            HintText(messageForUi("当前真屏 %s Hz", nowHz))
             if (opts.isEmpty()) {
+                SectionTitle("系统屏幕刷新率")
+                HintText(messageForUi("当前真屏 %s Hz", nowHz))
                 HintText("这块屏幕没有 120 / 144 / 165 / 185 Hz 档位")
             } else {
-                ChipRow(
+                ChoiceRow("系统屏幕刷新率", "真屏刷新率，需 Shizuku 或 Root", ChoiceIcon.Rate,
+                    fallback = "$nowHz Hz",
                     items = opts,
                     isSelected = { it == nowHz },
                     label = { "$it Hz" },
@@ -289,9 +285,7 @@ fun DisplayScreen(settings: Settings, device: DeviceInfo, modifier: Modifier = M
 
         // ── 7. LSP 模式 ──────────────────────────────────────────
         if (settings.lspMode) AppCard {
-            SectionTitle("LSP 模式（Xposed 模块）")
-            HintText("比例用最上面的「拉伸比例」，这里只控制 LSP 自己的缩放方式和触摸修正。")
-            ChipRow(
+            ChoiceRow("LSP 缩放方式", "重新启动游戏后生效", ChoiceIcon.Display,
                 items = listOf(0 to "标准（短边不变）", 1 to "高清（长边不变）", 2 to "自定义宽高"),
                 isSelected = { it.first == settings.lspScaleMode },
                 label = { it.second },
@@ -459,6 +453,7 @@ private fun RatioInput(settings: Settings, onCommit: () -> Unit) {
             },
             label = { Text("宽") },
             singleLine = true,
+            shape = androidx.compose.material3.MaterialTheme.shapes.medium,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             modifier = Modifier.weight(1f),
         )
@@ -472,6 +467,7 @@ private fun RatioInput(settings: Settings, onCommit: () -> Unit) {
             },
             label = { Text("高") },
             singleLine = true,
+            shape = androidx.compose.material3.MaterialTheme.shapes.medium,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             modifier = Modifier.weight(1f),
         )

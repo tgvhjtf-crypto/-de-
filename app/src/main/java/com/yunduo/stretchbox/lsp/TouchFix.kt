@@ -28,7 +28,6 @@ object TouchFix {
                     original.actionMasked in MotionEvent.ACTION_DOWN..MotionEvent.ACTION_POINTER_UP &&
                     original.actionMasked != MotionEvent.ACTION_OUTSIDE) {
                     val target = GameSurfaces.forReceiver(param.thisObject) ?: return
-                    StretchHooker.tick()
                     val config = StretchHooker.config ?: return
                     copy = target.map(param.thisObject, original, config)
                     if (copy != null) param.args[0] = copy

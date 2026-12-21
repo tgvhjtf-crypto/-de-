@@ -24,7 +24,7 @@ class XposedEntry : IXposedHookLoadPackage {
 
    val cfg = ModuleConfig.load()
    if (!cfg.enabled) {
-    XposedBridge.log("StretchBox: disabled, skip $pkg")
+    XposedBridge.log("StretchBox: disabled or preferences unavailable, skip $pkg")
     return
    }
    XposedBridge.log("StretchBox: loading $pkg engine=" + detectEngine(lpparam.classLoader))

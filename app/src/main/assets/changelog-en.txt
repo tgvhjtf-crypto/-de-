@@ -1,3 +1,11 @@
+Preview · Launch, input and settings
+
+• Tap a settings row to choose an aspect ratio, rendering preset, refresh rate or theme. The current value stays visible on the right.
+• LSP waits for a valid surface, limits resize retries and reloads settings only when the game process starts. If shared settings are unavailable, the original picture and touch coordinates are preserved. Fully close and restart the game after changing the ratio.
+• Root virtual display launches resume when the service connects. The log updates while open and distinguishes root from ADB.
+• Queued moves from the same gesture can be coalesced without discarding pointer changes. The renderer reuses unchanged filter settings. Logs show peak queue time and merged moves.
+• Cold starts, sustained frame rate, aspect stability and gyro response under thermal load still need device testing.
+
 LSP touch coordinates
 
 • Touches now follow the active game surface and its actual buffer. Native, window and view input use their own coordinates. Smaller video views and other windows no longer take over the main surface’s mapping.

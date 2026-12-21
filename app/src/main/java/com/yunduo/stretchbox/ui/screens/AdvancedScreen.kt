@@ -20,7 +20,8 @@ import com.yunduo.stretchbox.data.DeviceInfo
 import com.yunduo.stretchbox.data.Settings
 import com.yunduo.stretchbox.ui.components.AdaptiveColumn
 import com.yunduo.stretchbox.ui.components.AppCard
-import com.yunduo.stretchbox.ui.components.ChipRow
+import com.yunduo.stretchbox.ui.components.ChoiceRow
+import com.yunduo.stretchbox.ui.components.ChoiceIcon
 import com.yunduo.stretchbox.ui.components.ClickRow
 import com.yunduo.stretchbox.ui.components.HintText
 import com.yunduo.stretchbox.ui.components.HueSwatches
@@ -61,14 +62,13 @@ fun AdvancedScreen(
             .padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
         AppCard {
-            SectionTitle(com.yunduo.stretchbox.i18n.appString(com.yunduo.stretchbox.R.string.language_title))
-            ChipRow(
+            ChoiceRow(com.yunduo.stretchbox.i18n.appString(com.yunduo.stretchbox.R.string.language_title),
+                com.yunduo.stretchbox.i18n.appString(com.yunduo.stretchbox.R.string.language_hint), ChoiceIcon.Language,
                 items = com.yunduo.stretchbox.i18n.AppLanguage.choices,
                 isSelected = { com.yunduo.stretchbox.i18n.AppLanguage.mode == it },
                 label = { when (it) { "en" -> "English"; "zh-Hans" -> "简体中文"; "zh-Hant" -> "繁體中文"; else -> "跟随系统" } },
                 onClick = { com.yunduo.stretchbox.i18n.AppLanguage.select(ctx, it) },
             )
-            HintText(com.yunduo.stretchbox.i18n.appString(com.yunduo.stretchbox.R.string.language_hint))
         }
         // ---------- 1. 更新 ----------
         AppCard {
@@ -251,8 +251,7 @@ fun AdvancedScreen(
 
         // ---------- 6. 外观 ----------
         AppCard {
-            SectionTitle("外观")
-            ChipRow(
+            ChoiceRow("外观", "选择应用主题", ChoiceIcon.Theme,
                 items = listOf(0 to "跟随系统", 1 to "浅色", 2 to "深色"),
                 isSelected = { it.first == settings.themeMode },
                 label = { it.second },

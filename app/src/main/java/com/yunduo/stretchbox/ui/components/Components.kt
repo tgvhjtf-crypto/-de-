@@ -24,7 +24,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
@@ -49,7 +50,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 
-val CardShape = RoundedCornerShape(20.dp)
+val CardShape = RoundedCornerShape(22.dp)
 
 /** 普通卡片使用主题表面。 */
 @Composable
@@ -265,8 +266,12 @@ fun ClickRow(
  /** 右侧显示红点（有新版本等） */
  badge: Boolean = false,
 ) {
- val dot: (@Composable () -> Unit)? = if (badge) {
-  { androidx.compose.material3.Badge() }
+ val dot: (@Composable () -> Unit)? = if (badge || onClick != null) {
+  { Row(verticalAlignment = Alignment.CenterVertically) {
+    if (badge) androidx.compose.material3.Badge()
+    if (onClick != null) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null,
+      tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .7f))
+  } }
  } else null
  ListItem(
   modifier = if (onClick != null) modifier.clickable(onClick = onClick) else modifier,
@@ -304,32 +309,6 @@ Slider(value = value, onValueChange = onValueChange, valueRange = valueRange, st
  }
 }
 
-/** 横向可滚动的单选 Chip 行 */
-@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-@Composable
-
-fun <T> ChipRow(
- items: List<T>,
- isSelected: (T) -> Boolean,
- label: (T) -> String,
- onClick: (T) -> Unit,
- modifier: Modifier = Modifier,
-) {
- androidx.compose.foundation.layout.FlowRow(
-modifier = modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-horizontalArrangement = Arrangement.spacedBy(8.dp),
-verticalArrangement = Arrangement.spacedBy(8.dp),
- ) {
-items.forEach { item ->
- FilterChip(
-  selected = isSelected(item),
-  onClick = { onClick(item) },
-  label = { Text(label(item)) },
- )
-}
- }
-}
-
 @Composable
 fun NumberField(
  label: String,
@@ -343,6 +322,7 @@ onValueChange = { onValueChange(it.filter { c -> c.isDigit() }.take(5)) },
 label = { Text(label) },
 singleLine = true,
 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+shape = MaterialTheme.shapes.medium,
 modifier = modifier,
  )
 }

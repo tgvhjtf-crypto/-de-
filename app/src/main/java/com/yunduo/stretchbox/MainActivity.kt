@@ -90,6 +90,7 @@ enableEdgeToEdge(
 
 com.yunduo.stretchbox.i18n.AppLanguage.initialize(this)
 settings = Settings(this)
+ServiceClient.selectMode(settings.launchMode)
 AppearanceStoreHolder.store = AppearanceStore(applicationContext)
 device = DeviceInfo.read(this)
 settings.syncOriginalSize(device)
@@ -115,7 +116,7 @@ if (android.os.Build.VERSION.SDK_INT >= 33 &&
 Shizuku.addBinderReceivedListenerSticky(binderListener)
 Shizuku.addBinderDeadListener(deadListener)
 Shizuku.addRequestPermissionResultListener(permListener)
-ServiceClient.onConnectionChanged = { runOnUiThread { shizuku.syncBound() } }
+ServiceClient.onConnectionChanged = { runOnUiThread { shizuku.syncBound(); continueRootLaunch() } }
 
 setContent {
  val dark = when (settings.themeMode) {
@@ -256,7 +257,11 @@ setContent {
    )
   }
   if (settings.showLogDialog) {
-   val logText = androidx.compose.runtime.remember { AppLog.readTail(60000) }
+   val logText by androidx.compose.runtime.produceState("") {
+    AppLog.revision.collect {
+     value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { AppLog.readTail(60000) }
+    }
+   }
    val annotatedLog = androidx.compose.runtime.remember(logText) {
        androidx.compose.ui.text.buildAnnotatedString {
            logText.split("\n").forEach { line ->
@@ -271,6 +276,15 @@ setContent {
        }
    }
    val sc = rememberScrollState(Int.MAX_VALUE)
+   androidx.compose.runtime.LaunchedEffect(sc) {
+    var previous = 0
+    androidx.compose.runtime.snapshotFlow { sc.maxValue }.collect { bottom ->
+     if (bottom != Int.MAX_VALUE) {
+      if (sc.value >= previous - 32) sc.scrollTo(bottom)
+      previous = bottom
+     }
+    }
+   }
    AppDialog(
     onDismissRequest = { settings.showLogDialog = false },
     title = { Text("日志") },
@@ -335,6 +349,7 @@ super.onResume()
 settings.reloadPanel()
 settings.reloadVisual()
 refreshShizuku()
+continueRootLaunch()
 // 每次回到应用都检查一次：Root 直改比例后游戏已退出、但比例没被恢复，就自动 wm size reset
 RatioControl.restoreIfStale(this)
  }
@@ -346,6 +361,7 @@ super.onPause()
 
  override fun onDestroy() {
 super.onDestroy()
+clearRootLaunch()
 ServiceClient.onConnectionChanged = null
 Shizuku.removeBinderReceivedListener(binderListener)
 Shizuku.removeBinderDeadListener(deadListener)
@@ -364,12 +380,12 @@ thread {
 }
  }
 
- private fun refreshShizuku() = shizuku.refresh(this)
+ private fun refreshShizuku() = shizuku.refresh(this, settings.launchMode == 2 && !settings.rootDirect)
 
  /** 用户手动点刷新 / 状态卡：马上重新探测 Root，不受 20 秒冷却限制 */
  private fun refreshShizukuManual() {
   ServiceClient.resetRootProbe()
-  shizuku.refresh(this)
+  shizuku.refresh(this, settings.launchMode == 2 && !settings.rootDirect)
  }
 
  /** 用户点了“同意并授权”：记住同意，并明确启动 Root 服务，不再被 Shizuku 状态抢占 */
@@ -388,6 +404,8 @@ if (settings.launchMode == 2 && !settings.rootDirect) {
 
  /** 启动方式选择页点了某一项：记下模式，并做该模式需要的准备（说明只在首次开启时弹） */
  private fun chooseMode(mode: Int) {
+clearRootLaunch()
+ServiceClient.selectMode(mode)
 settings.launchMode = mode
 settings.modeChosen = true
 settings.lspMode = (mode == 3)
@@ -418,13 +436,13 @@ if (settings.launchMode == 0 && !ServiceClient.adbAlive()) { toast("内置 ADB �
 when (ServiceClient.status()) {
  ServiceClient.Status.NO_PERMISSION -> ServiceClient.requestPermission()
  ServiceClient.Status.ROOT_READY -> {
-  // 有 root：启动 root 服务并绑定
+  if (settings.rootDirect || ServiceClient.service != null || ServiceClient.rootStarting) { refreshShizukuManual(); return }
   ServiceClient.startRootService(this)
   AppLog.i("Launch", "root 服务未连接，开始启动 root 服务（失败原因见 RootSvc 日志）")
 toast("正在通过 root 启动服务…")
  }
  ServiceClient.Status.SHIZUKU_NOT_RUNNING ->
-  if (!settings.rootAgreed) settings.showRootDisclaimer = true else refreshShizukuManual()
+  if (settings.launchMode == 2 && !settings.rootAgreed) settings.showRootDisclaimer = true else refreshShizukuManual()
  else -> refreshShizukuManual()
 }
  }
@@ -453,7 +471,42 @@ if (!com.yunduo.stretchbox.lsp.LspStatus.isActive()) {
 com.yunduo.stretchbox.lsp.LspLauncher.launch(this, settings, pkg) { toast(it) }
  }
 
+ private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+ private var waitingForRoot: String? = null
+ private val rootTimeout = Runnable {
+  waitingForRoot = null
+  AppLog.w("Launch", "Root 等待超时，已取消本次进入")
+  toast("Root 连接超时，请检查授权后重试")
+ }
+
+ private fun clearRootLaunch() {
+  mainHandler.removeCallbacks(rootTimeout)
+  waitingForRoot = null
+ }
+
+ private fun continueRootLaunch() {
+  val pkg = waitingForRoot ?: return
+  if (ServiceClient.rootStarting || !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) return
+  clearRootLaunch()
+  if (settings.launchMode == 2 && settings.rootAgreed && !settings.rootDirect && settings.pkg == pkg &&
+      ServiceClient.rootMode && ServiceClient.service != null && !isFinishing) {
+   AppLog.i("Launch", "Root 已就绪，继续进入游戏")
+   start()
+  }
+ }
+
+ override fun onPostResume() {
+  super.onPostResume()
+  continueRootLaunch()
+ }
+
  private fun start() {
+ServiceClient.selectMode(settings.launchMode)
+if (waitingForRoot != null && waitingForRoot == settings.pkg && !settings.rootDirect) {
+ continueRootLaunch()
+ return
+}
+clearRootLaunch()
 if (settings.lspMode || settings.launchMode == 3) {
  if (settings.originalRatio) {
   toast("原比例滤镜需要虚拟屏，请切换到 Shizuku、内置 ADB 或 Root 虚拟屏")
@@ -474,11 +527,8 @@ if (settings.launchMode == 2 && !settings.rootAgreed) {
  return
 }
 if (settings.launchMode != 2 && status != ServiceClient.Status.READY && status != ServiceClient.Status.ROOT_READY) {
- if (!settings.rootAgreed && status == ServiceClient.Status.SHIZUKU_NOT_RUNNING) {
-  settings.showRootDisclaimer = true
-  return
- }
- toast("请先连接并授权 Shizuku，或使用 root")
+ if (status == ServiceClient.Status.NO_PERMISSION) ServiceClient.requestPermission()
+ else toast("请先连接并授权 Shizuku，或使用 root")
  return
 }
 val pkg0 = settings.pkg
@@ -495,9 +545,12 @@ if (settings.launchMode == 2) {
   return
  }
  if (ServiceClient.service == null || !ServiceClient.rootMode) {
+  waitingForRoot = pkg0
+  mainHandler.postDelayed(rootTimeout, 22000)
   ServiceClient.startRootService(this)
-  AppLog.i("Launch", "Root 虚拟屏服务未连接，开始启动 Root 服务")
+  AppLog.i("Launch", "等待 Root 服务就绪")
   toast("正在通过 Root 启动服务…")
+  continueRootLaunch()
   return
  }
 }

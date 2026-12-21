@@ -24,7 +24,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
-import com.yunduo.stretchbox.ui.components.ChipRow
+import com.yunduo.stretchbox.ui.components.ChoiceRow
+import com.yunduo.stretchbox.ui.components.ChoiceIcon
 import com.yunduo.stretchbox.ui.components.SliderRow
 import com.yunduo.stretchbox.ui.components.SwitchRow
 import kotlinx.coroutines.Dispatchers
@@ -108,7 +109,7 @@ fun CrosshairStudioScreen(
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).barInset(),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SwitchRow("显示准星", checked = config.enabled, onCheckedChange = { update(config.copy(enabled = it)) })
-            ChipRow(Reticle.entries, { config.style == it }, { it.label }, { update(config.copy(style = it)) })
+            ChoiceRow("准星样式", "在上方预览效果", ChoiceIcon.Target, Reticle.entries, { config.style == it }, { it.label }, { update(config.copy(style = it)) })
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { editing = !editing }) { Text(if (editing) "锁定位置" else "编辑位置") }
                 OutlinedButton(onClick = { update(config.copy(offsetXDp = 0f, offsetYDp = 0f)) }) { Text("居中") }
@@ -131,7 +132,7 @@ fun CrosshairStudioScreen(
                 { update(config.copy(alpha = it)) }, 0.05f..1f)
             SliderRow("旋转", "${config.rotation.toInt()}°", config.rotation,
                 { update(config.copy(rotation = it)) }, 0f..360f)
-            ChipRow(listOf<Int?>(null, 0xFFFFFFFF.toInt(), 0xFF80FF80.toInt(), 0xFFFF7070.toInt(), 0xFF6CD7FF.toInt()),
+            ChoiceRow("准星颜色", "在上方预览效果", ChoiceIcon.Theme, listOf<Int?>(null, 0xFFFFFFFF.toInt(), 0xFF80FF80.toInt(), 0xFFFF7070.toInt(), 0xFF6CD7FF.toInt()),
                 { config.tint == it }, { when (it) { null -> "原色"; -1 -> "白色"; 0xFF80FF80.toInt() -> "绿色"; 0xFFFF7070.toInt() -> "红色"; else -> "蓝色" } },
                 { update(config.copy(tint = it)) })
             OutlinedButton(enabled = !working, onClick = {

@@ -61,8 +61,6 @@ class TouchFixTest {
         val before = hook.javaClass.getDeclaredMethod("beforeHookedMethod", paramType).apply { isAccessible = true }
         val after = hook.javaClass.getDeclaredMethod("afterHookedMethod", paramType).apply { isAccessible = true }
         init {
-            val lastTick = StretchHooker::class.java.getDeclaredField("lastTick").apply { isAccessible = true }
-            lastTick.setLong(null, android.os.SystemClock.uptimeMillis())
             StretchHooker.config = config()
         }
     }

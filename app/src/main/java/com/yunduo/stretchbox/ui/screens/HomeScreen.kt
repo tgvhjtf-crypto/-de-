@@ -104,14 +104,23 @@ val style = if (settings.lspMode) {
  ServiceClient.Status.ROOT_READY -> StatusStyle(
   icon = Icons.Filled.CheckCircle,
   title = "Root 可用",
-  subtitle = "点击通过 root 启动服务",
+  subtitle = when {
+   settings.rootDirect -> "Root 直改比例"
+   shizuku.serviceBound -> "Root 虚拟屏已连接"
+   ServiceClient.rootStarting -> "正在通过 Root 启动服务…"
+   else -> "点击通过 root 启动服务"
+  },
   container = colors.primaryContainer,
   content = colors.onPrimaryContainer,
  )
  ServiceClient.Status.SHIZUKU_NOT_RUNNING -> StatusStyle(
   icon = Icons.Filled.Warning,
   title = "未运行",
-  subtitle = "请先在 Shizuku 中启动，点击此处使用 Root，或在“设置”页使用内置无线 ADB",
+  subtitle = when (settings.launchMode) {
+   0 -> "内置 ADB 尚未连接：请切换启动方式，重新完成配对并连接"
+   2 -> "请检查 Root 授权后重试"
+   else -> "请先连接并授权 Shizuku，或使用 root"
+  },
   container = colors.errorContainer,
   content = colors.onErrorContainer,
  )

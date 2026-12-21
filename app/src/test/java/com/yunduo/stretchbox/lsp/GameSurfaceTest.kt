@@ -148,4 +148,16 @@ class GameSurfaceTest {
         assertNull(map(surface, 50f, 100f, cfg = config(enabled = false)))
         assertNull(map(surface, 50f, 100f, cfg = config(touch = false)))
     }
+
+    @Test fun equalSizedOverlayDoesNotReplaceGameUntilSurfaceDestroyed() = with(fixture()) {
+        val overlay = SurfaceView(activity)
+        parent.addView(overlay)
+        overlay.layout(0, 0, surface.width, surface.height)
+        assertNull(GameSurfaces.select(overlay) { null })
+        assertSame(target, GameSurfaces.forReceiver(queue))
+        GameSurfaces.release(surface)
+        assertNull(GameSurfaces.forHolder(surface.holder))
+        assertNull(GameSurfaces.forReceiver(queue))
+        assertNotNull(GameSurfaces.select(overlay) { null })
+    }
 }

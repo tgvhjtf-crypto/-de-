@@ -23,12 +23,13 @@ class StretchRenderer(
  private var surface: Surface? = null
  @Volatile private var view: GLSurfaceView? = null
  private var texId = 0
- private val frameThread = android.os.HandlerThread("game-frames").apply { start() }
+ private val frameThread = android.os.HandlerThread("game-frames", android.os.Process.THREAD_PRIORITY_DISPLAY).apply { start() }
  private val frameHandler = android.os.Handler(frameThread.looper)
  private val pendingFrame = java.util.concurrent.atomic.AtomicBoolean()
  private var hasImage = false
 
  private inner class Pipeline(val id: Int) {
+  var applied: ColorState? = null
   val matrix = GLES20.glGetUniformLocation(id, "uTexMatrix")
   val grade = GLES20.glGetUniformLocation(id, "uGrade")
   val detail = GLES20.glGetUniformLocation(id, "uDetail")
@@ -191,9 +192,12 @@ val pipe = when {
 }
 GLES20.glUseProgram(pipe.id)
 GLES20.glUniformMatrix4fv(pipe.matrix, 1, false, texMatrix, 0)
-// 每次绘制完整绑定当前参数，画面重绘、切换程序和恢复 EGL 均使用同一快照。
-if (pipe.grade >= 0) GLES20.glUniform4f(pipe.grade, cs.gain, cs.gray, cs.offset, cs.warm)
-if (pipe.detail >= 0) GLES20.glUniform3f(pipe.detail, cs.v, cs.sh, cs.sharp)
+// uniform 属于程序，EGL 重建时 Pipeline 随之重建。纹理矩阵仍逐帧更新。
+if (pipe.applied !== cs) {
+ if (pipe.grade >= 0) GLES20.glUniform4f(pipe.grade, cs.gain, cs.gray, cs.offset, cs.warm)
+ if (pipe.detail >= 0) GLES20.glUniform3f(pipe.detail, cs.v, cs.sh, cs.sharp)
+ pipe.applied = cs
+}
 GLES20.glEnableVertexAttribArray(pipe.pos)
 GLES20.glVertexAttribPointer(pipe.pos, 2, GLES20.GL_FLOAT, false, 0, quad)
 GLES20.glEnableVertexAttribArray(pipe.uv)
@@ -220,6 +224,7 @@ if (timestamp != lastTimestamp && timestamp != 0L) {
  private var fpsT0 = 0L
  private var prevFrameNs = 0L
  private val frameIntervalsMs = FloatArray(120)
+ private val sortedIntervals = FloatArray(frameIntervalsMs.size)
  private var intervalIdx = 0
  private var intervalFilled = 0
 
@@ -275,10 +280,10 @@ if (now - fpsT0 >= 1000) {
  meanFrameMs = (now - fpsT0).toFloat() / fpsCount.coerceAtLeast(1)
  fpsValue = Math.round(fpsCount * 1000f / (now - fpsT0))
  if (intervalFilled > 5) {
-  val copy = frameIntervalsMs.copyOf(intervalFilled)
-  copy.sort()
-  val worstIdx = (copy.size * 0.99f).toInt().coerceIn(0, copy.size - 1)
-  low1FpsValue = Math.round(1000f / copy[worstIdx])
+  frameIntervalsMs.copyInto(sortedIntervals, endIndex = intervalFilled)
+  sortedIntervals.sort(0, intervalFilled)
+  val worstIdx = (intervalFilled * 0.99f).toInt().coerceIn(0, intervalFilled - 1)
+  low1FpsValue = Math.round(1000f / sortedIntervals[worstIdx])
  } else {
   low1FpsValue = fpsValue
  }

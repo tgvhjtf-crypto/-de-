@@ -11,7 +11,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.yunduo.stretchbox.data.Settings
-import com.yunduo.stretchbox.ui.components.ChipRow
+import com.yunduo.stretchbox.ui.components.ChoiceRow
+import com.yunduo.stretchbox.ui.components.ChoiceIcon
 
 /**
  * 监控与工具页：由「设置 → 工具」进入，分 3 组——监控概览 / 工具箱 / 备忘。
@@ -21,7 +22,7 @@ import com.yunduo.stretchbox.ui.components.ChipRow
 fun ToolsScreen(settings: Settings, onCopy: (String) -> Unit, modifier: Modifier = Modifier) {
     var sub by rememberSaveable { mutableIntStateOf(0) }
     Column(modifier) {
-        ChipRow(
+        ChoiceRow("工具", "选择工具分类", ChoiceIcon.Settings,
             items = listOf(0 to "监控概览", 1 to "工具箱", 2 to "备忘"),
             isSelected = { it.first == sub },
             label = { it.second },
