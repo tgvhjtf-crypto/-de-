@@ -55,6 +55,9 @@ import com.yunduo.stretchbox.util.FpsRecorder
 import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.runtime.rememberCoroutineScope
@@ -283,10 +286,13 @@ fun OverviewScreen(
  var live by remember { mutableStateOf(LiveState()) }
  val lastFps = remember { FpsRecorder.last(ctx) }
 
- LaunchedEffect(Unit) {
-  while (true) {
-   live = withContext(Dispatchers.IO) { sampler.sample() }
-   delay(1500)
+ val lifecycle = LocalLifecycleOwner.current.lifecycle
+ LaunchedEffect(lifecycle, sampler) {
+  lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+   while (true) {
+    live = withContext(Dispatchers.IO) { sampler.sample() }
+    delay(1500)
+   }
   }
  }
 

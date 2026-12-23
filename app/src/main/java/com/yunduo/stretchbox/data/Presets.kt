@@ -1,11 +1,12 @@
 package com.yunduo.stretchbox.data
 
-/** values = 明度、对比度、饱和度、色温、第 5 项自然饱和度(Vibrance)、第 6 项暗部提亮(可选 0..1) */
+/** values = 明度、对比度、饱和度、色温、第 5 项自然饱和度(Vibrance)、第 6 项暗部提亮、第 7 项高光压缩(可选 0..1) */
 class ColorFilterPreset(val name: String, val values: FloatArray)
 
 val COLOR_FILTERS = listOf(
  ColorFilterPreset("原色", floatArrayOf(0f, 0f, 0f, 0f, 0f)),
- ColorFilterPreset("数字振动", floatArrayOf(0.02f, 0.12f, 0.30f, -0.10f, 0.55f)),
+ ColorFilterPreset("数字振动", floatArrayOf(0f, 0.16f, 0.12f, -0.04f, 0.65f, 0.09f, 0.12f)),
+ ColorFilterPreset("通透均衡", floatArrayOf(0.03f, 0.24f, 0.04f, -0.05f, 0.30f, 0.27f, 0.24f)),
  ColorFilterPreset("电竞锐目", floatArrayOf(0.06f, 0.22f, 0.15f, -0.30f, 0.30f)),
  ColorFilterPreset("浓艳", floatArrayOf(0f, 0.06f, 0.45f, 0f, 0.40f)),
  ColorFilterPreset("电影感", floatArrayOf(-0.02f, 0.15f, -0.12f, 0.25f, 0f)),
@@ -16,11 +17,11 @@ val COLOR_FILTERS = listOf(
  ColorFilterPreset("柔和", floatArrayOf(0.03f, -0.10f, -0.05f, 0.15f, 0f)),
 
  // ---- FPS 专用（找人、看暗角、压高光；第 6 项是暗部提亮）----
- ColorFilterPreset("FPS·暗部透视", floatArrayOf(0.02f, 0.18f, 0.10f, -0.15f, 0.25f, 0.55f)),
+ ColorFilterPreset("FPS·暗部透视", floatArrayOf(0.02f, 0.18f, 0.08f, -0.09f, 0.25f, 0.55f, 0.16f)),
  ColorFilterPreset("FPS·找人高亮", floatArrayOf(0.05f, 0.30f, 0.25f, 0.05f, 0.55f, 0.35f)),
  ColorFilterPreset("FPS·夜战提亮", floatArrayOf(0.10f, 0.10f, 0.15f, 0.25f, 0.30f, 0.75f)),
  ColorFilterPreset("FPS·冷准星", floatArrayOf(-0.02f, 0.25f, 0.05f, -0.55f, 0.20f, 0.30f)),
- ColorFilterPreset("FPS·压高光（雪地沙漠）", floatArrayOf(-0.06f, 0.12f, -0.10f, 0.15f, 0f, 0.20f)),
+ ColorFilterPreset("FPS·压高光（雪地沙漠）", floatArrayOf(0f, 0.12f, -0.03f, 0.03f, 0.10f, 0.06f, 0.76f)),
  ColorFilterPreset("FPS·久玩护眼", floatArrayOf(-0.05f, 0.05f, -0.25f, 0.30f, 0f, 0.25f)),
 )
 

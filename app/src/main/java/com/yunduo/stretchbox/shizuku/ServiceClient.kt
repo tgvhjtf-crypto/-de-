@@ -23,9 +23,11 @@ object ServiceClient {
 
  /** 上次 root 探测失败的时间；20 秒内不再重复弹 Root 授权 */
  @Volatile private var rootProbeAt = 0L
+ private val rootProbeLock = Any()
+ @Volatile private var rootAttempt = 0L
 
  /** 用户手动刷新 / 刚同意 Root 时调用：下一次检测马上重新探测 */
- fun resetRootProbe() { rootProbeAt = 0L }
+ fun resetRootProbe() { rootProbeAt = 0L; rootAvailable = false }
 
 /** 用户已同意 Root 免责声明；为 false 时本应用不会调用 su，也不会触发 Root 授权弹窗 */
 @Volatile var rootAllowed = false
@@ -60,63 +62,89 @@ private set
  private var args: Shizuku.UserServiceArgs? = null
  private var tagSeq = 0
 
- private val conn = object : ServiceConnection {
+ // 每次绑定独立回调。超时重试后旧连接的断开通知不能再清除新服务。
+ private var conn: ShizukuConnection? = null
+ private val main by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
+ private class ShizukuConnection : ServiceConnection {
   override fun onServiceConnected(name: ComponentName, binder: IBinder) {
-   if (requestedMode != 1) return
-   binding = false
-   val alive = binder.pingBinder()
-   AppLog.i("Svc", "onServiceConnected ping=$alive")
-   if (!alive) return
-   val s = IStretchService.Stub.asInterface(binder)
-   adbMode = false
-   rootMode = false
-   connected(s)
-   onConnectionChanged?.invoke()
+   main.post {
+    if (requestedMode != 1 || conn !== this) return@post
+    binding = false
+    if (!binder.isBinderAlive) {
+     disconnected("回传的服务已失效")
+     return@post
+    }
+    adbMode = false
+    rootMode = false
+    connected(IStretchService.Stub.asInterface(binder))
+    AppLog.i("Svc", "Shizuku 服务已连接")
+    onConnectionChanged?.invoke()
+   }
   }
 
-  override fun onServiceDisconnected(name: ComponentName) {
-   if (requestedMode != 1) return
-   AppLog.w("Svc", "服务连接断开")
-   service = null
-   onConnectionChanged?.invoke()
+  private fun disconnected(reason: String) {
+   main.post {
+    if (conn !== this) return@post
+    binding = false
+    service = null
+    AppLog.w("Svc", reason)
+    onConnectionChanged?.invoke()
+   }
   }
 
-  override fun onBindingDied(name: ComponentName) {
-   if (requestedMode != 1) return
-   AppLog.w("Svc", "服务绑定已失效")
-   binding = false
-   service = null
-   onConnectionChanged?.invoke()
-  }
+  override fun onServiceDisconnected(name: ComponentName) = disconnected("Shizuku 服务断开")
+  override fun onBindingDied(name: ComponentName) = disconnected("Shizuku 绑定失效")
+  override fun onNullBinding(name: ComponentName) = disconnected("Shizuku 返回空服务")
+ }
 
-  override fun onNullBinding(name: ComponentName) {
-   if (requestedMode != 1) return
-   AppLog.w("Svc", "服务返回了空 Binder")
-   binding = false
-   onConnectionChanged?.invoke()
-  }
+ private fun unbindShizuku() {
+  val old = conn ?: return
+  conn = null
+  val previous = args
+  args = null
+  binding = false
+  try { if (previous != null) Shizuku.unbindUserService(previous, old, true) }
+  catch (e: Exception) { AppLog.w("Svc", "解绑失败：$e") }
+ }
+
+ fun shizukuDied() {
+  if (conn == null) return
+  conn = null
+  args = null
+  binding = false
+  service = null
+  onConnectionChanged?.invoke()
  }
 
  @Volatile private var requestedMode = -1
  val rootStarting get() = requestedMode == 2 && binding && rootMode && service == null
 
- /** 切换后忽略旧进程定期送来的 Binder。LSP 只借用已有服务结束旧游戏。 */
- fun selectMode(mode: Int) {
-  if (requestedMode == mode) return
-  requestedMode = mode
-  if (mode == 3 && service != null) return
-  if ((mode == 0 && adbMode) || (mode == 2 && rootMode) ||
-      (mode == 1 && !rootMode && !adbMode)) return
-  if (mode != 1) {
-   try { args?.let { Shizuku.unbindUserService(it, conn, true) } }
-   catch (e: Exception) { AppLog.w("Svc", "解绑失败：$e") }
-   args = null
+ internal val selectedMode get() = requestedMode
+
+ fun readyFor(mode: Int): Boolean {
+  val current = service ?: return false
+  if (requestedMode != mode || !current.asBinder().isBinderAlive) return false
+  return when (mode) {
+   0 -> adbMode && !rootMode
+   1 -> !adbMode && !rootMode
+   2 -> rootAllowed && rootMode
+   else -> false
   }
+ }
+
+ /** 切换时先清除未完成请求，防止旧模式的延迟回调启动另一款游戏。 */
+ @Synchronized fun selectMode(mode: Int) {
+  if (requestedMode == mode) return
+  rootAttempt++
+  requestedMode = mode
+  synchronized(waiters) { waiters.clear() }
+  if (mode == 3 && service?.asBinder()?.isBinderAlive == true) return
+  if (readyFor(mode)) return
+  unbindShizuku()
   service = null
   rootMode = false
   adbMode = false
   binding = false
-  synchronized(waiters) { waiters.clear() }
  }
 
  fun status(): Status = try {
@@ -134,7 +162,9 @@ private set
   if (!rootAllowed) return false
   if (rootAvailable) return true
   if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) return false
-  synchronized(this) {
+  // su 授权可能持续数秒，不能占用模式切换和 Binder 回调的锁。
+  synchronized(rootProbeLock) {
+   if (!rootAllowed || requestedMode != 2) return false
    if (rootAvailable) return true
    val now = android.os.SystemClock.elapsedRealtime()
    if (rootProbeAt != 0L && now - rootProbeAt < 20_000L) return false
@@ -157,9 +187,9 @@ private set
    } catch (_: Throwable) {
     ok = false
    }
-   rootAvailable = ok
-   rootProbeAt = if (ok) 0L else now
-   return ok
+   rootAvailable = ok && rootAllowed
+   rootProbeAt = if (rootAvailable) 0L else now
+   return rootAvailable
   }
  }
 
@@ -187,12 +217,9 @@ try { Shizuku.requestPermission(REQ_CODE) } catch (_: Throwable) {}
 
  fun bind(ctx: Context) {
  if (requestedMode != 1) return
- if (service != null) {
-  return
- }
- if (binding) {
-  return
- }
+ if (readyFor(1) || binding) return
+ service = null
+ unbindShizuku()
  val st = status()
  if (st != Status.READY) {
   AppLog.w("Svc", "bind：状态=$st，不是 READY，跳过")
@@ -205,11 +232,20 @@ try { Shizuku.requestPermission(REQ_CODE) } catch (_: Throwable) {}
   .version(SERVICE_VERSION)
   .tag("p${android.os.Process.myPid()}-$tagSeq")   // 每次进程 / 重绑都换 tag，避开 Shizuku 残留的旧记录
  args = a
+ val connection = ShizukuConnection()
+ conn = connection
  AppLog.i("Svc", "bindUserService 开始（服务版本 $SERVICE_VERSION，Shizuku v${serverVersion()}，${runMode()}，${diag()}）")
  try {
-  Shizuku.bindUserService(a, conn)
+  Shizuku.bindUserService(a, connection)
+  main.postDelayed({
+   if (requestedMode == 1 && conn === connection && binding && service == null) {
+    AppLog.w("Svc", "Shizuku 服务绑定超时")
+    unbindShizuku()
+    onConnectionChanged?.invoke()
+   }
+  }, 6500)
  } catch (t: Throwable) {
-  binding = false
+  unbindShizuku()
   AppLog.e("Svc", "bindUserService 抛出异常", t)
  }
 }
@@ -223,15 +259,10 @@ fun diag(): String = try {
 
 /** 重新绑定：先解绑旧连接，再绑一次 */
 fun rebind(ctx: Context) {
- AppLog.w("Svc", "重新绑定服务")
+ if (requestedMode != 1 || readyFor(1)) return
  tagSeq++
- try {
-  args?.let { Shizuku.unbindUserService(it, conn, true) }
- } catch (t: Throwable) {
-  AppLog.w("Svc", "解绑时出错：$t")
- }
+ unbindShizuku()
  service = null
- binding = false
  bind(ctx)
 }
 
@@ -240,104 +271,93 @@ fun rebind(ctx: Context) {
  * 服务 Binder 通过本应用的 BinderProvider 定向回传（不再注册全局 ServiceManager，
 * 避免第三方应用拿到 root Binder，也避开 SELinux 对自定义系统服务的拦截）。
  */
- fun startRootService(ctx: Context) {
-if (requestedMode != 2) return
-if (!rootAllowed) {
- AppLog.w("RootSvc", "拒绝启动：用户尚未同意 Root 免责声明")
- return
-}
-if (rootMode && service != null) return
-if (binding) return
-// 用户明确切换到 Root 时，先释放旧的 Shizuku / 内置 ADB 服务，避免旧 Binder 抢占。
-if (service != null && !rootMode) {
- val old = service
- try {
-  if (adbMode) old?.destroy()
-  else args?.let { Shizuku.unbindUserService(it, conn, true) }
- } catch (t: Throwable) {
-  AppLog.w("RootSvc", "切换 Root 时释放旧服务失败：$t")
- }
- service = null
- adbMode = false
- binding = false
-}
-rootMode = true
-binding = true
-thread {
- val log = com.yunduo.stretchbox.util.AppLog
- fun fail(reason: String) {
-  if (!rootStarting) return
-  rootMode = false
-  binding = false
-  onConnectionChanged?.invoke()
-  android.os.Handler(android.os.Looper.getMainLooper()).post {
-   com.yunduo.stretchbox.i18n.LocalizedToast.makeText(
-    ctx.applicationContext,
-    "Root 服务启动失败：$reason。可在“画面”页开启“Root 直改比例”，它不依赖这个服务",
-    android.widget.Toast.LENGTH_LONG,
-   ).show()
+ @Synchronized fun startRootService(ctx: Context) {
+  if (requestedMode != 2 || binding || readyFor(2)) return
+  if (!rootAllowed) {
+   AppLog.w("RootSvc", "拒绝启动：用户尚未同意 Root 免责声明")
+   return
   }
- }
- try {
-  val apk = ctx.applicationInfo.sourceDir      // base.apk 路径
-  val pkg = ctx.packageName
-          val cmd = "CLASSPATH=$apk app_process / ${RootMain::class.java.name} $pkg"
-          log.i("RootSvc", "启动 root 服务：su -c \"$cmd\"")
-          val p = ProcessBuilder("su", "-c", cmd).redirectErrorStream(true).start()
-          // 进程成功后需要常驻，不能在超时分支等待 stdout EOF。
-          val output = StringBuffer()
-          thread(name = "root-output", isDaemon = true) {
-           try {
-            p.inputStream.bufferedReader().use { reader ->
-             val buf = CharArray(512)
-             while (true) {
-              val n = reader.read(buf)
-              if (n < 0) break
-              if (output.length < 800) output.append(buf, 0, minOf(n, 800 - output.length))
-             }
-            }
-           } catch (_: java.io.IOException) {}
-          }
-          // root 进程会通过本应用的 BinderProvider 定向回传 Binder（不再注册全局 ServiceManager，
-          // 避免第三方应用拿到 root Binder，也避开 SELinux 对自定义系统服务的拦截）
-          val deadline = android.os.SystemClock.elapsedRealtime() + 20000
-          while (rootStarting && android.os.SystemClock.elapsedRealtime() < deadline) {
-           if (!p.isAlive) {
-            val out = output.toString()
-            log.e("RootSvc", "root 进程已退出 exit=${p.exitValue()} 输出=$out")
-            fail("root 进程启动后立即退出")
-            return@thread
-           }
-           Thread.sleep(200)
-          }
-          if (requestedMode != 2) {
-           if (service == null) p.destroy()
-           return@thread
-          }
-          if (service == null || !rootMode) {
-           val out = output.toString()
-           log.e("RootSvc", "root 服务回传超时（进程存活=${p.isAlive}）输出=$out")
-           try { p.destroy() } catch (_: Throwable) {}
-           fail("root 服务连接超时，多半是系统 SELinux 拦截")
-           return@thread
-          }
-          // onServiceBinder 是唯一的成功通知入口。
-          binding = false
- } catch (t: Throwable) {
-  log.e("RootSvc", "root 服务启动异常", t)
-  fail("启动异常 ${t.javaClass.simpleName}")
- }
-}
+  // selectMode 已清理其他通道，这里只替换失效的服务。
+  service = null
+  rootMode = true
+  binding = true
+  val attempt = ++rootAttempt
+  thread(name = "root-service") {
+   val log = com.yunduo.stretchbox.util.AppLog
+   fun fail(reason: String) {
+    synchronized(ServiceClient) {
+     if (attempt != rootAttempt || !rootStarting) return
+     rootAvailable = false
+     rootMode = false
+     binding = false
+    }
+    onConnectionChanged?.invoke()
+    android.os.Handler(android.os.Looper.getMainLooper()).post {
+     com.yunduo.stretchbox.i18n.LocalizedToast.makeText(
+      ctx.applicationContext,
+      "Root 服务启动失败：$reason。可在“画面”页开启“Root 直改比例”，它不依赖这个服务",
+      android.widget.Toast.LENGTH_LONG,
+     ).show()
+    }
+   }
+   try {
+    val apk = ctx.applicationInfo.sourceDir      // base.apk 路径
+    val pkg = ctx.packageName
+    val cmd = "CLASSPATH='$apk' app_process /system/bin ${RootMain::class.java.name} $pkg"
+    log.i("RootSvc", "启动 root 服务：su -c \"$cmd\"")
+    val p = ProcessBuilder("su", "-c", cmd).redirectErrorStream(true).start()
+    // 进程成功后需要常驻，不能在超时分支等待 stdout EOF。
+    val output = StringBuffer()
+    thread(name = "root-output", isDaemon = true) {
+     try {
+      p.inputStream.bufferedReader().use { reader ->
+       val buf = CharArray(512)
+       while (true) {
+        val n = reader.read(buf)
+        if (n < 0) break
+        if (output.length < 800) output.append(buf, 0, minOf(n, 800 - output.length))
+       }
+      }
+     } catch (_: java.io.IOException) {}
+    }
+    // root 进程会通过本应用的 BinderProvider 定向回传 Binder（不再注册全局 ServiceManager，
+    // 避免第三方应用拿到 root Binder，也避开 SELinux 对自定义系统服务的拦截）
+    val deadline = android.os.SystemClock.elapsedRealtime() + 20000
+    while (attempt == rootAttempt && rootStarting && android.os.SystemClock.elapsedRealtime() < deadline) {
+     if (!p.isAlive) {
+      val out = output.toString()
+      log.e("RootSvc", "root 进程已退出 exit=${p.exitValue()} 输出=$out")
+      fail("root 进程启动后立即退出")
+      return@thread
+     }
+     Thread.sleep(200)
+    }
+    if (attempt != rootAttempt || requestedMode != 2) {
+     if (service == null) p.destroy()
+     return@thread
+    }
+    if (service == null || !rootMode) {
+     val out = output.toString()
+     log.e("RootSvc", "root 服务回传超时（进程存活=${p.isAlive}）输出=$out")
+     try { p.destroy() } catch (_: Throwable) {}
+     fail("root 服务连接超时，多半是系统 SELinux 拦截")
+     return@thread
+    }
+   } catch (t: Throwable) {
+    log.e("RootSvc", "root 服务启动异常", t)
+    fail("启动异常 ${t.javaClass.simpleName}")
+   }
+  }
  }
 
    /** 内置无线 ADB：shell 进程通过 BinderProvider 回传了服务 */
    @Volatile var adbMode = false
     private set
 
-   fun adbAlive(): Boolean = adbMode && (service?.asBinder()?.pingBinder() == true)
+   fun adbAlive(): Boolean = readyFor(0)
 
    /** BinderProvider 收到 shell 进程回传的 Binder；返回 true 表示已接受（或本来就连着同一个） */
-   fun onServiceBinder(binder: IBinder, version: Int, root: Boolean): Boolean {
+   @Synchronized fun onServiceBinder(binder: IBinder, version: Int, root: Boolean): Boolean {
     if (root && (!rootAllowed || requestedMode != 2)) return false
     if (!root && requestedMode != 0) return false
     if (!binder.pingBinder()) return false
@@ -383,6 +403,10 @@ thread {
    waiters.toList().also { waiters.clear() }
   }
   callbacks.forEach { it(s) }
+ }
+
+ fun cancelWait(cb: (IStretchService) -> Unit) {
+  synchronized(waiters) { waiters.remove(cb) }
  }
 
  fun whenReady(cb: (IStretchService) -> Unit) {

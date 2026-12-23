@@ -16,7 +16,7 @@ import kotlin.math.roundToInt
 enum class Brand { XIAOMI, OPLUS, VIVO, HONOR, OTHER }
 
 /**
-* 系统级刷新率 / 插帧(MEMC) 控制，按品牌适配。
+* 系统级刷新率 控制，按品牌适配。
 * 执行命令优先用 Shizuku，没有就用 Root（需用户已同意 Root 声明）。
 * 所有方法都会阻塞，请在子线程调用（currentHz / availableOptions 例外，很快）。
 */
@@ -133,43 +133,7 @@ object RefreshRateController {
   AppLog.i("Refresh", "已恢复系统默认刷新率")
  }
 
- // ================= 插帧 (MEMC)：按品牌 =================
-
- /** 各品牌可能用到的候选键；不同机型/系统版本不一定都存在，所以只写探测到的 */
- private val MEMC_KEYS: Map<Brand, List<String>> = mapOf(
-  Brand.XIAOMI to listOf(
-   "miui_memc", "memc_enable", "display_memc",
-   "miui_motion_smooth", "motion_smooth", "motion_smoothing"
-  ),
-  Brand.OPLUS to listOf(
-   "oplus_memc", "oplus_motion_smooth",
-   "gamecube_frame_interpolation", "global_frame_interpolation",
-   "memc_switch", "memc_main_switch_setting"
-  ),
-  Brand.VIVO to listOf(
-   "memc_enable", "memc_switch", "memc_mode", "game_memc",
-   "motion_smooth", "motion_smoothing"
-  ),
-  Brand.HONOR to listOf(
-   "memc_enable", "memc_switch", "memc_mode",
-   "motion_smooth", "motion_smoothing"
-  ),
-  Brand.OTHER to listOf("memc_enable", "memc_switch", "motion_smooth"),
- )
-
  private val NAMESPACES = listOf("system", "secure", "global")
-
- /** 列出三个命名空间里所有键：键 -> 命名空间 */
- private fun existingKeys(): Map<String, String> {
-  val map = HashMap<String, String>()
-  for (ns in NAMESPACES) {
-   sh("settings list $ns").lineSequence().forEach { line ->
-    val k = line.substringBefore('=', "").trim()
-    if (k.isNotEmpty() && !map.containsKey(k)) map[k] = ns
-   }
-  }
-  return map
- }
 
  private fun findNamespace(key: String): String? {
   for (ns in NAMESPACES) {
@@ -177,25 +141,5 @@ object RefreshRateController {
    if (v.isNotEmpty() && v != "null") return ns
   }
   return null
- }
-
- /** 本机探测到的插帧键（键 -> 命名空间） */
- fun detectMemcKeys(): Map<String, String> {
-  if (!isReady()) return emptyMap()
-  val all = existingKeys()
-  return MEMC_KEYS[detectBrand()].orEmpty().filter { all.containsKey(it) }.associateWith { all.getValue(it) }
- }
-
- /**
- * 开/关插帧，返回实际写入的键数；0 = 本机没探测到插帧开关。
- * 个别键的值可能不是 0/1 而是模式编号：如果开了没效果，
- * 先手动开启插帧，再用 settings get <命名空间> <键> 看原始值，改这里的 value。
- */
- fun setMemc(enabled: Boolean): Int {
-  val found = detectMemcKeys()
-  val value = if (enabled) 1 else 0
-  found.forEach { (key, ns) -> sh("settings put $ns $key $value") }
-  AppLog.i("Refresh", "插帧 ${if (enabled) "开启" else "关闭"}：写入 ${found.size} 个键 ${found.keys}")
-  return found.size
  }
 }

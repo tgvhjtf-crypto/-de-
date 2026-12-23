@@ -59,6 +59,7 @@ object RatioMath {
 }
 
 object RatioControl {
+ private val launching = java.util.concurrent.atomic.AtomicBoolean()
  private val main = Handler(Looper.getMainLooper())
  private val NAME_RE = Regex("^[A-Za-z0-9_.]+$")
 
@@ -96,7 +97,7 @@ object RatioControl {
  fun restoreIfStale(ctx: Context) {
   val sp = ctx.applicationContext.getSharedPreferences("ratio_state", Context.MODE_PRIVATE)
   val pkg = sp.getString("dirtyPkg", null) ?: return
-  if (!ServiceClient.rootAllowed || !NAME_RE.matches(pkg)) return
+  if (launching.get() || !ServiceClient.rootAllowed || !NAME_RE.matches(pkg)) return
   thread {
    val (_, out) = RootShell.run("if pidof $pkg >/dev/null 2>&1; then echo RUNNING; else wm size reset; echo RESET; fi")
    if (out.contains("RESET")) {
@@ -147,23 +148,18 @@ object RatioControl {
   }
   val plan = RatioMath.plan(nat.first, nat.second, settings.ratioValue())
   val force = settings.forceStop
+  if (!launching.compareAndSet(false, true)) return
   // 记下“比例可能被改过”，下次打开应用时如果游戏已不在运行就自动恢复
   ctx.applicationContext.getSharedPreferences("ratio_state", Context.MODE_PRIVATE).edit().putString("dirtyPkg", pkg).apply()
   AppLog.i("Ratio", "Root 直改比例：原生 ${nat.first}x${nat.second} → ${plan.size}（比例 %.3f，先结束进程=$force，入口=$comp）".format(plan.ratio))
   thread {
    try {
-    val (c1, o1) = RootShell.run("wm size ${plan.size}")
+    val (c1, o1) = RootShell.run("wm size ${plan.size}", 20000)
     AppLog.i("Ratio", "wm size ${plan.size} → exit=$c1 ${o1.ifBlank { "OK" }}")
     if (c1 != 0) {
      toast(ctx, messageForUi("修改比例失败（退出码 %s）：", c1) + o1.take(100))
      return@thread
     }
-    // 看守：等游戏进程出现（最多 60 秒）再等它退出，然后自动恢复系统比例
-    val script = "i=0; while ! pidof $pkg >/dev/null 2>&1 && [ \$i -lt 60 ]; do sleep 1; i=\$((i+1)); done; " +
-     "while pidof $pkg >/dev/null 2>&1; do sleep 2; done; wm size reset"
-    val (cw, _) = RootShell.run("nohup sh -c '$script' >/dev/null 2>&1 &", 4000)
-    AppLog.i("Ratio", "已启动恢复看守 exit=$cw")
-
     val user = detectGameUserRoot(pkg)
      if (user != "0") AppLog.i("Ratio", "检测到游戏运行在 user=" + user + "（双开/分身），命令加 --user")
      val stop = if (force) "am force-stop --user " + user + " $pkg; " else ""
@@ -173,11 +169,19 @@ object RatioControl {
     if (c2 != 0 || o2.contains("Error", true) || o2.contains("Exception", true)) {
      toast(ctx, messageForUi("启动失败：") + o2.take(120))
      RootShell.run("wm size reset")
+     return@thread
     }
+    // 等启动成功再看守，否则可能将强制停止旧游戏误判为新游戏退出。
+    // 看守：等游戏进程出现（最多 60 秒）再等它退出，然后自动恢复系统比例
+    val script = "i=0; while ! pidof $pkg >/dev/null 2>&1 && [ \$i -lt 60 ]; do sleep 1; i=\$((i+1)); done; " +
+     "while pidof $pkg >/dev/null 2>&1; do sleep 2; done; wm size reset"
+    val (cw, _) = RootShell.run("nohup sh -c '$script' >/dev/null 2>&1 &", 4000)
+    AppLog.i("Ratio", "已启动恢复看守 exit=$cw")
    } catch (t: Throwable) {
+    RootShell.run("wm size reset")
     AppLog.e("Ratio", "直改比例启动失败", t)
     toast(ctx, messageForUi("启动失败：%s", t.message))
-   }
+   } finally { launching.set(false) }
   }
  }
 }

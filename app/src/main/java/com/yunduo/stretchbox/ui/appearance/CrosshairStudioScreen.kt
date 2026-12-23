@@ -8,10 +8,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import com.yunduo.stretchbox.ui.glass.barInset
+import com.yunduo.stretchbox.ui.components.AppCard
+import com.yunduo.stretchbox.ui.components.CardShape
 import androidx.compose.material3.*
 import com.yunduo.stretchbox.i18n.LocalizedText as Text
 import androidx.compose.runtime.*
@@ -46,7 +44,7 @@ fun CrosshairStudioScreen(
     var original by remember { mutableStateOf<Bitmap?>(null) }
     var result by remember { mutableStateOf<Bitmap?>(null) }
     var working by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf("拖动预览调整位置，修改会自动保存。锁定后游戏中的准星不会拦截触摸。") }
+    var message by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf(true) }
     val density = LocalDensity.current.density
     val manager = context.getSystemService(android.view.WindowManager::class.java)
@@ -82,12 +80,9 @@ fun CrosshairStudioScreen(
         }
     }
 
-    // 预览固定在上方，长参数列表单独滚动。
-    Column(modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        BoxWithConstraints(Modifier.heightIn(max = 240.dp).aspectRatio(screenW / screenH)
-            .clip(RoundedCornerShape(20.dp)).background(Color(0xFF172737))) {
+    com.yunduo.stretchbox.ui.components.PreviewEditor(modifier, preview = {
+        BoxWithConstraints(Modifier.aspectRatio(screenW / screenH)
+            .clip(CardShape).background(Color(0xFF172737))) {
             val scale = maxWidth.value / screenW
             val image = remember(result, original) { (result ?: original)?.asImageBitmap() }
             CrosshairOverlay(config.forPreview(scale).copy(enabled = true), previewImage = image)
@@ -105,14 +100,19 @@ fun CrosshairStudioScreen(
             Text(if (!config.enabled) "预览 · 游戏中显示已关闭" else if (editing) "拖动定位" else "位置已锁定", Modifier.align(Alignment.TopStart).padding(10.dp),
                 color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.labelSmall)
         }
-        }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).barInset(),
-            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    }) {
+        AppCard(Modifier.fillMaxWidth()) {
             SwitchRow("显示准星", checked = config.enabled, onCheckedChange = { update(config.copy(enabled = it)) })
-            ChoiceRow("准星样式", "在上方预览效果", ChoiceIcon.Target, Reticle.entries, { config.style == it }, { it.label }, { update(config.copy(style = it)) })
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { editing = !editing }) { Text(if (editing) "锁定位置" else "编辑位置") }
-                OutlinedButton(onClick = { update(config.copy(offsetXDp = 0f, offsetYDp = 0f)) }) { Text("居中") }
+            ChoiceRow("准星样式", "", ChoiceIcon.Target, Reticle.entries, { config.style == it }, { it.label }, { update(config.copy(style = it)) })
+            ChoiceRow("准星颜色", "", ChoiceIcon.Theme, listOf<Int?>(null, 0xFFFFFFFF.toInt(), 0xFF80FF80.toInt(), 0xFFFF7070.toInt(), 0xFFFFDE71.toInt(), 0xFF6CD7FF.toInt()),
+                { config.tint == it }, { when (it) { null -> "原色"; -1 -> "白色"; 0xFF80FF80.toInt() -> "绿色"; 0xFFFF7070.toInt() -> "红色"; 0xFFFFDE71.toInt() -> "黄"; else -> "蓝色" } },
+                { update(config.copy(tint = it)) })
+        }
+        AppCard(Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(modifier = Modifier.weight(1f), shape = MaterialTheme.shapes.medium, contentPadding = PaddingValues(4.dp), onClick = { editing = !editing }) { Text(if (editing) "锁定位置" else "编辑位置") }
+                OutlinedButton(modifier = Modifier.weight(1f), shape = MaterialTheme.shapes.medium, contentPadding = PaddingValues(4.dp), onClick = { update(config.copy(offsetXDp = 0f, offsetYDp = 0f)) }) { Text("居中") }
             }
             val limitX = ((screenW - config.sizeDp) / 2).coerceAtLeast(1f)
             val limitY = ((screenH - config.sizeDp) / 2).coerceAtLeast(1f)
@@ -120,46 +120,49 @@ fun CrosshairStudioScreen(
                 { update(config.copy(offsetXDp = it)) }, -limitX..limitX)
             SliderRow("垂直位置", "${config.offsetYDp.toInt()} dp", config.offsetYDp,
                 { update(config.copy(offsetYDp = it)) }, -limitY..limitY)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedButton(onClick = { update(config.copy(offsetXDp = config.offsetXDp - 1f)) }) { Text("左 1") }
-                OutlinedButton(onClick = { update(config.copy(offsetXDp = config.offsetXDp + 1f)) }) { Text("右 1") }
-                OutlinedButton(onClick = { update(config.copy(offsetYDp = config.offsetYDp - 1f)) }) { Text("上 1") }
-                OutlinedButton(onClick = { update(config.copy(offsetYDp = config.offsetYDp + 1f)) }) { Text("下 1") }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedButton(modifier = Modifier.weight(1f), shape = MaterialTheme.shapes.medium, contentPadding = PaddingValues(4.dp), onClick = { update(config.copy(offsetXDp = config.offsetXDp - 1f)) }) { Text("左 1") }
+                OutlinedButton(modifier = Modifier.weight(1f), shape = MaterialTheme.shapes.medium, contentPadding = PaddingValues(4.dp), onClick = { update(config.copy(offsetXDp = config.offsetXDp + 1f)) }) { Text("右 1") }
+                OutlinedButton(modifier = Modifier.weight(1f), shape = MaterialTheme.shapes.medium, contentPadding = PaddingValues(4.dp), onClick = { update(config.copy(offsetYDp = config.offsetYDp - 1f)) }) { Text("上 1") }
+                OutlinedButton(modifier = Modifier.weight(1f), shape = MaterialTheme.shapes.medium, contentPadding = PaddingValues(4.dp), onClick = { update(config.copy(offsetYDp = config.offsetYDp + 1f)) }) { Text("下 1") }
             }
+        }
+        AppCard(Modifier.fillMaxWidth()) {
             SliderRow("大小", "${config.sizeDp.toInt()} dp", config.sizeDp,
                 { update(config.copy(sizeDp = it)) }, 6f..150f)
             SliderRow("透明度", "${(config.alpha * 100).toInt()}%", config.alpha,
                 { update(config.copy(alpha = it)) }, 0.05f..1f)
             SliderRow("旋转", "${config.rotation.toInt()}°", config.rotation,
                 { update(config.copy(rotation = it)) }, 0f..360f)
-            ChoiceRow("准星颜色", "在上方预览效果", ChoiceIcon.Theme, listOf<Int?>(null, 0xFFFFFFFF.toInt(), 0xFF80FF80.toInt(), 0xFFFF7070.toInt(), 0xFF6CD7FF.toInt()),
-                { config.tint == it }, { when (it) { null -> "原色"; -1 -> "白色"; 0xFF80FF80.toInt() -> "绿色"; 0xFFFF7070.toInt() -> "红色"; else -> "蓝色" } },
-                { update(config.copy(tint = it)) })
-            OutlinedButton(enabled = !working, onClick = {
-                picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-            }) { Text("导入透明图片") }
-            if (original != null) {
-                OutlinedButton(enabled = !working, onClick = {
-                    scope.launch {
-                        working = true
-                        val cutter = PersonForegroundCutout()
-                        try {
-                            val cut = withContext(Dispatchers.Default) { cutter.process(original!!) }
-                            result = cut
-                            val path = withContext(Dispatchers.IO) { store.saveBitmap(cut, "crosshair_cut_${System.currentTimeMillis()}") }
-                            update(config.copy(imagePath = path, style = Reticle.IMAGE))
-                            message = "人物抠图完成，已应用。"
-                        } catch (e: Exception) { message = messageForUi("抠图失败：%s", e.message ?: messageForUi("未知错误")) }
-                        finally { cutter.close(); working = false }
-                    }
-                }) { Text("人物自动抠图") }
-            }
-            if (working) CircularProgressIndicator()
-            Text(message, style = MaterialTheme.typography.bodySmall)
-            Text("准星显示需要虚拟屏容器。LSP 直启和 Root 直改比例目前不显示准星。",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            TextButton(onClick = { update(CrosshairConfig()); message = "已恢复默认准星，图片文件保留。" }) { Text("重置准星") }
-            Spacer(Modifier.height(16.dp))
         }
+        AppCard(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(shape = MaterialTheme.shapes.medium, enabled = !working, onClick = {
+                    picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                }) { Text("导入透明图片") }
+                if (original != null) {
+                    OutlinedButton(shape = MaterialTheme.shapes.medium, enabled = !working, onClick = {
+                        scope.launch {
+                            working = true
+                            val cutter = PersonForegroundCutout()
+                            try {
+                                val cut = withContext(Dispatchers.Default) { cutter.process(original!!) }
+                                result = cut
+                                val path = withContext(Dispatchers.IO) { store.saveBitmap(cut, "crosshair_cut_${System.currentTimeMillis()}") }
+                                update(config.copy(imagePath = path, style = Reticle.IMAGE))
+                                message = "人物抠图完成，已应用。"
+                            } catch (e: Exception) { message = messageForUi("抠图失败：%s", e.message ?: messageForUi("未知错误")) }
+                            finally { cutter.close(); working = false }
+                        }
+                    }) { Text("人物自动抠图") }
+                }
+                if (working) CircularProgressIndicator()
+                if (message.isNotEmpty()) Text(message, style = MaterialTheme.typography.bodySmall)
+                Text("准星显示需要虚拟屏容器。LSP 直启和 Root 直改比例目前不显示准星。",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                TextButton(enabled = !working, onClick = { original = null; result = null; update(CrosshairConfig()); message = "已恢复默认准星，图片文件保留。" }) { Text("重置准星") }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
     }
 }

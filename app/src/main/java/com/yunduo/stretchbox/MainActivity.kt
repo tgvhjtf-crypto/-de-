@@ -70,7 +70,7 @@ class MainActivity : ComponentActivity() {
   handleModuleIntent(intent)
  }
  private val binderListener = Shizuku.OnBinderReceivedListener { runOnUiThread { refreshShizuku() } }
- private val deadListener = Shizuku.OnBinderDeadListener { runOnUiThread { refreshShizuku() } }
+ private val deadListener = Shizuku.OnBinderDeadListener { runOnUiThread { ServiceClient.shizukuDied(); refreshShizuku() } }
  private val permListener = Shizuku.OnRequestPermissionResultListener { _, _ ->
 runOnUiThread { refreshShizuku() }
  }
@@ -116,7 +116,7 @@ if (android.os.Build.VERSION.SDK_INT >= 33 &&
 Shizuku.addBinderReceivedListenerSticky(binderListener)
 Shizuku.addBinderDeadListener(deadListener)
 Shizuku.addRequestPermissionResultListener(permListener)
-ServiceClient.onConnectionChanged = { runOnUiThread { shizuku.syncBound(); continueRootLaunch() } }
+ServiceClient.onConnectionChanged = { runOnUiThread { shizuku.syncBound(); continuePendingLaunch() } }
 
 setContent {
  val dark = when (settings.themeMode) {
@@ -164,7 +164,8 @@ setContent {
     onRefresh = ::refreshShizukuManual,
     onStart = ::start,
     onCopy = ::copyToClipboard,
-    onSwitchMode = { landing.value = true },
+    onSwitchMode = { clearPendingLaunch(); landing.value = true },
+    onAdbConnected = { chooseMode(0) },
    )
   }
   // 每次启动时（公告关闭后）检查一次更新：有新版本就弹窗；确认已是最新版后清零跳过记录
@@ -349,7 +350,7 @@ super.onResume()
 settings.reloadPanel()
 settings.reloadVisual()
 refreshShizuku()
-continueRootLaunch()
+continuePendingLaunch()
 // 每次回到应用都检查一次：Root 直改比例后游戏已退出、但比例没被恢复，就自动 wm size reset
 RatioControl.restoreIfStale(this)
  }
@@ -361,7 +362,7 @@ super.onPause()
 
  override fun onDestroy() {
 super.onDestroy()
-clearRootLaunch()
+clearPendingLaunch()
 ServiceClient.onConnectionChanged = null
 Shizuku.removeBinderReceivedListener(binderListener)
 Shizuku.removeBinderDeadListener(deadListener)
@@ -404,7 +405,7 @@ if (settings.launchMode == 2 && !settings.rootDirect) {
 
  /** 启动方式选择页点了某一项：记下模式，并做该模式需要的准备（说明只在首次开启时弹） */
  private fun chooseMode(mode: Int) {
-clearRootLaunch()
+clearPendingLaunch()
 ServiceClient.selectMode(mode)
 settings.launchMode = mode
 settings.modeChosen = true
@@ -472,41 +473,68 @@ com.yunduo.stretchbox.lsp.LspLauncher.launch(this, settings, pkg) { toast(it) }
  }
 
  private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
- private var waitingForRoot: String? = null
- private val rootTimeout = Runnable {
-  waitingForRoot = null
-  AppLog.w("Launch", "Root 等待超时，已取消本次进入")
-  toast("Root 连接超时，请检查授权后重试")
- }
-
- private fun clearRootLaunch() {
-  mainHandler.removeCallbacks(rootTimeout)
-  waitingForRoot = null
- }
-
- private fun continueRootLaunch() {
-  val pkg = waitingForRoot ?: return
-  if (ServiceClient.rootStarting || !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) return
-  clearRootLaunch()
-  if (settings.launchMode == 2 && settings.rootAgreed && !settings.rootDirect && settings.pkg == pkg &&
-      ServiceClient.rootMode && ServiceClient.service != null && !isFinishing) {
-   AppLog.i("Launch", "Root 已就绪，继续进入游戏")
-   start()
+ private var pendingGame: String? = null
+ private var pendingMode = -1
+ private var retried = false
+ private val connectionTimeout = object : Runnable {
+  override fun run() {
+   if (pendingGame == null) return
+   if (ServiceClient.readyFor(pendingMode)) {
+    continuePendingLaunch()
+    return
+   }
+   if (pendingMode == 1 && !retried && settings.launchMode == 1 &&
+       ServiceClient.status() == ServiceClient.Status.READY) {
+    retried = true
+    ServiceClient.rebind(this@MainActivity)
+    mainHandler.postDelayed(this, 7000)
+    return
+   }
+   val root = pendingMode == 2
+   clearPendingLaunch()
+   AppLog.w("Launch", "服务等待超时，已取消本次进入")
+   toast(if (root) "Root 连接超时，请检查授权后重试" else "Shizuku 连接超时，请检查服务与授权")
   }
+ }
+
+ private fun clearPendingLaunch() {
+  mainHandler.removeCallbacks(connectionTimeout)
+  pendingGame = null
+  pendingMode = -1
+  retried = false
+ }
+
+ private fun continuePendingLaunch() {
+  val pkg = pendingGame ?: return
+  val mode = pendingMode
+  if (settings.pkg != pkg || settings.launchMode != mode || isFinishing || isDestroyed ||
+      (mode == 2 && (!settings.rootAgreed || settings.rootDirect))) {
+   clearPendingLaunch()
+   return
+  }
+  if (!ServiceClient.readyFor(mode)) {
+   if (mode == 2 && !ServiceClient.rootStarting) clearPendingLaunch()
+   return
+  }
+  if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) return
+  clearPendingLaunch()
+  AppLog.i("Launch", "服务已就绪，继续进入游戏")
+  start()
  }
 
  override fun onPostResume() {
   super.onPostResume()
-  continueRootLaunch()
+  continuePendingLaunch()
  }
 
  private fun start() {
 ServiceClient.selectMode(settings.launchMode)
-if (waitingForRoot != null && waitingForRoot == settings.pkg && !settings.rootDirect) {
- continueRootLaunch()
+if (pendingGame != null && pendingGame == settings.pkg && pendingMode == settings.launchMode &&
+    (pendingMode != 2 || !settings.rootDirect)) {
+ continuePendingLaunch()
  return
 }
-clearRootLaunch()
+clearPendingLaunch()
 if (settings.lspMode || settings.launchMode == 3) {
  if (settings.originalRatio) {
   toast("原比例滤镜需要虚拟屏，请切换到 Shizuku、内置 ADB 或 Root 虚拟屏")
@@ -544,15 +572,25 @@ if (settings.launchMode == 2) {
   RatioControl.launchDirect(this, settings, pkg0)
   return
  }
- if (ServiceClient.service == null || !ServiceClient.rootMode) {
-  waitingForRoot = pkg0
-  mainHandler.postDelayed(rootTimeout, 22000)
+ if (!ServiceClient.readyFor(2)) {
+  pendingGame = pkg0
+  pendingMode = 2
+  mainHandler.postDelayed(connectionTimeout, 22000)
   ServiceClient.startRootService(this)
   AppLog.i("Launch", "等待 Root 服务就绪")
   toast("正在通过 Root 启动服务…")
-  continueRootLaunch()
+  continuePendingLaunch()
   return
  }
+}
+if (settings.launchMode == 1 && !ServiceClient.readyFor(1)) {
+ pendingGame = pkg0
+ pendingMode = 1
+ mainHandler.postDelayed(connectionTimeout, 7000)
+ ServiceClient.bind(this)
+ toast("正在连接 Shizuku…")
+ continuePendingLaunch()
+ return
 }
 val pkg: String = pkg0
 if (settings.originalRatio) settings.syncOriginalSize(DeviceInfo.read(this))

@@ -76,7 +76,7 @@ fun DisplayScreen(settings: Settings, device: DeviceInfo, modifier: Modifier = M
         }
         // ── 1. 拉伸比例 ────────────────────────────────────────────
         AppCard {
-            ChoiceRow("拉伸比例", "选择游戏画面比例", ChoiceIcon.Display,
+            ChoiceRow("拉伸比例", "", ChoiceIcon.Display,
                 items = listOf(RatioMath.ORIGINAL_IDX to "原比例") + RatioMath.PRESETS.mapIndexed { i, t -> i to t.first } +
                     (RatioMath.CUSTOM_IDX to "自定义"),
                 isSelected = { it.first == settings.ratioIdx },
@@ -99,7 +99,7 @@ fun DisplayScreen(settings: Settings, device: DeviceInfo, modifier: Modifier = M
 
         // ── 2. 虚拟屏分辨率 ───────────────────────────────────────
         AppCard {
-            ChoiceRow("虚拟屏分辨率", "选择画质与性能预设", ChoiceIcon.Settings,
+            ChoiceRow("虚拟屏分辨率", "", ChoiceIcon.Settings,
                 items = RenderPreset.entries,
                 isSelected = {
                     kotlin.math.abs(settings.resScale - it.scale) < 0.001f &&
@@ -162,7 +162,6 @@ fun DisplayScreen(settings: Settings, device: DeviceInfo, modifier: Modifier = M
                 checked = settings.boostFps,
                 onCheckedChange = { settings.boostFps = it },
             )
-            HintText("优先选择游戏能稳定维持的刷新率。对比手感时请关闭插帧，并核对运行日志中的真屏和虚拟屏 Hz。")
             Spacer(Modifier.height(8.dp))
         }
 
@@ -186,7 +185,7 @@ fun DisplayScreen(settings: Settings, device: DeviceInfo, modifier: Modifier = M
             }
             SwitchRow(
                 title = "上下翻转",
-                summary = "画面倒了就打开",
+                summary = null,
                 checked = settings.flipV,
                 enabled = !settings.effectiveDirect,
                 onCheckedChange = { settings.flipV = it },
@@ -218,7 +217,6 @@ fun DisplayScreen(settings: Settings, device: DeviceInfo, modifier: Modifier = M
         AppCard {
             val opts = remember { RefreshRateController.availableOptions(ctx) }
             var nowHz by remember { mutableStateOf(RefreshRateController.currentHz(ctx)) }
-            var memcOn by remember { mutableStateOf(false) }
             if (opts.isEmpty()) {
                 SectionTitle("系统屏幕刷新率")
                 HintText(messageForUi("当前真屏 %s Hz", nowHz))
@@ -246,29 +244,6 @@ fun DisplayScreen(settings: Settings, device: DeviceInfo, modifier: Modifier = M
                     },
                 )
             }
-            SwitchRow(
-                title = "插帧（MEMC）",
-                summary = "按品牌探测系统里的插帧开关再写入，找不到会提示",
-                checked = memcOn,
-                onCheckedChange = { on ->
-                    memcOn = on
-                    thread {
-                        if (!RefreshRateController.isReady()) {
-                            RefreshRateController.postToast(ctx, "需要先连接 Shizuku 或授权 Root")
-                            memcOn = false
-                        } else {
-                            val n = RefreshRateController.setMemc(on)
-                            val act = com.yunduo.stretchbox.i18n.AppLanguage.text(if (on) "开启" else "关闭")
-                            if (n > 0) {
-                                RefreshRateController.postToast(ctx, messageForUi("已%s %s 个插帧开关", act, n))
-                            } else {
-                                memcOn = false
-                                RefreshRateController.postToast(ctx, "本机没有探测到插帧开关")
-                            }
-                        }
-                    }
-                },
-            )
             TextButton(
                 onClick = {
                     thread {

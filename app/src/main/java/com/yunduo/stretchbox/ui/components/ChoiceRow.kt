@@ -107,21 +107,22 @@ internal fun <T> ChoiceRow(
     title: String, summary: String, icon: ChoiceIcon, items: List<T>,
     isSelected: (T) -> Boolean, label: (T) -> String, onClick: (T) -> Unit,
     fallback: String = "自定义",
+    inlineMenu: Boolean = false,
 ) {
     val active = items.indexOfFirst(isSelected)
     val colors = MaterialTheme.colorScheme
     val visible = remember { MutableTransitionState(false) }
     val muted = colors.onSurfaceVariant.copy(alpha = 0.83f)
-    Box(Modifier.fillMaxWidth()) {
+    Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().clickable(enabled = items.isNotEmpty(), role = Role.Button) {
-            visible.targetState = true
-        }.heightIn(min = 76.dp).padding(horizontal = 18.dp, vertical = 13.dp),
+            visible.targetState = !visible.targetState
+        }.heightIn(min = if (summary.isBlank()) 58.dp else 76.dp).padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically) {
             LeadingIcon(icon)
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(title, style = MaterialTheme.typography.titleMedium)
-                Text(summary, color = muted, style = MaterialTheme.typography.bodySmall)
+                if (summary.isNotBlank()) Text(summary, color = muted, style = MaterialTheme.typography.bodySmall)
             }
             Spacer(Modifier.width(8.dp))
             Text(if (active >= 0) label(items[active]) else fallback,
@@ -140,14 +141,12 @@ internal fun <T> ChoiceRow(
             val margin = with(LocalDensity.current) { 14.dp.roundToPx() }
             val limit = (LocalConfiguration.current.screenHeightDp * 0.58f).dp
             val origin = TransformOrigin(.93f, .09f)
-            Popup(remember(margin) { ChoiceAnchor(margin) },
-                onDismissRequest = { visible.targetState = false },
-                properties = PopupProperties(focusable = true)) {
+            val menu: @Composable () -> Unit = {
                 AnimatedVisibility(visibleState = visible,
                     enter = fadeIn(tween(110)) + scaleIn(spring(.72f, 440f), .58f, origin),
                     exit = fadeOut(tween(135)) + scaleOut(tween(165), .67f, origin)) {
                     Surface(shape = CardShape, color = colors.surfaceContainerHigh,
-                        shadowElevation = 8.dp, modifier = Modifier.padding(6.dp).width(228.dp)) {
+                        shadowElevation = 8.dp, modifier = Modifier.padding(6.dp).then(if (inlineMenu) Modifier.fillMaxWidth() else Modifier.width(228.dp))) {
                         Column(Modifier.heightIn(max = limit).verticalScroll(rememberScrollState())
                             .selectableGroup().padding(7.dp)) {
                             items.forEachIndexed { index, item ->
@@ -172,6 +171,11 @@ internal fun <T> ChoiceRow(
                     }
                 }
             }
+            // 系统悬浮窗没有 Activity 窗口令牌，直接在面板内展开。
+            if (inlineMenu) menu()
+            else Popup(remember(margin) { ChoiceAnchor(margin) },
+                onDismissRequest = { visible.targetState = false },
+                properties = PopupProperties(focusable = true)) { menu() }
         }
     }
 }

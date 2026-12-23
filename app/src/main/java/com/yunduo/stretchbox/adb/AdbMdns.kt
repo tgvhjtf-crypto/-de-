@@ -38,7 +38,7 @@ object AdbMdns {
   try {
    while (!failed.get() && SystemClock.elapsedRealtime() < end) {
     val info = found.poll(300, TimeUnit.MILLISECONDS) ?: continue
-    val port = resolveLocalPort(nsd, info)
+    val port = resolveLocalPort(nsd, info, end - SystemClock.elapsedRealtime())
     if (port != null) return port
    }
   } finally {
@@ -48,17 +48,17 @@ object AdbMdns {
  }
 
  @Suppress("DEPRECATION")
- private fun resolveLocalPort(nsd: NsdManager, info: NsdServiceInfo): AdbEndpoint? {
+ private fun resolveLocalPort(nsd: NsdManager, info: NsdServiceInfo, remaining: Long): AdbEndpoint? {
+  if (remaining <= 0) return null
   val latch = CountDownLatch(1)
   var port: AdbEndpoint? = null
   val rl = object : NsdManager.ResolveListener {
    override fun onResolveFailed(i: NsdServiceInfo, errorCode: Int) { latch.countDown() }
    override fun onServiceResolved(i: NsdServiceInfo) {
-    val addr = i.host
-    if (addr != null && isLocal(addr) && i.port in 1..65535) {
-     addr.hostAddress?.let { port = AdbEndpoint(it, i.port) }
-    }
-    latch.countDown()
+    try {
+     val addresses = if (android.os.Build.VERSION.SDK_INT >= 34) i.hostAddresses else listOfNotNull(i.host)
+     port = chooseLocal(addresses, i.port, ::isLocal)
+    } finally { latch.countDown() }
    }
   }
   try {
@@ -66,8 +66,14 @@ object AdbMdns {
   } catch (_: Throwable) {
    return null
   }
-  latch.await(3, TimeUnit.SECONDS)
+  latch.await(minOf(3000L, remaining), TimeUnit.MILLISECONDS)
   return port
+ }
+
+ internal fun chooseLocal(addresses: List<InetAddress>, port: Int, local: (InetAddress) -> Boolean): AdbEndpoint? {
+  if (port !in 1..65535) return null
+  val host = addresses.filter(local).minByOrNull { if (it is java.net.Inet4Address) 0 else 1 }
+  return host?.hostAddress?.let { AdbEndpoint(it, port) }
  }
 
  private fun norm(a: InetAddress): String = (a.hostAddress ?: "").substringBefore('%')

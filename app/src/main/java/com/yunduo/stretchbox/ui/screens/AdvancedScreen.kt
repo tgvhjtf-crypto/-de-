@@ -47,35 +47,29 @@ fun AdvancedScreen(
     onCopy: (String) -> Unit,
     modifier: Modifier = Modifier,
     onOpenTools: () -> Unit = {},
+    onOpenHelp: () -> Unit = {},
+    onAdbConnected: () -> Unit = {},
     onOpenAppearance: () -> Unit = {},
 ) {
     var showAdb by remember { mutableStateOf(false) }
-    if (showAdb) com.yunduo.stretchbox.ui.AdbConnectionDialog(onDismiss = { showAdb = false })
+    if (showAdb) com.yunduo.stretchbox.ui.AdbConnectionDialog(
+        onDismiss = { showAdb = false },
+        onEnter = { showAdb = false; onAdbConnected() },
+    )
     var expanded by rememberSaveable { mutableStateOf(false) }
     val monetOk = android.os.Build.VERSION.SDK_INT >= 31
     val ctx = LocalContext.current
-    val fingerprint = remember { certSha256(ctx) }
 
     AdaptiveColumn(
         modifier = modifier
             .verticalScroll(rememberScrollState()).barInset()
             .padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
-        AppCard {
-            ChoiceRow(com.yunduo.stretchbox.i18n.appString(com.yunduo.stretchbox.R.string.language_title),
-                com.yunduo.stretchbox.i18n.appString(com.yunduo.stretchbox.R.string.language_hint), ChoiceIcon.Language,
-                items = com.yunduo.stretchbox.i18n.AppLanguage.choices,
-                isSelected = { com.yunduo.stretchbox.i18n.AppLanguage.mode == it },
-                label = { when (it) { "en" -> "English"; "zh-Hans" -> "简体中文"; "zh-Hant" -> "繁體中文"; else -> "跟随系统" } },
-                onClick = { com.yunduo.stretchbox.i18n.AppLanguage.select(ctx, it) },
-            )
-        }
         // ---------- 1. 更新 ----------
         AppCard {
-            SectionTitle("更新")
             SwitchRow(
                 title = "检查更新",
-                summary = "在应用启动后自动检查是否有最新版",
+                summary = "启动时自动检查",
                 checked = settings.autoCheckUpdate,
                 onCheckedChange = { settings.autoCheckUpdate = it },
                 supporting = true,
@@ -84,13 +78,22 @@ fun AdvancedScreen(
                 title = "立即检查更新",
                 summary = if (settings.updateAvailable.isNotEmpty()) messageForUi("发现新版本：") + settings.updateAvailable
                 else if (settings.updateSkips > 0) messageForUi("已跳过 %s 个版本", settings.updateSkips)
-                else "联网查看是否有新版本",
+                else device.appVersion,
                 onClick = { settings.showUpdate = true },
                 badge = settings.updateAvailable.isNotEmpty() || settings.updateSkips > 0,
             )
             Spacer(Modifier.height(8.dp))
         }
 
+        AppCard {
+            ChoiceRow(com.yunduo.stretchbox.i18n.appString(com.yunduo.stretchbox.R.string.language_title),
+                "", ChoiceIcon.Language,
+                items = com.yunduo.stretchbox.i18n.AppLanguage.choices,
+                isSelected = { com.yunduo.stretchbox.i18n.AppLanguage.mode == it },
+                label = { when (it) { "en" -> "English"; "zh-Hans" -> "简体中文"; "zh-Hant" -> "繁體中文"; else -> "跟随系统" } },
+                onClick = { com.yunduo.stretchbox.i18n.AppLanguage.select(ctx, it) },
+            )
+        }
         AppCard {
             ClickRow("内置 ADB 配对与连接", "自动发现、手动地址及分阶段状态",
                 onClick = { showAdb = true })
@@ -106,7 +109,7 @@ fun AdvancedScreen(
             )
             SwitchRow(
                 title = "按游戏单独保存配置",
-                summary = "每款游戏记住自己的分辨率、比例、帧率、滤镜、陀螺仪等设置，切换游戏自动载入",
+                summary = null,
                 checked = settings.perGame,
                 onCheckedChange = { settings.perGame = it },
             )
@@ -174,19 +177,19 @@ fun AdvancedScreen(
             }
             SwitchRow(
                 title = "通知栏显示性能",
-                summary = "帧率、功率、CPU、GPU 占用、电池温度；GPU 因机型而异",
+                summary = null,
                 checked = settings.showStats,
                 onCheckedChange = { settings.showStats = it },
             )
             SwitchRow(
                 title = "运行日志窗口（含陀螺仪诊断）",
-                summary = "进入游戏后在容器内显示详细的实时日志，可滚动、复制，点 ✕ 手动关闭",
+                summary = null,
                 checked = settings.showLog,
                 onCheckedChange = { settings.showLog = it },
             )
             SwitchRow(
                 title = "过热提醒",
-                summary = "游戏中电池温度达到设定值时弹通知提醒，建议降低倍率或让手机休息",
+                summary = null,
                 checked = settings.tempAlert,
                 onCheckedChange = { settings.tempAlert = it },
             )
@@ -207,51 +210,20 @@ fun AdvancedScreen(
             SectionTitle("个性化与工具")
             ClickRow(
                 title = "外观与全局背景",
-                summary = "应用背景与透明度",
+                summary = null,
                 onClick = onOpenAppearance,
             )
             ClickRow(
                 title = "工具箱与监控",
-                summary = "监控概览、屏幕测试、诊断包、恢复比例、备忘",
+                summary = null,
                 onClick = onOpenTools,
-            )
-            Spacer(Modifier.height(8.dp))
-        }
-
-        // ---------- 5. 帮助与下载 ----------
-        AppCard {
-            SectionTitle("帮助与下载")
-            ClickRow(
-                title = "使用说明",
-                summary = "快速上手、四种启动方式、画面与帧率怎么用",
-                onClick = { settings.helpIndex = 0; settings.showHelp = true },
-            )
-            ClickRow(
-                title = "常见问题",
-                summary = "服务连不上、比例没恢复、刷新率没变化、发热严重",
-                onClick = { settings.helpIndex = 3; settings.showHelp = true },
-            )
-            ClickRow(
-                title = "公告与安全提示",
-                summary = "只从官方渠道下载，使用前请阅读免责声明",
-                onClick = { settings.helpIndex = 4; settings.showHelp = true },
-            )
-            ClickRow(
-                title = "下载渠道",
-                summary = "UC 网盘或迅雷网盘，自己选一个",
-                onClick = { settings.showDownload = true },
-            )
-            ClickRow(
-                title = "开源许可",
-                summary = "Shizuku、scrcpy、libadb-android、AndroidX 等开源项目的许可声明",
-                onClick = { settings.showLicenses = true },
             )
             Spacer(Modifier.height(8.dp))
         }
 
         // ---------- 6. 外观 ----------
         AppCard {
-            ChoiceRow("外观", "选择应用主题", ChoiceIcon.Theme,
+            ChoiceRow("外观", "", ChoiceIcon.Theme,
                 items = listOf(0 to "跟随系统", 1 to "浅色", 2 to "深色"),
                 isSelected = { it.first == settings.themeMode },
                 label = { it.second },
@@ -296,12 +268,66 @@ fun AdvancedScreen(
             )
             SwitchRow(
                 title = "底栏液态玻璃",
-                summary = if (android.os.Build.VERSION.SDK_INT >= 33) "仅底部四个标签使用悬浮玻璃。可点按标签或拖动选中项。"
+                summary = if (android.os.Build.VERSION.SDK_INT >= 33) null
                     else "液态玻璃需要 Android 13 或更高版本，本机使用普通底栏。",
                 checked = settings.liquidGlass && android.os.Build.VERSION.SDK_INT >= 33,
                 enabled = android.os.Build.VERSION.SDK_INT >= 33,
                 onCheckedChange = settings::setBarGlass,
                 supporting = true,
+            )
+            Spacer(Modifier.height(8.dp))
+        }
+
+        // ---------- 8. 日志 ----------
+        AppCard {
+            ClickRow("帮助与关于", null, onClick = onOpenHelp)
+            ClickRow(
+                title = "查看历史日志",
+                summary = null,
+                onClick = { settings.showLogDialog = true },
+            )
+            Spacer(Modifier.height(8.dp))
+        }
+
+        Spacer(Modifier.height(16.dp))
+    }
+}
+
+@Composable
+internal fun HelpAndAboutScreen(
+    settings: Settings, device: DeviceInfo, onCopy: (String) -> Unit, modifier: Modifier = Modifier,
+) {
+    val ctx = LocalContext.current
+    val fingerprint = remember { certSha256(ctx) }
+    AdaptiveColumn(modifier = modifier.verticalScroll(rememberScrollState()).barInset()
+        .padding(horizontal = 16.dp, vertical = 8.dp)) {
+        // ---------- 5. 帮助与下载 ----------
+        AppCard {
+            SectionTitle("帮助与下载")
+            ClickRow(
+                title = "使用说明",
+                summary = null,
+                onClick = { settings.helpIndex = 0; settings.showHelp = true },
+            )
+            ClickRow(
+                title = "常见问题",
+                summary = null,
+                onClick = { settings.helpIndex = 3; settings.showHelp = true },
+            )
+            ClickRow(
+                title = "公告与安全提示",
+                summary = null,
+                onClick = { settings.helpIndex = 4; settings.showHelp = true },
+            )
+            ClickRow(
+                title = "下载渠道",
+                summary = null,
+                onClick = { settings.showDownload = true },
+            )
+            ClickRow(
+                title = "开源许可",
+                summary = null,
+                onClick = { settings.showLicenses = true },
             )
             Spacer(Modifier.height(8.dp))
         }
@@ -319,8 +345,8 @@ fun AdvancedScreen(
             )
             ClickRow(
                 title = "开源地址",
-                summary = "github.com/tgvhjtf-crypto/-de-（点一下用浏览器打开）",
-                onClick = { openUrl(ctx, "https://github.com/tgvhjtf-crypto/-de-") },
+                summary = com.yunduo.stretchbox.data.Announcement.SOURCE_URL,
+                onClick = { openUrl(ctx, com.yunduo.stretchbox.data.Announcement.SOURCE_URL) },
             )
             ClickRow(
                 title = "签名指纹（核对官方版本）",
@@ -339,25 +365,13 @@ fun AdvancedScreen(
             )
             ClickRow(
                 title = "赞助一下",
-                summary = "支持开发，感谢你的鼓励",
+                summary = null,
                 onClick = { settings.showSponsor = true },
             )
             HintText("本项目按 GPL-3.0 开源，分发时请保留版权声明并按许可证提供对应源码。请勿冒充官方。官方软件永久免费，签名一致也不代表卖家获得官方授权。")
             Spacer(Modifier.height(8.dp))
         }
 
-        // ---------- 8. 日志 ----------
-        AppCard {
-            SectionTitle("日志")
-            ClickRow(
-                title = "查看历史日志",
-                summary = "日志保存在本机，退出或结束进程都不会删除，只有点“清空”才会清除",
-                onClick = { settings.showLogDialog = true },
-            )
-            Spacer(Modifier.height(8.dp))
-        }
-
-        Spacer(Modifier.height(16.dp))
     }
 }
 

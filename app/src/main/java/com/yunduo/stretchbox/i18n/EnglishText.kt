@@ -3,6 +3,24 @@ package com.yunduo.stretchbox.i18n
 /** Exact UI messages only. Unknown content (logs, names, notes) passes through unchanged. */
 internal object EnglishText {
     fun lookup(source: String): String = when (source) {
+        "继续" -> "Continue"
+        "主题" -> "Topic"
+        "内置 ADB 已断开，请重新连接" -> "Wireless ADB disconnected. Please reconnect."
+        "连接未建立，请核对无线调试主页的连接端口" -> "Connection failed. Check the port on the main Wireless debugging screen."
+        "已取消连接" -> "Connection canceled"
+        "帮助与关于" -> "Help & about"
+        "启动时自动检查" -> "Check automatically on startup"
+        "正在连接 Shizuku…" -> "Connecting to Shizuku…"
+        "Shizuku 连接超时，请检查服务与授权" -> "Shizuku timed out. Check the service and permission."
+        "通透均衡" -> "Balanced clarity"
+        "高光压缩" -> "Highlight compression"
+        "按住看原图" -> "Hold for original"
+        "模块预设" -> "Module preset"
+        "正在连接" -> "Connecting"
+        "未连接" -> "Disconnected"
+        "手动重试" -> "Retry"
+        "未就绪" -> "Not ready"
+        "点击重试" -> "Tap to retry"
         "Root 虚拟屏已连接" -> "Root virtual display service connected"
         "请检查 Root 授权后重试" -> "Check root permission and try again"
         "选择游戏画面比例" -> "Choose a game aspect ratio"
@@ -296,7 +314,6 @@ internal object EnglishText {
         "特别鸣谢（赞助）" -> "Special thanks"
         "LuxJ_，光汐，Solana" -> "LuxJ_, 光汐, Solana"
         "开源地址" -> "Source code"
-        "github.com/tgvhjtf-crypto/-de-（点一下用浏览器打开）" -> "github.com/tgvhjtf-crypto/-de- (open in browser)"
         "签名指纹（核对官方版本）" -> "Signing certificate"
         "（点一下复制，和作者公布的一致才是官方包）" -> " Tap to copy. Compare with the fingerprint published by the developer."
         "更新日志" -> "Release notes"
@@ -332,7 +349,6 @@ internal object EnglishText {
         "这台设备没有 %sHz 档位，虚拟屏会用最接近的一档" -> "%s Hz is unavailable. Using the nearest supported mode."
         "提升帧率模式" -> "Performance mode"
         "请求持续性能模式并提高系统峰值刷新率上限。可能增加功耗，实际帧率仍由游戏和系统决定。" -> "Request sustained performance and raise the peak refresh limit. This may use more power. The game and system still control the frame rate."
-        "优先选择游戏能稳定维持的刷新率。对比手感时请关闭插帧，并核对运行日志中的真屏和虚拟屏 Hz。" -> "Choose a sustainable rate. Turn off frame interpolation for comparisons and check both refresh rates in the logs."
         "渲染方式" -> "Rendering"
         "直通模式" -> "Direct output"
         "省去一次 GL 重绘，适合优先考虑跟手性的玩家。原比例单独记忆此开关。" -> "Skip one GL pass to reduce latency. Original ratio stores this choice separately."
@@ -352,11 +368,7 @@ internal object EnglishText {
         "需要先连接 Shizuku 或授权 Root" -> "Connect Shizuku or grant root access first."
         "已请求 %sHz，当前 %sHz" -> "Requested %s Hz, currently %s Hz"
         "设置失败，这个档位可能不被系统接受" -> "The system may not support this mode."
-        "插帧（MEMC）" -> "Frame interpolation (MEMC)"
-        "按品牌探测系统里的插帧开关再写入，找不到会提示" -> "Look for device-specific controls and apply the setting if found."
         "开启" -> "On"
-        "已%s %s 个插帧开关" -> "%s · %s interpolation controls"
-        "本机没有探测到插帧开关" -> "No interpolation controls found."
         "已恢复系统默认刷新率" -> "System default restored"
         "恢复系统默认刷新率" -> "Restore default refresh rate"
         "LSP 模式（Xposed 模块）" -> "LSP mode (Xposed)"
@@ -672,7 +684,7 @@ internal object EnglishText {
         "。请在设置里查看日志" -> ". Check logs in Settings."
         "配对成功" -> "Paired"
         "配对失败" -> "Pairing failed"
-        "回到应用，在“设置 → 连接方式”里点“连接并启动服务”" -> "Return to the app and tap Connect and start under ADB settings."
+        "回到应用，在“设置 → 内置 ADB 配对与连接”里点“连接并启动服务”" -> "Return to the app and tap Connect and start under ADB settings."
         "已启动。游戏如果原来就在后台运行，请先手动结束它再启动，否则模块不会生效" -> "Launched. If the game was running, close it completely and relaunch to load the module."
         "手机温度偏高：%s℃" -> "High battery temperature · %s °C"
         "建议降低增强分辨率或帧率，或让手机休息一下" -> "Lower the render scale or frame rate, or let the device cool down."
@@ -685,15 +697,15 @@ internal object EnglishText {
         "1. 请只通过官方渠道下载，不要使用来路不明的安装包、转发文件或第三方修改版。\n2. 非官方渠道下载的版本，可能被改动或夹带不明内容，由此出现的任何问题，概不负责。\n3. 使用 Root、改比例等功能前，请先阅读应用内的免责声明，自行评估风险。" -> "1. Download only from official sources. Avoid unknown APKs, forwarded files and unofficial modifications.\n2. Unofficial builds may contain changes or unwanted software. The developers accept no responsibility for issues they cause.\n3. Read the disclaimer and consider the risks before using root or changing the aspect ratio."
         "1. 先让服务跑起来：Shizuku、Root、内置无线 ADB 三选一，首页状态卡显示“工作中”或“Root 可用”就行；用 LSP 启动则不需要，见“LSP 启动”一条。\n2. 在首页点“游戏”选要运行的游戏，再选画面比例。\n3. 点右下角“进入容器并启动”。容器里没有按钮，用系统手势退出。" ->
             "1. Start Shizuku, root or wireless ADB. Check that Home shows Ready or Root available. For LSP, see the section below.\n2. Choose a game on Home and an aspect ratio under Display.\n3. Tap Play. Use system gestures to leave the game."
-        "Shizuku：先在 Shizuku 应用里启动服务，回到本应用点首页状态卡授权。\n\nRoot：点首页状态卡，阅读并同意免责声明后才会申请 Root；不同意就不会申请任何 Root 权限。\n\n内置无线 ADB：没有 Shizuku 也没有 Root 时用，需要 Android 11 及以上并连着 Wi-Fi。在“设置 → 连接方式”里先配对，再点“连接并启动服务”。重启手机后要重新点一次“连接并启动服务”，配对不用重做。\n\nLSP：手机已有 LSPosed 时用，不需要上面三种服务，详见最后一条“LSP 启动”。" ->
+        "Shizuku：先在 Shizuku 应用里启动服务，回到本应用点首页状态卡授权。\n\nRoot：点首页状态卡，阅读并同意免责声明后才会申请 Root；不同意就不会申请任何 Root 权限。\n\n内置无线 ADB：没有 Shizuku 也没有 Root 时用，需要 Android 11 及以上并连着 Wi-Fi。在“设置 → 内置 ADB 配对与连接”里先配对，再点“连接并启动服务”。重启手机后要重新点一次“连接并启动服务”，配对不用重做。\n\nLSP：手机已有 LSPosed 时用，不需要上面三种服务，详见最后一条“LSP 启动”。" ->
             "Shizuku. Start the service in Shizuku, then tap the status card on Home to grant access.\n\nRoot. Tap the status card and read the disclaimer. StretchBox will request root only if you agree.\n\nWireless ADB requires Wi-Fi and Android 11 or later. Pair in Settings, then tap Connect and start. After a reboot, reconnect without pairing again.\n\nLSP uses LSPosed and requires none of these services. See LSP launch below."
-        "系统刷新率与插帧：直接修改整个系统，需要服务已连接。只显示这块屏幕真正支持的档位，不支持的不会出现；插帧开关按手机品牌探测，探测不到会提示。\n\n刷新率只能让屏幕刷新得更快，游戏自己渲染不到那么高的帧率，画面也不会变多。\n\nRoot 直改比例：只需要 su，游戏退出后自动恢复；画面异常时点“立即恢复系统比例”。\n\n增强分辨率、画面调节、滤镜只对虚拟屏模式生效。" ->
-            "System refresh and frame interpolation affect the whole device and require a connected service. Only supported refresh rates are listed. Interpolation support varies by device. You will see a message if no switch is found.\n\nA higher refresh rate cannot make the game render more frames.\n\nDirect resizing requires su. If the resolution fails to reset after you exit, tap Restore system size.\n\nResolution scaling, color adjustments and filters apply to virtual displays only."
-        "服务连不上：到“设置 → 关于与日志 → 查看历史日志”看原因，可以复制后发到反馈群。\n\n比例没恢复：画面页点“立即恢复系统比例”，或在终端执行 wm size reset。\n\n刷新率没变化：先确认服务已连接，再看屏幕是否支持该档位；系统省电模式会把刷新率改回去，可以重新点一次。\n\n发热严重：降低增强分辨率的倍率，或关闭提升帧率模式。" ->
+        "系统刷新率会影响整台设备。\n\n刷新率只能让屏幕刷新得更快，游戏自己渲染不到那么高的帧率，画面也不会变多。\n\nRoot 直改比例：只需要 su，游戏退出后自动恢复；画面异常时点“立即恢复系统比例”。\n\n增强分辨率、画面调节、滤镜只对虚拟屏模式生效。" ->
+            "The system refresh rate applies to the entire device.\n\nA higher refresh rate cannot make the game render more frames.\n\nDirect resizing requires su. If the resolution fails to reset after you exit, tap Restore system size.\n\nResolution scaling, color adjustments and filters apply to virtual displays only."
+        "服务连不上：到“设置 → 查看历史日志”看原因，可以复制后发到反馈群。\n\n比例没恢复：画面页点“立即恢复系统比例”，或在终端执行 wm size reset。\n\n刷新率没变化：先确认服务已连接，再看屏幕是否支持该档位；系统省电模式会把刷新率改回去，可以重新点一次。\n\n发热严重：降低增强分辨率的倍率，或关闭提升帧率模式。" ->
             "Connection issues. Open Settings and check the saved logs. You can copy relevant lines for support.\n\nScreen size stuck. Tap Restore system size under Display or run wm size reset in a terminal.\n\nRefresh rate unchanged. Check the connection and supported modes. Battery saver may override the request.\n\nExcessive heat. Lower the render scale or disable performance mode."
         "科技不是高高在上，而是服务于人人。\n\n1. 请只通过官方渠道下载，不要使用来路不明的安装包、转发文件或第三方修改版。\n2. 非官方渠道下载的版本，可能被改动或夹带不明内容，由此出现的任何问题，概不负责。\n3. 使用 Root、改比例、改刷新率等功能前，请先阅读应用内的免责声明，自行评估风险。\n\n感谢大家一直以来的支持。" ->
             "Technology should be accessible to everyone.\n\n1. Download only from official sources. Avoid unknown APKs, forwarded files and unofficial modifications.\n2. Unofficial builds may contain changes or unwanted software. The developers accept no responsibility for issues they cause.\n3. Read the disclaimer before using root or changing aspect ratio or refresh rate.\n\nThank you for your support."
-        "原理：本应用同时是一个 LSPosed 模块。启用后它会注入游戏进程，把游戏主画面（SurfaceView）的缓冲区改成你选的比例，再由系统拉伸铺满屏幕，并把触摸坐标按比例换算回去（可微调偏移和缩放）。不经过虚拟屏，也不改系统显示大小。\n\n步骤：\n1. 在 LSPosed 管理器的“模块”里启用“云朵工具箱”。\n2. 作用域里勾选要拉伸的游戏；建议同时勾选本应用，首页才能显示“已激活”。\n3. “设置 → 连接方式”打开“LSP 启动”，首页选游戏，“画面”页选比例。\n4. 点“进入容器并启动”，本应用会直接启动游戏。\n\n注意：\n· 游戏必须在启用模块后重新启动。已经在后台的游戏要先手动结束；Shizuku、内置 ADB 或 Root 已连接时，本应用会自动先结束它。\n· 每个窗口优先处理较大的可见画面，同一窗口内的小视频不会接管主画面的触摸比例。\n· 游戏自带的分辨率缩放会被这里的比例覆盖。\n· 只支持用 SurfaceView 渲染的游戏（Unity、虚幻等大多数手游）；不支持的游戏没有任何效果，可以在 LSPosed 日志里搜索 StretchBox 查看原因。\n· 触点偏移时，先在“画面 → LSP 模式”开启触摸坐标修正，重置触摸微调并强行停止游戏后重启。已有校准值会保留，直到手动重置。\n· 加载界面是拉伸的、进游戏后又变回正常：说明游戏自己重设了渲染尺寸，先试“同步修改屏幕尺寸（实验）”；还不行请把 LSPosed 日志里 StretchBox 开头的几行发给开发者。\n· 设置通过 LSPosed 的共享设置传给模块，读不到时保留游戏原始画面和触摸。改完比例需要彻底退出并重新启动游戏。\n· 风险：注入游戏进程属于修改客户端的行为，比虚拟屏模式更容易被反作弊发现，可能导致警告或封号，请自行评估。" ->
+        "原理：本应用同时是一个 LSPosed 模块。启用后它会注入游戏进程，把游戏主画面（SurfaceView）的缓冲区改成你选的比例，再由系统拉伸铺满屏幕，并把触摸坐标按比例换算回去（可微调偏移和缩放）。不经过虚拟屏，也不改系统显示大小。\n\n步骤：\n1. 在 LSPosed 管理器的“模块”里启用“云朵工具箱”。\n2. 作用域里勾选要拉伸的游戏；建议同时勾选本应用，首页才能显示“已激活”。\n3. “设置 → 内置 ADB 配对与连接”打开“LSP 启动”，首页选游戏，“画面”页选比例。\n4. 点“进入容器并启动”，本应用会直接启动游戏。\n\n注意：\n· 游戏必须在启用模块后重新启动。已经在后台的游戏要先手动结束；Shizuku、内置 ADB 或 Root 已连接时，本应用会自动先结束它。\n· 每个窗口优先处理较大的可见画面，同一窗口内的小视频不会接管主画面的触摸比例。\n· 游戏自带的分辨率缩放会被这里的比例覆盖。\n· 只支持用 SurfaceView 渲染的游戏（Unity、虚幻等大多数手游）；不支持的游戏没有任何效果，可以在 LSPosed 日志里搜索 StretchBox 查看原因。\n· 触点偏移时，先在“画面 → LSP 模式”开启触摸坐标修正，重置触摸微调并强行停止游戏后重启。已有校准值会保留，直到手动重置。\n· 加载界面是拉伸的、进游戏后又变回正常：说明游戏自己重设了渲染尺寸，先试“同步修改屏幕尺寸（实验）”；还不行请把 LSPosed 日志里 StretchBox 开头的几行发给开发者。\n· 设置通过 LSPosed 的共享设置传给模块，读不到时保留游戏原始画面和触摸。改完比例需要彻底退出并重新启动游戏。\n· 风险：注入游戏进程属于修改客户端的行为，比虚拟屏模式更容易被反作弊发现，可能导致警告或封号，请自行评估。" ->
             "StretchBox can act as an LSPosed module. It adjusts the game’s SurfaceView buffer to your aspect ratio. The system scales the image to fit and the module remaps touches. You can fine-tune offsets and scale. This uses no virtual display and keeps the system display size.\n\nSetup\n1. Enable StretchBox under Modules in LSPosed.\n2. Select the game in the scope. Include StretchBox to show activation status on Home.\n3. Select LSP as the launch method, choose the game on Home and set the aspect ratio under Display.\n4. Tap Play to launch the game directly.\n\nNotes\n• Restart the game after enabling the module. Close background sessions first. A connected service can do this for you.\n• Each window prioritizes its larger visible surface so smaller video views cannot change the game’s touch mapping.\n• The selected ratio can override in-game scaling.\n• Only SurfaceView games are supported. Check the LSPosed logs for StretchBox if nothing changes.\n• If touches are off, enable Touch correction under Display → LSP mode and reset touch adjustments. Force-stop and relaunch the game. Your previous calibration is kept until you reset it.\n• If the game resets the resolution after loading, try Sync display size. If it still fails, report the relevant StretchBox lines from LSPosed.\n• If shared preferences are unavailable, the game keeps its original display and input. Restart the game after changing the ratio.\n• Modifying a game client can trigger anti-cheat systems and result in warnings or a ban. Consider the risk before using LSP."
         "⚠ 有人反馈：滤镜自己看得见，录屏里却看不到。这是正常的——滤镜是在容器这一层做画面处理，游戏自带录屏、部分机型的「游戏空间」录制会直接从更底层的画面图层抓取，抓不到这一层；系统自带的「录制整个屏幕」通常可以录到。另外开了「直通模式」时滤镜不起作用。\n\n在游戏面板中可实时调色。调整比例或渲染方式后需要重新进入游戏。\n\n预设里带「FPS·」的是给射击游戏准备的：暗部透视、找人高亮、夜战提亮、冷准星、压高光、久玩护眼。\n\nVibrance 只提升低饱和颜色，不会让肤色和已饱和的画面过曝；自适应锐化只在边缘生效，平坦区域不放大噪点。" ->
             "Filters may be missing from recordings. The container applies filters after game rendering. Game recorders and some game tools capture an earlier layer. Full-screen recording usually includes filters. Direct output disables them.\n\nAdjust colors live in the panel. Relaunch after changing the ratio or output mode.\n\nFPS presets tune shadow detail, visibility, night scenes, color, highlights and comfort.\n\nVibrance targets muted colors. Adaptive sharpening focuses on edges to reduce noise in flat areas."

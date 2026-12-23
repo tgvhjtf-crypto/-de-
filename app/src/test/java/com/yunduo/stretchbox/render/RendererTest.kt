@@ -95,6 +95,11 @@ class RendererTest {
             assertEquals(4, GL.matrices)
             assertEquals(6, GL.positions)
             val oldTexture = texture.get(renderer) as SurfaceTexture
+            renderer.releasePausedSurface()
+            assertNull(texture.get(renderer))
+            renderer.onFrameAvailable(oldTexture)
+            renderer.onDrawFrame(null)
+            assertEquals(126, GL.draws)
             renderer.onSurfaceCreated(null, null)
             renderer.onFrameAvailable(oldTexture)
             renderer.onDrawFrame(null)

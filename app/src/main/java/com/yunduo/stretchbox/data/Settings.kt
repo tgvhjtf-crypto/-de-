@@ -95,7 +95,7 @@ class Settings(context: Context) {
 
  var panelBackgroundUri by mutableStateOf<String?>(null)
  var panelBackgroundDim by mutableStateOf(0.28f)
- var liquidGlass by mutableStateOf(false)
+ var liquidGlass by mutableStateOf(true)
 
  /** 游戏内控制面板：三击音量键唤出 */
  var panelEnabled by mutableStateOf(true)
@@ -205,7 +205,8 @@ var runModuleFromShortcut by mutableStateOf(false)
  var colorAdjust by mutableStateOf(false)
  /** 自然饱和度（Vibrance），-1..1；独立于 adjust[] */
  var vibrance by mutableStateOf(0f)
- /** 暗部提亮（Shadows），0..1：让暗处敌人更清晰 */
+ /** 高光压缩与暗部提亮独立保存，避免占用旧版锐化的 adj4。 */
+ var highlights by mutableStateOf(0f)
  var shadows by mutableStateOf(0f)
 
  init { reload() }
@@ -226,6 +227,7 @@ for (i in 0..4) adjust[i] = sp.getFloat("adj$i", 0f)
 colorAdjust = sp.getBoolean("colorAdj", false)
 vibrance = sp.getFloat("vibrance", 0f)
 shadows = sp.getFloat("shadows", 0f)
+highlights = sp.getFloat("highlights", 0f)
 showFps = sp.getBoolean("showFps", true)
 showStats = sp.getBoolean("showStats", false)
 fpsX = sp.getFloat("fpsX", 0.06f)
@@ -291,6 +293,7 @@ for (i in 0..4) e.putFloat("adj$i", adjust[i])
 e.putBoolean("colorAdj", colorAdjust)
 e.putFloat("vibrance", vibrance)
 e.putFloat("shadows", shadows)
+e.putFloat("highlights", highlights)
 e.putBoolean("showFps", showFps)
 e.putBoolean("showStats", showStats)
 e.putFloat("fpsX", fpsX)
@@ -344,7 +347,7 @@ com.yunduo.stretchbox.lsp.LspConfig.write(appCtx, this)
  fun reloadPanel() {
   panelBackgroundUri = sp.getString("panelBgUri", null)
   panelBackgroundDim = sp.getFloat("panelBgDim", 0.28f).coerceIn(0f, 0.8f)
-  liquidGlass = sp.getBoolean("liquidGlass", sp.getBoolean("glass", false))
+  liquidGlass = sp.getBoolean("liquidGlass", sp.getBoolean("glass", true))
   panelEnabled = sp.getBoolean("panelEnabled", true)
   panelHandle = sp.getBoolean("panelHandle", false)
   panelSysOverlay = sp.getBoolean("panelSys", false)
@@ -400,6 +403,7 @@ com.yunduo.stretchbox.lsp.LspConfig.write(appCtx, this)
    e.putBoolean("colorAdj", colorAdjust)
    e.putFloat("vibrance", vibrance)
    e.putFloat("shadows", shadows)
+   e.putFloat("highlights", highlights)
    e.putFloat("sharp2", sharpness)
   }
   if (finish && perGame && active != null) writeVisualProfile(e, active)
@@ -412,6 +416,7 @@ com.yunduo.stretchbox.lsp.LspConfig.write(appCtx, this)
   e.putBoolean(k("cadj"), colorAdjust)
   e.putFloat(k("vibr"), vibrance)
   e.putFloat(k("shadow"), shadows)
+  e.putFloat(k("highlights"), highlights)
   e.putFloat(k("sharp"), sharpness)
  }
 
@@ -434,12 +439,14 @@ colorAdjust = preset !== COLOR_FILTERS.first()
 for (i in 0..3) adjust[i] = preset.values[i]
 vibrance = preset.values.getOrElse(4) { 0f }
 shadows = preset.values.getOrElse(5) { 0f }
+highlights = preset.values.getOrElse(6) { 0f }
  }
 
  fun resetAdjust() {
 for (i in 0..4) adjust[i] = 0f
 vibrance = 0f
 shadows = 0f
+highlights = 0f
  }
 
  /** 切换画质不覆盖用户选定的刷新率。 */
@@ -497,6 +504,7 @@ for (i in 0..4) adjust[i] = sp.getFloat(k("adj$i"), adjust[i])
 colorAdjust = sp.getBoolean(k("cadj"), colorAdjust)
 vibrance = sp.getFloat(k("vibr"), vibrance)
 shadows = sp.getFloat(k("shadow"), shadows)
+highlights = sp.getFloat(k("highlights"), 0f)
 sharpness = sp.getFloat(k("sharp"), sharpness)
 resScale = sp.getFloat(k("resScale"), resScale).coerceIn(0.5f, 4f)
 boostFps = sp.getBoolean(k("boost"), boostFps)
@@ -525,6 +533,7 @@ for (i in 0..4) adjust[i] = sp.getFloat("adj$i", adjust[i])
 colorAdjust = sp.getBoolean("colorAdj", colorAdjust)
 vibrance = sp.getFloat("vibrance", vibrance)
 shadows = sp.getFloat("shadows", shadows)
+highlights = sp.getFloat("highlights", 0f)
 sharpness = sp.getFloat("sharp2", sharpness)
 flipV = sp.getBoolean("flipV", flipV)
 flipH = sp.getBoolean("flipH", flipH)
@@ -535,6 +544,7 @@ gyroInvert = sp.getBoolean("gyroInvert", gyroInvert)
  fun matchedFilterIndex(): Int = if (!colorAdjust) 0 else COLOR_FILTERS.indexOfFirst { p ->
 (0..3).all { i -> kotlin.math.abs(adjust[i] - p.values[i]) < 0.001f } &&
 kotlin.math.abs(vibrance - p.values.getOrElse(4) { 0f }) < 0.001f &&
-kotlin.math.abs(shadows - p.values.getOrElse(5) { 0f }) < 0.01f
+kotlin.math.abs(shadows - p.values.getOrElse(5) { 0f }) < 0.01f &&
+kotlin.math.abs(highlights - p.values.getOrElse(6) { 0f }) < 0.001f
  }
 }

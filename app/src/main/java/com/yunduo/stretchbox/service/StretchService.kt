@@ -356,7 +356,7 @@ try { injector?.key(displayId, keyCode) } catch (t: Throwable) { Log.e(TAG, "inj
   }
  }
 
- /** 给应用执行少量系统命令（刷新率 / 插帧用）：只放行 settings 和 cmd display，且不允许拼接别的命令 */
+ /** 给应用执行少量系统命令（刷新率设置）：只放行 settings 和 cmd display，且不允许拼接别的命令 */
    override fun exec(cmd: String): String {
   val ok = FORCE_STOP_RE.matches(cmd) || EXEC_RE.matches(cmd) || (cmd.startsWith("settings ") || cmd.startsWith("cmd display ")) &&
    cmd.none { it == ';' || it == '&' || it == '|' || it == '`' || it == '$' || it == '\n' || it == '>' || it == '<' }

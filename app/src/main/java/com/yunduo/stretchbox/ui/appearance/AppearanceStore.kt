@@ -2,7 +2,7 @@ package com.yunduo.stretchbox.ui.appearance
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
 import java.io.File
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,8 +31,21 @@ class AppearanceStore(context: Context) {
         return file.absolutePath
     }
 
-    fun decode(path: String): Bitmap? =
-        if (path.isBlank()) null else BitmapFactory.decodeFile(path)
+    /** 仅缩小内存中的展示副本，原 PNG 和设置保持不变。 */
+    fun decode(path: String, limit: Int = 768): Bitmap? {
+        if (path.isBlank()) return null
+        return try {
+            ImageDecoder.decodeBitmap(ImageDecoder.createSource(File(path))) { decoder, info, _ ->
+                val longSide = maxOf(info.size.width, info.size.height)
+                if (longSide > limit) {
+                    val scale = limit.toFloat() / longSide
+                    decoder.setTargetSize((info.size.width * scale).toInt().coerceAtLeast(1),
+                        (info.size.height * scale).toInt().coerceAtLeast(1))
+                }
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            }
+        } catch (_: Exception) { null }
+    }
 
     fun previewCrosshair(mark: CrosshairConfig) {
         current = current.copy(crosshair = mark)

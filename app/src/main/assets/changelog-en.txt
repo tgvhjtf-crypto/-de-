@@ -1,3 +1,10 @@
+In development · Connections, filters and settings
+
+• Game launch waits for the selected service. Updated Shizuku retry handling, Root authorization and built-in ADB connection checks.
+• Added highlight compression and a new preset. Adjusted shadow detail, color and sharpening. Compare the preview and controls side by side in landscape.
+• Update checks are at the top of Settings. Select options with the arrow menus. Help and About share one page. Removed the frame interpolation option. Navigation bar glass defaults to on from Android 13 and respects saved choices.
+• Reduced background sampling and released reusable graphics resources under memory pressure. Device testing is pending.
+
 Preview · Launch, input and settings
 
 • Tap a settings row to choose an aspect ratio, rendering preset, refresh rate or theme. The current value stays visible on the right.

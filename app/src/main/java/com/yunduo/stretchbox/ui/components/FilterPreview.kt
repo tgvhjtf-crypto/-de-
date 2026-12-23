@@ -1,221 +1,144 @@
 package com.yunduo.stretchbox.ui.components
 
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Shader
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
-import com.yunduo.stretchbox.i18n.LocalizedText as Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.yunduo.stretchbox.data.Settings
+import com.yunduo.stretchbox.i18n.LocalizedText as Text
+import com.yunduo.stretchbox.render.ColorGrade
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 
-/**
- * 画面预览（只预览滤镜效果）：
- *  - 一张 16:9 示意画面（天空/地面/暗部/高饱和色块/肤色/细节线）近似展示当前调色与锐化
- *  - 帧率小窗的开关和位置已经独立成 [HudOverlayCard]，这里不再重复，避免两处都在改同一个设置
- *
- * 颜色变换与 GPU 管线保持同一套思路（明度→对比度→饱和度→色温→暗部），
- * 预览是近似结果，最终以容器里 GPU 渲染为准。
- */
+/** 在固定的小图上预览全部调色项。取消旧计算，游戏渲染路径不回读像素。 */
 @Composable
 fun FilterPreviewCard(settings: Settings, modifier: Modifier = Modifier) {
-    val scene = remember { buildScene().asImageBitmap() }
-    val filter = if (settings.colorAdjust) buildFilter(settings) else null
-
-    AppCard(modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp)) {
-            Text(
-                "画面预览",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Text(
-                "拖动下面的滑块，这张示意画面会跟着变（近似效果，实际以容器内 GPU 渲染为准）。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(10.dp))
-
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(16f / 9f)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Color.Black),
-            ) {
-                Image(
-                    bitmap = scene,
-                    contentDescription = com.yunduo.stretchbox.i18n.AppLanguage.text("滤镜预览"),
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop,
-                    colorFilter = filter,
-                )
-                if (!settings.colorAdjust) {
-                    Text(
-                        "调色已关闭 · 原始画面",
-                        color = Color.White.copy(alpha = 0.75f),
-                        fontSize = 11.sp,
-                        modifier = Modifier.align(Alignment.BottomStart).padding(8.dp),
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "帧率小窗的开关和位置在「画面」页的悬浮帧率窗里调。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+    val scene = remember { buildScene() }
+    val original = remember { scene.asImageBitmap() }
+    val pixels = remember {
+        IntArray(scene.width * scene.height).also {
+            scene.getPixels(it, 0, scene.width, 0, 0, scene.width, scene.height)
         }
     }
+    val grade = if (settings.colorAdjust) ColorGrade(
+        settings.adjust[0], settings.adjust[1], settings.adjust[2], settings.adjust[3],
+        settings.vibrance, settings.shadows, settings.sharpness, settings.highlights
+    ) else ColorGrade(sharp = settings.sharpness)
+    var preview by remember { mutableStateOf(original) }
+    var compare by remember { mutableStateOf(false) }
+    LaunchedEffect(grade) {
+        preview = if (grade.neutral) original else withContext(Dispatchers.Default) {
+            val result = IntArray(pixels.size)
+            for (i in pixels.indices) {
+                if (i % 4096 == 0) ensureActive()
+                result[i] = grade.previewPixel(pixels, scene.width, i)
+            }
+            Bitmap.createBitmap(result, scene.width, scene.height, Bitmap.Config.ARGB_8888).asImageBitmap()
+        }
+    }
+    Box(modifier.aspectRatio(16f / 9f).clip(CardShape)
+        .pointerInput(Unit) {
+            detectTapGestures(onPress = {
+                compare = true
+                try { tryAwaitRelease() } finally { compare = false }
+            })
+        }) {
+        Image(if (compare || grade.neutral) original else preview,
+            com.yunduo.stretchbox.i18n.AppLanguage.text("滤镜预览"), Modifier.fillMaxSize())
+        Text(if (compare || grade.neutral) "原色" else "按住看原图",
+            Modifier.align(Alignment.BottomStart).padding(12.dp)
+                .background(Color.Black.copy(alpha = .58f), androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            color = Color.White, fontSize = 12.sp)
+    }
 }
 
-/** 生成一张 16:9 示意画面：亮部、暗部、高饱和、肤色、细节线都齐，便于看滤镜差异 */
+/** 日落湖面。用天空渐变、雪峰、雾中树林和逆光小屋比较亮暗层次及边缘。 */
 private fun buildScene(): Bitmap {
-    val w = 640
-    val h = 360
-    val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-    val c = android.graphics.Canvas(bmp)
-    val p = Paint(Paint.ANTI_ALIAS_FLAG)
-
-    // 天空（冷暖跨度大）
-    p.shader = android.graphics.LinearGradient(
-        0f, 0f, 0f, h * 0.62f,
-        intArrayOf(0xFF2B4A7D.toInt(), 0xFF7FA8D8.toInt(), 0xFFE8C39E.toInt()),
-        floatArrayOf(0f, 0.6f, 1f),
-        Shader.TileMode.CLAMP,
-    )
-    c.drawRect(0f, 0f, w.toFloat(), h * 0.62f, p)
-    p.shader = null
-
-    // 地面
-    p.shader = android.graphics.LinearGradient(
-        0f, h * 0.62f, 0f, h.toFloat(),
-        intArrayOf(0xFF3E5B33.toInt(), 0xFF24331E.toInt()),
-        null,
-        Shader.TileMode.CLAMP,
-    )
-    c.drawRect(0f, h * 0.62f, w.toFloat(), h.toFloat(), p)
-    p.shader = null
-
-    // 太阳高光
-    p.color = 0xFFFFF4D0.toInt()
-    c.drawCircle(w * 0.78f, h * 0.2f, 34f, p)
-
-    // 山洞（暗部，用来看「暗部提亮」效果）
-    p.color = 0xFF0A0D0C.toInt()
-    c.drawRect(w * 0.06f, h * 0.66f, w * 0.30f, h.toFloat(), p)
-    p.color = 0xFF1E2A22.toInt()
-    c.drawRect(w * 0.11f, h * 0.74f, w * 0.17f, h * 0.86f, p)
-
-    // 高饱和色块 + 肤色（看饱和度和肤色保护）
-    p.color = 0xFFE0303A.toInt(); c.drawCircle(w * 0.45f, h * 0.74f, 26f, p)
-    p.color = 0xFF2FA85A.toInt(); c.drawCircle(w * 0.56f, h * 0.76f, 22f, p)
-    p.color = 0xFF2E6FE0.toInt(); c.drawCircle(w * 0.66f, h * 0.73f, 20f, p)
-    p.color = 0xFFE3B08C.toInt(); c.drawCircle(w * 0.86f, h * 0.76f, 24f, p)
-
-    // 细节线（看锐化的边缘增强）
-    p.color = 0xFF9AA9B6.toInt()
-    for (i in 0..5) {
-        c.drawRect(w * 0.36f, h * (0.30f + i * 0.045f), w * 0.52f, h * (0.315f + i * 0.045f), p)
+    val image = Bitmap.createBitmap(512, 288, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(image)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    fun band(y: Float, bottom: Float, vararg colors: Int) {
+        paint.shader = LinearGradient(0f, y, 0f, bottom, colors, null, Shader.TileMode.CLAMP)
+        canvas.drawRect(0f, y, 512f, bottom, paint)
+        paint.shader = null
     }
-    return bmp
-}
-
-/** 把设置里的调色参数近似成一条 ColorMatrix（明度 / 对比度 / 饱和度+Vibrance / 色温 / 暗部） */
-private fun buildFilter(s: Settings): ColorFilter {
-    val m = android.graphics.ColorMatrix()
-
-    // 明度：整体抬升/压低
-    val b = s.adjust[0] * 60f
-    if (b != 0f) {
-        m.postConcat(
-            android.graphics.ColorMatrix(
-                floatArrayOf(
-                    1f, 0f, 0f, 0f, b,
-                    0f, 1f, 0f, 0f, b,
-                    0f, 0f, 1f, 0f, b,
-                    0f, 0f, 0f, 1f, 0f,
-                ),
-            ),
-        )
+    fun shape(ink: Int, vararg points: Float) {
+        val path = Path()
+        path.moveTo(points[0], points[1])
+        for (i in 2 until points.size step 2) path.lineTo(points[i], points[i + 1])
+        path.close()
+        paint.color = ink
+        canvas.drawPath(path, paint)
     }
-
-    // 对比度：围绕中灰放大
-    val k = 1f + s.adjust[1] * 0.9f
-    if (k != 1f) {
-        val t = (1f - k) * 128f
-        m.postConcat(
-            android.graphics.ColorMatrix(
-                floatArrayOf(
-                    k, 0f, 0f, 0f, t,
-                    0f, k, 0f, 0f, t,
-                    0f, 0f, k, 0f, t,
-                    0f, 0f, 0f, 1f, 0f,
-                ),
-            ),
-        )
+    fun box(ink: Int, x: Float, y: Float, w: Float, h: Float) {
+        paint.color = ink
+        canvas.drawRect(x, y, x + w, y + h, paint)
     }
-
-    // 饱和度 + Vibrance（近似合并）
-    val sat = (1f + s.adjust[2] + s.vibrance * 0.45f).coerceIn(0f, 3f)
-    if (sat != 1f) {
-        val sm = android.graphics.ColorMatrix()
-        sm.setSaturation(sat)
-        m.postConcat(sm)
+    band(0f, 172f, 0xff28577c.toInt(), 0xff86b8c9.toInt(), 0xffffca94.toInt(), 0xffffe2a9.toInt())
+    paint.shader = android.graphics.RadialGradient(359f, 101f, 100f, 0xffffedba.toInt(), 0x00ffbc80, Shader.TileMode.CLAMP)
+    canvas.drawCircle(359f, 101f, 100f, paint)
+    paint.shader = null
+    paint.color = 0xfffffce6.toInt()
+    canvas.drawCircle(359f, 101f, 22f, paint)
+    val random = kotlin.random.Random(56)
+    repeat(16) {
+        box(0x44fff6db, random.nextInt(500).toFloat(), random.nextInt(38, 118).toFloat(),
+            random.nextInt(10, 80).toFloat(), random.nextFloat() * 2)
     }
-
-    // 色温：暖 → 提红压蓝，冷 → 反之
-    val wm = s.adjust[3] * 42f
-    if (wm != 0f) {
-        m.postConcat(
-            android.graphics.ColorMatrix(
-                floatArrayOf(
-                    1f, 0f, 0f, 0f, wm,
-                    0f, 1f, 0f, 0f, 0f,
-                    0f, 0f, 1f, 0f, -wm,
-                    0f, 0f, 0f, 1f, 0f,
-                ),
-            ),
-        )
+    for ((x, y) in listOf(67f to 87f, 219f to 71f, 150f to 39f, 469f to 83f)) {
+        val base = 179f
+        shape(0xff476385.toInt(), x-165, base, x-18, y+14, x, y, x+30, y+35, x+140, base)
+        shape(0xff997e87.toInt(), x, y, x+30, y+35, x+140, base, x+37, base, x+8, y+40)
+        shape(0xffc4dce3.toInt(), x-50, y+41, x, y, x+30, y+35, x+6, y+19,
+            x-12, y+40, x-13, y+25, x-23, y+32, x-22, y+24)
+        shape(0xffffe2c3.toInt(), x, y, x+30, y+35, x+8, y+23, x+9, y+43)
     }
-
-    // 暗部提亮：整体轻微抬升（近似）
-    val sh = s.shadows * 26f
-    if (sh > 0f) {
-        m.postConcat(
-            android.graphics.ColorMatrix(
-                floatArrayOf(
-                    1f, 0f, 0f, 0f, sh,
-                    0f, 1f, 0f, 0f, sh,
-                    0f, 0f, 1f, 0f, sh,
-                    0f, 0f, 0f, 1f, 0f,
-                ),
-            ),
-        )
+    shape(0xff456074.toInt(), 0f, 95f, 124f, 130f, 199f, 121f, 306f, 165f, 512f, 112f, 512f, 190f, 0f, 190f)
+    band(169f, 288f, 0xfff6ca97.toInt(), 0xff78a6b3.toInt(), 0xff18465d.toInt())
+    repeat(200) {
+        val y = random.nextInt(170, 287)
+        val sun = it % 3 == 0
+        val x = if (sun) 359 + random.nextInt(-27, 27) else random.nextInt(495)
+        box(if (sun) 0x92ffdd97.toInt() else 0x5063bcd9, x.toFloat(), y.toFloat(), random.nextInt(3, 26).toFloat(), 1f)
     }
-
-    return ColorFilter.colorMatrix(ColorMatrix(m.array))
+    fun pine(x: Float, y: Float, h: Float, ink: Int) {
+        box(ink, x - h/55, y-h, h/28, h)
+        for (j in 0..3) {
+            val r = h * (.08f + .026f * j)
+            val tip = y - h + h * j * .16f
+            shape(ink, x, tip, x-r, tip+h*.4f, x, tip+h*.36f, x+r, tip+h*.4f)
+        }
+    }
+    for (i in 0..76) {
+        val x = i * 7f
+        if (x !in 252f..391f) pine(x, 172f, 5f + random.nextFloat()*19f, 0xff294654.toInt())
+    }
+    shape(0xff17333b.toInt(), 0f, 177f, 142f, 184f, 239f, 209f, 117f, 225f, 0f, 250f)
+    box(0xff873e2e.toInt(), 102f, 166f, 72f, 31f)
+    box(0xff331e24.toInt(), 145f, 166f, 30f, 33f)
+    shape(0xffca5533.toInt(), 93f, 168f, 117f, 144f, 159f, 144f, 140f, 168f)
+    shape(0xff241f2b.toInt(), 139f, 168f, 159f, 144f, 180f, 168f)
+    for (i in 0..2) box(0xffffb74f.toInt(), 106f + 12*i, 172f, 7f, 11f)
+    box(0xffffde84.toInt(), 155f, 170f, 6f, 9f)
+    for (i in 0..8) pine(i*10f, 211f, random.nextInt(53, 136).toFloat(), 0xff11252e.toInt())
+    shape(0xff0d1a22.toInt(), 252f, 288f, 512f, 217f, 512f, 288f)
+    for (i in 0..5) pine(430f + i*17f, 270f, random.nextInt(60, 169).toFloat(), 0xff0c1c23.toInt())
+    return image
 }

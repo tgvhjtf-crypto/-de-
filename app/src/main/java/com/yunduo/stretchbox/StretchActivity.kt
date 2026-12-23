@@ -160,7 +160,7 @@ const val EXTRA_GYRO_FIX = "gyroFix"
 
  /** 画面相关的偏好键：任何一个变了都立刻热更新，避免「改了没反应」或「打着打着滤镜没了」 */
  private val visualKeys = setOf(
-  "colorAdj", "vibrance", "shadows", "sharp2", "flipV", "flipH", "gyroInvert",
+  "colorAdj", "vibrance", "shadows", "highlights", "sharp2", "flipV", "flipH", "gyroInvert",
  )
 
  private val applyVisual = Runnable { applyUserSettings() }
@@ -228,6 +228,8 @@ forceStop = intent.getBooleanExtra(EXTRA_FORCE_STOP, true)
 gyroFix = intent.getBooleanExtra(EXTRA_GYRO_FIX, false)
 com.yunduo.stretchbox.i18n.AppLanguage.initialize(this)
 settings = Settings(this)
+// 系统回收应用后可能直接恢复容器，MainActivity 尚未执行初始化。
+if (ServiceClient.selectedMode == -1) ServiceClient.selectMode(settings.launchMode)
 
 preferredMode = DisplayPolicy.select(display, hz)
 hz = Math.round(preferredMode?.refreshRate ?: display?.refreshRate ?: 60f)
@@ -322,7 +324,11 @@ setupGamePanel(root)
 try { settings.prefs.registerOnSharedPreferenceChangeListener(prefsListener) } catch (_: Throwable) {}
 
 AppLog.i("Svc", "容器启动：服务已连接=${ServiceClient.service != null}")
-ServiceClient.bind(this)
+if (settings.launchMode == 2 && settings.rootAgreed && !settings.rootDirect) {
+ ServiceClient.startRootService(this)
+} else {
+ ServiceClient.bind(this)
+}
 uiHandler.postDelayed({ checkServiceConnected(1) }, 4000)
  }
 
@@ -372,21 +378,35 @@ super.onPause()
   statsMonitor = null
   if (samplingThread.isAlive) sampling.removeCallbacksAndMessages(null)
   uiHandler.removeCallbacks(rotateOutput)
+  cancelOutputWait()
   detachOutput()
-  glView?.onPause()
+  glView?.let { gl ->
+   val release = memoryPressure || com.yunduo.stretchbox.util.GameMemory.constrained(this)
+   gl.preserveEGLContextOnPause = !release
+   gl.onPause()
+   if (release) {
+    // GL 线程已经停止绘制。下次创建上下文时按原 displayId 接回新 Surface。
+    outputSurface = null
+    renderer?.releasePausedSurface()
+    memoryPressure = false
+   }
+  }
   super.onStop()
   panelController?.hide()
   AppLog.i("Stretch", "容器不可见（onStop），游戏仍在后台虚拟屏上运行；isFinishing=$isFinishing")
  }
 
+ private var memoryPressure = false
  override fun onTrimMemory(level: Int) {
   super.onTrimMemory(level)
-  if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+  if (level in android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW..android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL) {
+   memoryPressure = true
    AppLog.w("Mem", "系统内存紧张（onTrimMemory level=$level）")
   }
  }
 
  override fun onDestroy() {
+cancelOutputWait()
 panelController?.release()
 super.onDestroy()
 panelController = null
@@ -422,23 +442,22 @@ renderer?.release()
   sendKey(KeyEvent.KEYCODE_BACK)
  }
 
- /** 电池温度（℃） */
- // ---------------- 服务连接自检 ----------------
-
- /** 4 秒后服务还没连上：记录原因并重新绑定（最多两次），仍不行就提示用户 */
  private fun checkServiceConnected(attempt: Int) {
-if (ServiceClient.service != null) return
-AppLog.e("Svc", "第 $attempt 次检查：服务仍未连接（状态=${ServiceClient.status()}，Shizuku v${ServiceClient.serverVersion()}，运行身份=${ServiceClient.runMode()}，${ServiceClient.diag()}）")
-if (attempt <= 2) {
- ServiceClient.rebind(this)
- uiHandler.postDelayed({ checkServiceConnected(attempt + 1) }, 4000)
-} else {
- Toast.makeText(
-  this,
-  "Shizuku 服务没有连上。请打开 Shizuku 确认正在运行，重新授权本应用后再试；有 Root 的话可在“画面”页开启“Root 直改比例”",
-  Toast.LENGTH_LONG,
- ).show()
-}
+  if (ServiceClient.readyFor(settings.launchMode) || isFinishing || isDestroyed) return
+  val mode = settings.launchMode
+  if (mode == 1 && attempt == 1) ServiceClient.rebind(this)
+  if (attempt < (if (mode == 2) 6 else 3)) {
+   uiHandler.postDelayed({ checkServiceConnected(attempt + 1) }, 4000)
+   return
+  }
+  val message = when (mode) {
+   0 -> "内置 ADB 已断开，请重新连接"
+   2 -> "Root 连接超时，请检查授权后重试"
+   else -> "Shizuku 连接超时，请检查服务与授权"
+  }
+  AppLog.w("Svc", message)
+  Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+  finish()
  }
 
  // ---------------- 日志窗口 ----------------
@@ -708,7 +727,7 @@ if (r != null) {
  if (settings.colorAdjust) {
   r.setAll(
    settings.adjust[0], settings.adjust[1], settings.adjust[2], settings.adjust[3],
-   settings.vibrance, settings.shadows, settings.sharpness,
+   settings.vibrance, settings.shadows, settings.sharpness, settings.highlights,
   )
  } else {
   r.setAll(0f, 0f, 0f, 0f, 0f, 0f, settings.sharpness)
@@ -747,11 +766,18 @@ window.decorView.windowInsetsController?.apply {
   }
  }
 
+ private var waitingOutput: ((IStretchService) -> Unit)? = null
+ private fun cancelOutputWait() {
+  waitingOutput?.let(ServiceClient::cancelWait)
+  waitingOutput = null
+ }
+
  private fun connectOutput(s: Surface) {
+  cancelOutputWait()
   fun current() = visibleOutput && outputSurface === s && s.isValid
-  ServiceClient.whenReady { svc ->
+  val ready: (IStretchService) -> Unit = { svc ->
    uiHandler.post {
-    if (!current() || outputQueue.isShutdown) return@post
+    if (!current() || outputQueue.isShutdown || ServiceClient.service !== svc) return@post
     outputQueue.execute {
      if (!current()) return@execute
      try {
@@ -795,7 +821,7 @@ window.decorView.windowInsetsController?.apply {
        val out = svc.launch(pkg, displayId, forceStop)
        AppLog.i("Launch", "am start 输出：" + out.ifBlank { "（无输出）" })
        if (out.contains("Error", true) || out.startsWith("ERR") || out.startsWith("找不到"))
-        runOnUiThread { Toast.makeText(this, out, Toast.LENGTH_LONG).show() }
+        runOnUiThread { Toast.makeText(this, out, Toast.LENGTH_LONG).show(); finish() }
       }
 
       if (gyroFix && first) {
@@ -803,11 +829,13 @@ window.decorView.windowInsetsController?.apply {
       }
      } catch (t: Throwable) {
       AppLog.e("Display", "创建虚拟屏失败", t)
-    runOnUiThread { Toast.makeText(this, messageForUi("创建虚拟屏失败: %s", t.message), Toast.LENGTH_LONG).show() }
+    runOnUiThread { if (current()) { Toast.makeText(this, messageForUi("创建虚拟屏失败: %s", t.message), Toast.LENGTH_LONG).show(); finish() } }
      }
     }
    }
   }
+  waitingOutput = ready
+  ServiceClient.whenReady(ready)
  }
 
  /** 等真屏把刷新率抬到目标值（我们已经声明过帧率，通常几百毫秒内到位） */

@@ -3,10 +3,8 @@ package com.yunduo.stretchbox.ui
 import com.yunduo.stretchbox.i18n.messageForUi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,7 +12,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -23,6 +20,8 @@ import com.yunduo.stretchbox.ui.glass.AppDialog
 import androidx.compose.material3.MaterialTheme
 import com.yunduo.stretchbox.i18n.LocalizedText as Text
 import androidx.compose.material3.TextButton
+import com.yunduo.stretchbox.ui.components.ChoiceIcon
+import com.yunduo.stretchbox.ui.components.ChoiceRow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -43,25 +42,24 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.yunduo.stretchbox.R
 import com.yunduo.stretchbox.adb.AdbClient
 import com.yunduo.stretchbox.data.Settings
 import com.yunduo.stretchbox.shizuku.ServiceClient
 
-private class Mode(val id: Int, val icon: String, val title: String, val badge: String, val desc: String)
-
+private data class Mode(val id: Int, val title: String, val desc: String)
 private val MODES = listOf(
- Mode(0, "🤖", "内置 ADB", "", "Android 11+，不需要电脑"),
- Mode(1, "🔗", "Shizuku", "", "先在 Shizuku 里启动服务"),
- Mode(2, "🔑", "Root", "需要 Root", "使用 su，首次需同意声明"),
- Mode(3, "🧩", "LSP 启动", "需要 LSPosed", "注入游戏改比例，不用虚拟屏"),
+ Mode(0, "内置 ADB", "Android 11+，不需要电脑"),
+ Mode(1, "Shizuku", "先在 Shizuku 里启动服务"),
+ Mode(2, "Root", "使用 su，首次需同意声明"),
+ Mode(3, "LSP 启动", "需要 LSPosed"),
 )
 
 /** 启动页：上方是软件图标，下方选择启动方式。选好后进入主界面，顶栏“切换”可以回到这里。 */
 @Composable
 fun LaunchModeScreen(settings: Settings, onChoose: (Int) -> Unit) {
- var showAdb by remember { mutableStateOf(false) }
+ var selected by rememberSaveable { mutableStateOf(settings.launchMode) }
+ var showAdb by rememberSaveable { mutableStateOf(false) }
  Box(
   modifier = Modifier
    .fillMaxSize()
@@ -71,8 +69,8 @@ fun LaunchModeScreen(settings: Settings, onChoose: (Int) -> Unit) {
  ) {
   Column(
    modifier = Modifier
-    .fillMaxWidth()
     .widthIn(max = 480.dp)
+    .fillMaxWidth()
     .verticalScroll(rememberScrollState())
     .padding(horizontal = 24.dp, vertical = 16.dp),
    horizontalAlignment = Alignment.CenterHorizontally,
@@ -85,13 +83,16 @@ fun LaunchModeScreen(settings: Settings, onChoose: (Int) -> Unit) {
    Spacer(Modifier.height(16.dp))
    Text("云朵工具箱", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
    Spacer(Modifier.height(28.dp))
-   Text("选择启动方式", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-   Spacer(Modifier.height(8.dp))
-   MODES.forEach { m ->
-    ModeRow(m, last = settings.launchMode == m.id) {
-     if (m.id == 0) showAdb = true else onChoose(m.id)
-    }
+   val current = MODES.firstOrNull { it.id == selected } ?: MODES[1]
+   com.yunduo.stretchbox.ui.components.AppCard(Modifier.fillMaxWidth()) {
+    ChoiceRow("选择启动方式", current.desc, ChoiceIcon.Settings, MODES,
+        { it == current }, { it.title }, { selected = it.id })
    }
+   Spacer(Modifier.height(16.dp))
+   androidx.compose.material3.Button(
+    onClick = { if (current.id == 0) showAdb = true else onChoose(current.id) },
+    modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
+   ) { Text(if (current.id == 0) "内置 ADB 配对与连接" else "继续") }
   }
  }
  if (showAdb) {
@@ -99,44 +100,9 @@ fun LaunchModeScreen(settings: Settings, onChoose: (Int) -> Unit) {
  }
 }
 
-@Composable
-private fun ModeRow(m: Mode, last: Boolean, onClick: () -> Unit) {
- Row(
-  modifier = Modifier
-   .fillMaxWidth()
-   .clip(RoundedCornerShape(16.dp))
-   .clickable(onClick = onClick)
-   .padding(horizontal = 12.dp, vertical = 14.dp),
-  verticalAlignment = Alignment.CenterVertically,
- ) {
-  Box(
-   modifier = Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.primaryContainer),
-   contentAlignment = Alignment.Center,
-  ) { Text(m.icon, fontSize = 22.sp) }
-  Spacer(Modifier.width(14.dp))
-  Column(Modifier.weight(1f)) {
-   Row(verticalAlignment = Alignment.CenterVertically) {
-    Text(m.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-    if (last || m.badge.isNotBlank()) Spacer(Modifier.width(8.dp))
-    if (last || m.badge.isNotBlank()) Text(
-     if (last) "上次使用" else m.badge,
-     style = MaterialTheme.typography.labelSmall,
-     color = if (last) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer,
-     modifier = Modifier
-      .clip(RoundedCornerShape(8.dp))
-      .background(if (last) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer)
-      .padding(horizontal = 8.dp, vertical = 2.dp),
-    )
-   }
-   Text(m.desc, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-  }
-  Text("›", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
- }
-}
-
 /** 配对和连接分别填写系统显示的地址。配对码只存在于当前对话框内存。 */
 @Composable
-fun AdbConnectionDialog(onDismiss: () -> Unit, onEnter: () -> Unit = {}) {
+fun AdbConnectionDialog(onDismiss: () -> Unit, onEnter: () -> Unit) {
  val ctx = LocalContext.current
  val scope = rememberCoroutineScope()
  var msg by remember { mutableStateOf("") }
@@ -192,19 +158,28 @@ fun AdbConnectionDialog(onDismiss: () -> Unit, onEnter: () -> Unit = {}) {
     }) { Text("通知栏配对") }
     TextButton(enabled = !busy, onClick = {
      busy = true
-     ServiceClient.selectMode(0)
      msg = "正在连接 ADB 并启动工具箱服务…"
      scope.launch {
+      val previous = ServiceClient.selectedMode
+      ServiceClient.selectMode(0)
+      var entered = false
       try {
        val err = withContext(Dispatchers.IO) {
         runCatching { AdbClient.connectAndStart(ctx, if (manual) connectAddress.trim() else "") }
             .getOrElse { messageForUi("连接异常：%s", it.javaClass.simpleName) }
        }
        if (err == null && ServiceClient.adbAlive()) {
+        entered = true
         msg = "ADB 和工具箱服务均已连接"
         onEnter()
        } else msg = err ?: "服务尚未确认连接，请重试并查看日志。"
-      } finally { busy = false }
+      } finally {
+       if (!entered && ServiceClient.selectedMode == 0 && previous != 0) {
+        ServiceClient.selectMode(previous)
+        if (previous == 1) ServiceClient.bind(ctx.applicationContext)
+       }
+       busy = false
+      }
      }
     }) { Text(if (busy) "处理中…" else "连接并启动") }
    }

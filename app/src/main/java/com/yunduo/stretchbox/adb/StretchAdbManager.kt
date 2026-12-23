@@ -29,6 +29,7 @@ class StretchAdbManager private constructor(ctx: Context) : AbsAdbConnectionMana
 
  init {
   setApi(Build.VERSION.SDK_INT)
+  setTimeout(8, java.util.concurrent.TimeUnit.SECONDS)
   val pair = loadOrCreate(ctx)
   keyPriv = pair.first
   keyCert = pair.second

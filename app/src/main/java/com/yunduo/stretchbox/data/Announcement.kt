@@ -2,6 +2,9 @@ package com.yunduo.stretchbox.data
 
 /** 官方下载链接：公告、顶栏“下载更新”都用这一处，换链接只改这里 */
 object Announcement {
+ /** 当前测试版对应的源码分支。 */
+ const val SOURCE_URL = "https://github.com/tgvhjtf-crypto/-de-/tree/codex/game-panel-fps"
+
  /** 公告版本：改了公告内容就把它 +1，所有人会重新读 10 秒并再次同意 */
  const val VERSION = 2
 

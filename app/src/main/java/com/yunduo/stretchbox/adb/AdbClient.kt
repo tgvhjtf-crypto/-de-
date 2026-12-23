@@ -74,11 +74,11 @@ object AdbClient {
  }
 
  /** 用配对码配对；成功返回 null，失败返回原因 */
- private val pairing = java.util.concurrent.atomic.AtomicBoolean(false)
+ private val busy = java.util.concurrent.atomic.AtomicBoolean(false)
 
  fun pair(ctx: Context, rawCode: String, address: String = ""): String? {
-  if (!pairing.compareAndSet(false, true)) return "正在配对，请稍等"
-  return try { doPair(ctx, rawCode, address) } finally { pairing.set(false) }
+  if (!busy.compareAndSet(false, true)) return "正在配对，请稍等"
+  return try { doPair(ctx, rawCode, address) } finally { busy.set(false) }
  }
 
  private fun doPair(ctx: Context, rawCode: String, address: String): String? {
@@ -92,20 +92,19 @@ object AdbClient {
    val ok = StretchAdbManager.get(ctx).pair(endpoint.host, endpoint.port, code)
    if (ok) null else "配对失败，请检查配对码是否过期、地址是否来自配对窗口。"
   } catch (t: Throwable) {
-   AppLog.e("Adb", "配对异常", t)
+   AppLog.w("Adb", "配对异常：${t.javaClass.simpleName}")
    messageForUi("配对出错：%s", t.javaClass.simpleName)
   }
  }
 
- private val starting = java.util.concurrent.atomic.AtomicBoolean(false)
 
  /** 连接并启动服务；成功返回 null，失败返回原因 */
  fun connectAndStart(ctx: Context, address: String = ""): String? {
-  if (!starting.compareAndSet(false, true)) return "正在连接中，请稍等"
+  if (!busy.compareAndSet(false, true)) return "正在连接中，请稍等"
   try {
    return doConnectAndStart(ctx, address)
   } finally {
-   starting.set(false)
+   busy.set(false)
   }
  }
 
@@ -116,33 +115,47 @@ object AdbClient {
   else AdbMdns.discoverLocal(ctx, AdbMdns.TYPE_CONNECT, 8_000)
    ?: return "发现连接服务失败。请开启无线调试和 Wi-Fi，或填写无线调试主页面的 IP 与连接端口。"
   val mgr = StretchAdbManager.get(ctx)
+  // 每次都针对本次选定的连接端口。启动命令结束后不再持有 ADB 连接。
   try {
-   mgr.connect(endpoint.host, endpoint.port)
+   if (mgr.isConnected) mgr.disconnect()
+   if (!mgr.connect(endpoint.host, endpoint.port) || !mgr.isConnected) {
+    AppLog.w("Adb", "无线调试连接没有就绪")
+    return "连接未建立，请核对无线调试主页的连接端口"
+   }
+   if (ServiceClient.adbAlive()) return null
+   return launchService(ctx, mgr)
   } catch (t: Throwable) {
    AppLog.e("Adb", "连接 adbd 失败", t)
    return if (t.javaClass.simpleName.contains("Pairing")) "还没有配对，请先点“开始配对”"
    else messageForUi("连接失败：") + (t.message ?: t.javaClass.simpleName)
+  } finally {
+   runCatching { mgr.disconnect() }
   }
+ }
+
+ private fun launchService(ctx: Context, mgr: StretchAdbManager): String? {
+  if (ServiceClient.selectedMode != 0) return "已取消连接"
   val apk = ctx.applicationInfo.sourceDir
   val main = AdbMain::class.java.name
-  val cmd = "pkill -f 'service.[A]dbMain'; " +
-   "CLASSPATH=$apk nohup setsid app_process /system/bin --nice-name=stretchbox_adb " +
+  // 避免按命令行模糊匹配进程，旧进程会优先通过 Binder 回连。
+  val cmd = "CLASSPATH='$apk' nohup app_process /system/bin --nice-name=stretchbox_adb " +
    "$main ${ctx.packageName} </dev/null >/dev/null 2>&1 &"
-  val out = StringBuilder()
+  val out = StringBuffer()
   try {
    val stream = mgr.openStream("shell:$cmd")
    val reader = Thread {
     try { out.append(stream.openInputStream().bufferedReader().readText()) } catch (_: Throwable) {}
    }
+   reader.isDaemon = true
    reader.start()
-   reader.join(6000)
+   try { reader.join(3000) } finally { runCatching { stream.close() } }
   } catch (t: Throwable) {
    AppLog.e("Adb", "启动服务命令失败", t)
    return messageForUi("启动服务失败：") + (t.message ?: t.javaClass.simpleName)
   }
   AppLog.i("Adb", "已通过 ADB 启动服务，输出：" + out.toString().ifBlank { "（无）" })
   val end = SystemClock.elapsedRealtime() + 15_000
-  while (SystemClock.elapsedRealtime() < end) {
+  while (SystemClock.elapsedRealtime() < end && ServiceClient.selectedMode == 0) {
    if (ServiceClient.adbAlive()) return null
    Thread.sleep(300)
   }

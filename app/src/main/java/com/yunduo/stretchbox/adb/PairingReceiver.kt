@@ -27,7 +27,7 @@ class PairingReceiver : BroadcastReceiver() {
     AdbClient.postPairNotification(
      context,
      if (err == null) "配对成功" else "配对失败",
-     err ?: "回到应用，在“设置 → 连接方式”里点“连接并启动服务”",
+     err ?: "回到应用，在“设置 → 内置 ADB 配对与连接”里点“连接并启动服务”",
      withInput = err != null
     )
    } finally {

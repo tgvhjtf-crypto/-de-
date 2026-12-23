@@ -53,6 +53,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.yunduo.stretchbox.data.COLOR_FILTERS
+import com.yunduo.stretchbox.ui.components.ChoiceRow
+import com.yunduo.stretchbox.ui.components.ChoiceIcon
 import kotlin.math.roundToInt
 
 private val Accent = Color(0xFFB3D9FF)
@@ -316,22 +318,11 @@ private fun VisualTab(c: PanelController) {
         }
         SwitchLine("启用画面调色", s.colorAdjust) { s.colorAdjust = it; s.saveVisual(true) }
         Spacer(Modifier.height(4.dp))
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            val cur = s.matchedFilterIndex()
-            COLOR_FILTERS.forEachIndexed { i, p ->
-                Text(
-                    p.name, fontSize = 12.sp,
-                    color = if (cur == i) Color(0xFF062A2C) else TextMain,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(if (cur == i) Accent else Color.White.copy(alpha = 0.12f))
-                        .clickable {
-                            s.applyFilter(p)
-                            s.saveVisual(true)
-                        }
-                        .padding(horizontal = 12.dp, vertical = 5.dp),
-                )
-            }
+        val selected = s.matchedFilterIndex()
+        PanelChoice("滤镜预设", ChoiceIcon.Theme, COLOR_FILTERS.indices.toList(), selected,
+            { COLOR_FILTERS[it].name }) {
+            s.applyFilter(COLOR_FILTERS[it])
+            s.saveVisual(true)
         }
         if (s.colorAdjust) {
             Spacer(Modifier.height(6.dp))
@@ -340,6 +331,7 @@ private fun VisualTab(c: PanelController) {
                 PSlider(names[i], s.adjust[i], -1f..1f, "%+.2f".format(s.adjust[i]), { s.adjust[i] = it; s.saveVisual() }, { s.saveVisual(true) })
             }
             PSlider("自然饱和度", s.vibrance, -1f..1f, "%+.2f".format(s.vibrance), { s.vibrance = it; s.saveVisual() }, { s.saveVisual(true) })
+            PSlider("高光压缩", s.highlights, 0f..1f, "%.2f".format(s.highlights), { s.highlights = it; s.saveVisual() }, { s.saveVisual(true) })
             PSlider("暗部提亮", s.shadows, 0f..1f, "%.2f".format(s.shadows), { s.shadows = it; s.saveVisual() }, { s.saveVisual(true) })
         }
         PSlider("锐化", s.sharpness, 0f..1f, "%.2f".format(s.sharpness), { s.sharpness = it; s.saveVisual() }, { s.saveVisual(true) })
@@ -362,10 +354,10 @@ private fun ReticleTab() {
         SwitchLine("显示准星", mark.enabled) { update(mark.copy(enabled = it)) }
         if (!mark.enabled) return@Group
         val styles = Reticle.entries.filter { it != Reticle.IMAGE || mark.imagePath.isNotBlank() }
-        Choices(styles, mark.style, { it.label }) { update(mark.copy(style = it)) }
-        val colors = listOf(null, 0xFF77FF98.toInt(), 0xFFFF626C.toInt(), 0xFFFFDE71.toInt(), 0xFF64D9FF.toInt())
-        val labels = listOf("原色", "绿", "红", "黄", "蓝")
-        Choices(colors, mark.tint, { labels[colors.indexOf(it)] }) { update(mark.copy(tint = it)) }
+        PanelChoice("准星样式", ChoiceIcon.Target, styles, mark.style, { it.label }) { update(mark.copy(style = it)) }
+        val colors = listOf(null, 0xFFFFFFFF.toInt(), 0xFF80FF80.toInt(), 0xFFFF7070.toInt(), 0xFFFFDE71.toInt(), 0xFF6CD7FF.toInt())
+        val labels = listOf("原色", "白色", "绿", "红", "黄", "蓝")
+        PanelChoice("准星颜色", ChoiceIcon.Theme, colors, mark.tint, { labels[colors.indexOf(it)] }) { update(mark.copy(tint = it)) }
         PSlider("大小", mark.sizeDp, 18f..150f, "${mark.sizeDp.roundToInt()} dp", { update(mark.copy(sizeDp = it)) })
         PSlider("透明度", mark.alpha, 0.1f..1f, "%.0f%%".format(mark.alpha * 100), { update(mark.copy(alpha = it)) })
         PSlider("水平偏移", mark.offsetXDp, -80f..80f, "%.0f dp".format(mark.offsetXDp),
@@ -377,17 +369,12 @@ private fun ReticleTab() {
 }
 
 @Composable
-private fun <T> Choices(items: List<T>, selected: T, label: (T) -> String, select: (T) -> Unit) {
-    Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 5.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        items.forEach { value ->
-            val active = selected == value
-            Text(
-                label(value), fontSize = 12.sp, color = if (active) Color(0xFF062A2C) else TextMain,
-                modifier = Modifier.clip(RoundedCornerShape(50))
-                    .background(if (active) Accent else Color.White.copy(alpha = 0.10f))
-                    .clickable { select(value) }.padding(horizontal = 12.dp, vertical = 6.dp),
-            )
+private fun <T> PanelChoice(
+    title: String, icon: ChoiceIcon, items: List<T>, selected: T, label: (T) -> String, select: (T) -> Unit,
+) {
+    androidx.compose.material3.MaterialTheme(colorScheme = androidx.compose.material3.darkColorScheme(primary = Accent)) {
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides TextMain) {
+            ChoiceRow(title, "", icon, items, { selected == it }, label, select, inlineMenu = true)
         }
     }
 }

@@ -29,7 +29,7 @@ class StretchRenderer(
  private var hasImage = false
 
  private inner class Pipeline(val id: Int) {
-  var applied: ColorState? = null
+  var applied: ColorGrade? = null
   val matrix = GLES20.glGetUniformLocation(id, "uTexMatrix")
   val grade = GLES20.glGetUniformLocation(id, "uGrade")
   val detail = GLES20.glGetUniformLocation(id, "uDetail")
@@ -47,25 +47,8 @@ class StretchRenderer(
  private lateinit var full: Pipeline
  private lateinit var passthrough: Pipeline
 
- /**
- * 画面参数快照（不可变）：明度/对比/饱和/色温/Vibrance/暗部/锐化 七项一次替换。
- * 以前七个 @Volatile 字段各自更新，渲染线程可能读到「新明度+旧饱和度」的半新半旧组合，
- * 表现就是画面闪一下、滤镜跳变；现在一帧只读一个完整快照，参数永远自洽。
- */
-private class ColorState(
- val b: Float, val c: Float, val s: Float, val w: Float,
- val v: Float, val sh: Float, val sharp: Float,
-) {
- val neutral = b == 0f && c == 0f && s == 0f && w == 0f && v == 0f && sh == 0f && sharp <= 0.01f
- val gain = (1f + c) * (1f + s)
- val gray = -(1f + c) * s
- val offset = b * (1f + c) - 0.5f * c
- val warm = w * 0.12f
- fun same(o: ColorState): Boolean =
-  b == o.b && c == o.c && s == o.s && w == o.w && v == o.v && sh == o.sh && sharp == o.sharp
-}
-
-@Volatile private var colors = ColorState(0f, 0f, 0f, 0f, 0f, 0f, 0f)
+ // 视觉设置以不可变快照发布，面板拖动时不会混用两次调节的参数。
+ @Volatile private var colors = ColorGrade()
  private var lastTimestamp = Long.MIN_VALUE
  // UI 线程一次发布完整方向。GL 线程只在方向或上下文改变后更新顶点。
  private data class Geometry(val rotation: Int, val flipH: Boolean, val flipV: Boolean)
@@ -84,10 +67,10 @@ ByteBuffer.allocateDirect(v.size * 4).order(ByteOrder.nativeOrder())
 
  fun setView(v: GLSurfaceView) { view = v }
 
- /** 一次给全七个值：只产生一次快照替换，比逐项 set 更不容易出现半新半旧 */
- fun setAll(b: Float, c: Float, s: Float, w: Float, v: Float, sh: Float, sharp: Float) {
-  val n = ColorState(b, c, s, w, v, sh, sharp)
-  if (!n.same(colors)) colors = n
+
+ fun setAll(b: Float, c: Float, s: Float, w: Float, v: Float, sh: Float, sharp: Float, highlights: Float = 0f) {
+  val n = ColorGrade(b, c, s, w, v, sh, sharp, highlights)
+  if (n != colors) colors = n
  }
 
  fun setRotation(r: Int): Boolean {
@@ -204,8 +187,8 @@ if (pipe.applied == null || !pipe.uploadedMatrix.contentEquals(texMatrix)) {
  texMatrix.copyInto(pipe.uploadedMatrix)
 }
 if (pipe.applied !== cs) {
- if (pipe.grade >= 0) GLES20.glUniform4f(pipe.grade, cs.gain, cs.gray, cs.offset, cs.warm)
- if (pipe.detail >= 0) GLES20.glUniform3f(pipe.detail, cs.v, cs.sh, cs.sharp)
+ if (pipe.grade >= 0) GLES20.glUniform4f(pipe.grade, cs.exposure, cs.contrast, cs.saturation, cs.warm)
+ if (pipe.detail >= 0) GLES20.glUniform4f(pipe.detail, cs.vibrance, cs.shadows, cs.sharp, cs.highlights)
  pipe.applied = cs
 }
 GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
@@ -247,12 +230,20 @@ if (SystemClock.elapsedRealtime() - lastFrameAt > 1500) 0 else low1FpsValue
 
  fun release() {
   view = null
-  surfaceTexture?.setOnFrameAvailableListener(null)
+  releasePausedSurface()
   frameThread.quitSafely()
-  surface?.release()
-  surfaceTexture?.release()
+ }
+
+ /** 在 GLSurfaceView.onPause() 返回后调用；保留通知线程以便恢复。 */
+ fun releasePausedSurface() {
+  val previous = surfaceTexture
   surfaceTexture = null
+  previous?.setOnFrameAvailableListener(null)
+  surface?.release()
+  previous?.release()
   surface = null
+  pendingFrame.set(false)
+  hasImage = false
  }
 
  private fun recordFrame() {
@@ -360,7 +351,7 @@ private const val FRAG = """
 precision mediump float;
 uniform samplerExternalOES sTex;
 uniform vec4 uGrade;
-uniform vec3 uDetail;
+uniform vec4 uDetail;
 #ifdef SHARPEN
 uniform vec2 uTexel;
 #endif
@@ -376,32 +367,33 @@ void main() {
     vec3 rgb = texture2D(sTex, vUV).rgb;
 #ifdef SHARPEN
     if (uDetail.z > 0.01) {
-        vec3 n = texture2D(sTex, vUV + vec2(uTexel.x, 0.0)).rgb
-               + texture2D(sTex, vUV - vec2(uTexel.x, 0.0)).rgb
-               + texture2D(sTex, vUV + vec2(0.0, uTexel.y)).rgb
-               + texture2D(sTex, vUV - vec2(0.0, uTexel.y)).rgb;
-        vec3 detail = rgb * 4.0 - n;
-        // 自适应：平坦区域不放大噪点，高对比边缘不加白边（限幅 0.12）
-        vec3 mag = abs(detail);
-        float amt = uDetail.z * 0.55 * smoothstep(0.02, 0.10, max(mag.r, max(mag.g, mag.b)));
-        rgb = rgb + clamp(detail * amt, -0.12, 0.12);
+        vec3 n = texture2D(sTex, vUV - vec2(0.0, uTexel.y)).rgb;
+        vec3 s = texture2D(sTex, vUV + vec2(0.0, uTexel.y)).rgb;
+        vec3 e = texture2D(sTex, vUV + vec2(uTexel.x, 0.0)).rgb;
+        vec3 w = texture2D(sTex, vUV - vec2(uTexel.x, 0.0)).rgb;
+        // 只增强亮度细节。限制到邻域范围，避免明暗交界产生白边和彩边。
+        vec3 low = min(min(n, s), min(e, w));
+        vec3 high = max(max(n, s), max(e, w));
+        float detail = dot(rgb - 0.25 * (n+s+e+w), vec3(0.2126, 0.7152, 0.0722));
+        float edge = smoothstep(0.008, 0.055, abs(detail));
+        float delta = clamp(detail * uDetail.z * edge, -0.085, 0.085);
+        rgb = clamp(rgb + delta, min(low, rgb), max(high, rgb));
     }
 #endif
-    float gray = dot(rgb, vec3(0.299, 0.587, 0.114));
-    rgb = rgb * uGrade.x + (gray * uGrade.y + uGrade.z);
-    rgb.rb += vec2(uGrade.w, -uGrade.w);
-    if (uDetail.y > 0.001) {
-        float luma2 = dot(rgb, vec3(0.299, 0.587, 0.114));
-        float w = 1.0 - smoothstep(0.0, 0.55, luma2);   // 只作用于暗部
-        rgb = rgb + rgb * uDetail.y * w * 1.4 + uDetail.y * w * 0.06;
-    }
-    if (abs(uDetail.x) > 0.001) {
-        float maxC = max(rgb.r, max(rgb.g, rgb.b));
-        float minC = min(rgb.r, min(rgb.g, rgb.b));
-        float sat = maxC - minC;
-        float luma = dot(rgb, vec3(0.299, 0.587, 0.114));
-        rgb = mix(vec3(luma), rgb, 1.0 + uDetail.x * (1.0 - sat * 0.9));
-    }
+    // 与 ColorGrade 预览一致。曲线在黑白两端固定，保留暗部与强光层次。
+    float y = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+    float t = y + uGrade.y * y * (1.0-y) * (2.0*y-1.0);
+    t += uGrade.x * t * (1.0-t);
+    float inv = 1.0-t;
+    t += 1.85 * t * inv * (uDetail.y * inv * inv - uDetail.w * t * t);
+    float span = max(rgb.r, max(rgb.g, rgb.b)) - min(rgb.r, min(rgb.g, rgb.b));
+    float muted = 1.0 - span;
+    float sat = uGrade.z * (1.0 + uDetail.x * muted * muted);
+    vec3 chroma = (rgb - y) * sat + vec3(1.0, -0.1963, -1.0) * (uGrade.w * t * (1.0-t));
+    float hi = max(0.001, max(chroma.r, max(chroma.g, chroma.b)));
+    float lo = max(0.001, -min(chroma.r, min(chroma.g, chroma.b)));
+    float room = min(1.0, min((1.0-t)/hi, t/lo));
+    rgb = t + chroma * room;
     gl_FragColor = vec4(clamp(rgb, 0.0, 1.0), 1.0);
 #endif
 }

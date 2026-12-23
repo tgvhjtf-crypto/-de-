@@ -84,8 +84,8 @@ val style = if (settings.lspMode) {
  )
 } else when (shizuku.status) {
  ServiceClient.Status.READY -> StatusStyle(
-  icon = Icons.Filled.CheckCircle,
-  title = "工作中",
+  icon = if (shizuku.serviceBound) Icons.Filled.CheckCircle else Icons.Filled.Warning,
+  title = if (shizuku.serviceBound) "工作中" else "未就绪",
   subtitle = buildString {
    append(if (ServiceClient.adbMode) com.yunduo.stretchbox.i18n.AppLanguage.text("内置 ADB") else "Shizuku")
    if (shizuku.version > 0) append(" v${shizuku.version}")

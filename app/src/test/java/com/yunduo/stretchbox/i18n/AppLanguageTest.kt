@@ -38,10 +38,16 @@ class AppLanguageTest {
         assertEquals("語言", context.getString(R.string.language_title))
     }
     @Test fun newDefaultsDoNotOverwriteExistingGlassPreference() {
+        val prefs = app.getSharedPreferences("cfg", Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
+        assertTrue(com.yunduo.stretchbox.data.Settings(app).liquidGlass)
+        prefs.edit().putBoolean("glass", false).commit()
         assertFalse(com.yunduo.stretchbox.data.Settings(app).liquidGlass)
         assertFalse(com.yunduo.stretchbox.data.Settings(app).panelTilt)
         app.getSharedPreferences("cfg", Context.MODE_PRIVATE).edit().putBoolean("liquidGlass", true).commit()
         assertTrue(com.yunduo.stretchbox.data.Settings(app).liquidGlass)
+        prefs.edit().putBoolean("liquidGlass", false).putBoolean("glass", true).commit()
+        assertFalse(com.yunduo.stretchbox.data.Settings(app).liquidGlass)
     }
 
     @Test fun englishFollowsSystemAndPersistsManualOverrides() {
@@ -84,6 +90,26 @@ class AppLanguageTest {
         s.ratioIdx = 0
         assertTrue(s.effectiveDirect)
     }
+    @Test fun highlightControlPersistsPerGameAndPresetMatchingIncludesIt() {
+        val s = com.yunduo.stretchbox.data.Settings(app)
+        s.perGame = true
+        s.selectGame("test.first")
+        val presets = com.yunduo.stretchbox.data.COLOR_FILTERS
+        val preset = presets.first { it.name == "通透均衡" }
+        s.applyFilter(preset)
+        s.save()
+        assertEquals(presets.indexOf(preset), s.matchedFilterIndex())
+        s.highlights = 0.71f
+        assertEquals(-1, s.matchedFilterIndex())
+        s.saveVisual(true)
+        val restored = com.yunduo.stretchbox.data.Settings(app)
+        assertEquals(0.71f, restored.highlights, 0.001f)
+        restored.resetAdjust()
+        assertEquals(0f, restored.highlights, 0f)
+        restored.loadProfile("test.first")
+        assertEquals(0.71f, restored.highlights, 0.001f)
+    }
+
     @Test fun savingGamePanelDoesNotOverrideNavigationGlass() {
         val inactivePanel = com.yunduo.stretchbox.data.Settings(app)
         val home = com.yunduo.stretchbox.data.Settings(app)
@@ -91,6 +117,10 @@ class AppLanguageTest {
         inactivePanel.savePanel()
         assertTrue(com.yunduo.stretchbox.data.Settings(app).liquidGlass)
         home.setBarGlass(false)
+        val prefs = app.getSharedPreferences("cfg", Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
+        assertTrue(com.yunduo.stretchbox.data.Settings(app).liquidGlass)
+        prefs.edit().putBoolean("glass", false).commit()
         assertFalse(com.yunduo.stretchbox.data.Settings(app).liquidGlass)
     }
 }

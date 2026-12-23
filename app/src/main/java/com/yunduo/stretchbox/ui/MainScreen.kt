@@ -86,22 +86,22 @@ import com.yunduo.stretchbox.ui.screens.ToolsScreen
  */
 private class TabItem(
     val label: String,
-    val hint: String,
     val icon: ImageVector? = null,
     val iconRes: Int = 0,
 )
 
 private val TABS = listOf(
-    TabItem("首页", "状态 · 选游戏 · 启动", Icons.Filled.Home),
-    TabItem("画面", "比例 · 分辨率 · 帧率 · 渲染", iconRes = R.drawable.ic_tune),
-    TabItem("准星", "预览 · 样式 · 位置 · 图片", iconRes = R.drawable.ic_crosshair),
-    TabItem("设置", "更新 · 启动 · 显示 · 工具 · 外观", Icons.Filled.Settings),
+    TabItem("首页", Icons.Filled.Home),
+    TabItem("画面", iconRes = R.drawable.ic_tune),
+    TabItem("准星", iconRes = R.drawable.ic_crosshair),
+    TabItem("设置", Icons.Filled.Settings),
 )
 
 /** 工具与监控是二级页，从「设置 → 工具」进入；编号比 Tab 大，用来决定切换动画方向 */
 private const val PAGE_TOOLS = 20
 private const val PAGE_APPEARANCE = 21
 private const val PAGE_FILTERS = 23
+private const val PAGE_HELP = 24
 
 /** 有新版本时，设置入口右上角显示红点（仿 KernelSU） */
 @Composable
@@ -136,6 +136,7 @@ fun MainScreen(
     onStart: () -> Unit,
     onCopy: (String) -> Unit,
     onSwitchMode: () -> Unit = {},
+    onAdbConnected: () -> Unit = {},
 ) {
     var page by rememberSaveable { mutableStateOf(0) }
     val floating = settings.liquidGlass && android.os.Build.VERSION.SDK_INT >= 33
@@ -150,14 +151,9 @@ fun MainScreen(
     val title = when (page) {
         PAGE_APPEARANCE -> "外观与全局背景"
         PAGE_FILTERS -> "画面滤镜"
+        PAGE_HELP -> "帮助与关于"
         else -> if (inSub) "工具与监控" else TABS[tabIndex].label
     }
-    val hint = when (page) {
-        PAGE_APPEARANCE -> "背景图 · 沉浸透明 · 颜色提取"
-        PAGE_FILTERS -> "色彩预设 · 锐化 · 按游戏保存"
-        else -> if (inSub) "监控概览 · 工具箱 · 备忘" else TABS[tabIndex].hint
-    }
-
     // 返回键：二级页回上级，其它 Tab 回首页
     BackHandler(enabled = page != 0) {
         page = when (page) {
@@ -175,14 +171,7 @@ fun MainScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    Column {
-                        Text(title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(
-                            hint, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                    Text(title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 },
                 navigationIcon = {
                     if (inSub) {
@@ -297,8 +286,11 @@ fun MainScreen(
                             onCopy = onCopy,
                             modifier = content,
                             onOpenTools = { page = PAGE_TOOLS },
+                            onOpenHelp = { page = PAGE_HELP },
+                            onAdbConnected = onAdbConnected,
                             onOpenAppearance = { page = PAGE_APPEARANCE },
                         )
+                        PAGE_HELP -> com.yunduo.stretchbox.ui.screens.HelpAndAboutScreen(settings, device, onCopy, content)
                         PAGE_APPEARANCE -> AppearanceSettingsScreen(
                             initial = appearanceConfig,
                             onSave = { saved ->
