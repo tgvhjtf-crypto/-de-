@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.os.IBinder
 import android.util.Log
 import com.yunduo.stretchbox.service.AdbMain
+import com.yunduo.stretchbox.service.StretchService
 
 /**
  * 服务进程（shell / root）→ 应用：把 Binder 通过本应用的 BinderProvider 定向回传。
@@ -14,14 +15,39 @@ import com.yunduo.stretchbox.service.AdbMain
 object BinderSender {
  private const val TAG = "StretchSender"
 
- /** 守护线程轮询回传：仅当应用进程存活时才回传，应用退出后服务进程可安全回收 */
- fun sendLoop(pkg: String, binder: IBinder, root: Boolean) {
+ /** 只有已收到应用确认、仍在输出且对端存活时才省去进程查询和 Provider 回传。 */
+ internal class Connection {
+  private var client: IBinder? = null
+  private var skipped = 0
+
+  fun needsDelivery(attached: Boolean): Boolean {
+   val current = client
+   // 每分钟仍完整核对一次，兼容进程没死但已切换模式、丢失连接的情形。
+   if (attached && current != null && skipped < 19 &&
+       try { current.pingBinder() } catch (_: Exception) { false }) {
+    skipped++
+    return false
+   }
+   client = null
+   skipped = 0
+   return true
+  }
+
+  fun received(reply: Bundle?) {
+   client = reply?.takeIf { it.getBoolean("ok") }?.getBinder("client")
+  }
+ }
+
+ fun sendLoop(pkg: String, binder: StretchService, root: Boolean) {
   Thread({
+   val connection = Connection()
    var fails = 0
    while (true) {
     try {
-     if (isAppRunning(pkg)) {
-      if (sendBinder(pkg, binder, root)) {
+     if (connection.needsDelivery(binder.hasOutput()) && isAppRunning(pkg)) {
+      val reply = sendBinder(pkg, binder, root)
+      connection.received(reply)
+      if (reply != null) {
        fails = 0
       } else {
        fails++
@@ -44,7 +70,7 @@ object BinderSender {
   true   // 没有 pidof 命令时，当作在运行
  }
 
- private fun sendBinder(pkg: String, binder: IBinder, root: Boolean): Boolean {
+ private fun sendBinder(pkg: String, binder: IBinder, root: Boolean): Bundle? {
   val authority = "$pkg.binder"
   val smGet = Class.forName("android.os.ServiceManager").getMethod("getService", String::class.java)
   val amBinder = smGet.invoke(null, "activity") as IBinder
@@ -53,10 +79,10 @@ object BinderSender {
    .getMethod("asInterface", IBinder::class.java).invoke(null, amBinder)
   val token = Binder()
   val get = iam.methods.firstOrNull { it.name == "getContentProviderExternal" && it.parameterTypes.size == 4 }
-   ?: return false
-  val holder = get.invoke(am, authority, 0, token, if (root) "root" else "stretchbox") ?: return false
+   ?: return null
+  val holder = get.invoke(am, authority, 0, token, if (root) "root" else "stretchbox") ?: return null
   try {
-   val provider = holder.javaClass.getField("provider").get(holder) ?: return false
+   val provider = holder.javaClass.getField("provider").get(holder) ?: return null
    return callProvider(provider, authority, binder, root)
   } finally {
    try {
@@ -67,7 +93,7 @@ object BinderSender {
  }
 
  /** IContentProvider.call 的签名随系统版本变化：31+ 用 AttributionSource，30 用 6 个参数 */
- private fun callProvider(provider: Any, authority: String, binder: IBinder, root: Boolean): Boolean {
+ private fun callProvider(provider: Any, authority: String, binder: IBinder, root: Boolean): Bundle? {
   val extras = Bundle().apply {
    putBinder("binder", binder)
    putInt("version", AdbMain.ADB_SERVER_VERSION)
@@ -82,17 +108,15 @@ object BinderSender {
       .getConstructor(Int::class.javaPrimitiveType).newInstance(android.system.Os.getuid())
      b.javaClass.getMethod("setPackageName", String::class.java).invoke(b, "com.android.shell")
      val src = b.javaClass.getMethod("build").invoke(b)
-     m.invoke(provider, src, authority, "sendBinder", null, extras)
-     return true
+     return m.invoke(provider, src, authority, "sendBinder", null, extras) as? Bundle
     }
     if (p.size == 6 && p[0] == String::class.java) {
-     m.invoke(provider, "com.android.shell", null, authority, "sendBinder", null, extras)
-     return true
+     return m.invoke(provider, "com.android.shell", null, authority, "sendBinder", null, extras) as? Bundle
     }
    } catch (t: Throwable) {
     Log.w(TAG, "call(${p.size} 个参数) 失败：${t.cause ?: t}")
    }
   }
-  return false
+  return null
  }
 }

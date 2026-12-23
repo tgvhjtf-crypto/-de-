@@ -1,6 +1,5 @@
 package com.yunduo.stretchbox.service
 
-import android.os.IBinder
 import android.os.Looper
 import android.util.Log
 import kotlin.system.exitProcess
@@ -29,9 +28,7 @@ object RootMain {
   }
   try {
    Looper.prepareMainLooper()
-   val service = StretchService()
-   val binder: IBinder = service
-   com.yunduo.stretchbox.adb.BinderSender.sendLoop(pkg, binder, true)
+   com.yunduo.stretchbox.adb.BinderSender.sendLoop(pkg, StretchService(), root = true)
    Log.i(TAG, "root service started, pid=${android.os.Process.myPid()}")
    Looper.loop()
   } catch (t: Throwable) {

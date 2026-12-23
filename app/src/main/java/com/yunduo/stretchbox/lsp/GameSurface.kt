@@ -58,8 +58,11 @@ internal fun SurfaceView.visibleForInput() =
 
 /** 先由接收者坐标转回画面局部坐标，再按已经生效的缓冲区换算。 */
 internal class TouchMapping private constructor(private val matrix: Matrix) {
+    // 手势期间矩阵不变，避开每个触摸样本的一次 JNI 查询。
+    private val identity = matrix.isIdentity
+
     fun transformEvent(event: MotionEvent): MotionEvent? {
-        if (matrix.isIdentity) return null
+        if (identity) return null
         val copy = MotionEvent.obtain(event)
         try {
             copy.transform(matrix)

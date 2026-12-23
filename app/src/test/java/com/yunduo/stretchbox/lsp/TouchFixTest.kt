@@ -92,6 +92,41 @@ class TouchFixTest {
         } finally { original.recycle() }
     }
 
+    @Test fun repeatedNestedAndUnmappedEventsDoNotLeakDispatchState() = with(Hooks()) {
+        val sv = fixture().surface
+        sv.holder.surfaceFrame.set(0, 0, sv.width * 2, sv.height * 2)
+        fun param(input: Any) = de.robv.android.xposed.XC_MethodHook.MethodHookParam().apply {
+            thisObject = sv
+            args = arrayOf(input)
+        }
+        val key = android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_A)
+        repeat(240) { i ->
+            val motion = MotionEvent.obtain(1, i + 1L,
+                if (i == 0) MotionEvent.ACTION_DOWN else MotionEvent.ACTION_MOVE, 8f, 9f, 0
+            ).apply { source = InputDevice.SOURCE_TOUCHSCREEN }
+            try {
+                // 原生队列也会收到按键。它的嵌套分发不应改写参数或污染下一次独立触摸。
+                val other = param(key)
+                val outer = param(motion)
+                before.invoke(hook, other)
+                before.invoke(hook, outer)
+                after.invoke(hook, outer)
+                after.invoke(hook, other)
+                assertSame(key, other.args[0])
+                assertSame(motion, outer.args[0])
+                before.invoke(hook, outer)
+                val mapped = outer.args[0] as MotionEvent
+                val children = List(3) { param(mapped) }
+                children.forEach { before.invoke(hook, it) }
+                children.asReversed().forEach { after.invoke(hook, it) }
+                assertEquals(16f, mapped.x, 0.001f)
+                after.invoke(hook, outer)
+                assertSame(motion, outer.args[0])
+                assertEquals(8f, motion.x, 0.001f)
+            } finally { motion.recycle() }
+        }
+    }
+
     @Test fun nestedDispatchIsMappedOnceAndRestoresOriginalEvent() = with(Hooks()) {
         val sv = fixture().surface
         sv.holder.surfaceFrame.set(0, 0, sv.width * 2, sv.height * 2)

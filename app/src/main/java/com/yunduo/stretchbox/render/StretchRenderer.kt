@@ -33,8 +33,7 @@ class StretchRenderer(
   val matrix = GLES20.glGetUniformLocation(id, "uTexMatrix")
   val grade = GLES20.glGetUniformLocation(id, "uGrade")
   val detail = GLES20.glGetUniformLocation(id, "uDetail")
-  val pos = GLES20.glGetAttribLocation(id, "aPos")
-  val uv = GLES20.glGetAttribLocation(id, "aUV")
+  val uploadedMatrix = FloatArray(16)
 
   init {
    GLES20.glUseProgram(id)
@@ -68,10 +67,11 @@ private class ColorState(
 
 @Volatile private var colors = ColorState(0f, 0f, 0f, 0f, 0f, 0f, 0f)
  private var lastTimestamp = Long.MIN_VALUE
- @Volatile private var rotation = 0
- @Volatile private var flipV = false
- @Volatile private var flipH = false
- @Volatile private var geometryDirty = true
+ // UI 线程一次发布完整方向。GL 线程只在方向或上下文改变后更新顶点。
+ private data class Geometry(val rotation: Int, val flipH: Boolean, val flipV: Boolean)
+ @Volatile private var geometry = Geometry(0, false, false)
+ private var appliedGeometry: Geometry? = null
+ private var activePipeline: Pipeline? = null
 
  private val texMatrix = FloatArray(16)
  private val quadData = FloatArray(8)
@@ -91,21 +91,16 @@ ByteBuffer.allocateDirect(v.size * 4).order(ByteOrder.nativeOrder())
  }
 
  fun setRotation(r: Int): Boolean {
-val nr = r and 3
-if (rotation != nr) {
- rotation = nr
- geometryDirty = true
- return true
-}
-return false
+  val before = geometry
+  val nr = r and 3
+  if (before.rotation == nr) return false
+  geometry = before.copy(rotation = nr)
+  return true
  }
 
  fun setFlip(h: Boolean, v: Boolean) {
-if (flipH != h || flipV != v) {
- flipH = h
- flipV = v
- geometryDirty = true
-}
+  val before = geometry
+  if (before.flipH != h || before.flipV != v) geometry = before.copy(flipH = h, flipV = v)
  }
 
  override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
@@ -127,6 +122,12 @@ light = runCatching { Pipeline(buildProgram(VERT, FRAG)) }.getOrElse {
 // 无滤镜或只需旋转时直接采样。旧设备编译失败仍使用原先的单采样程序。
 passthrough = runCatching { Pipeline(buildProgram(VERT, "#define COPY_ONLY\n" + FRAG)) }
  .getOrElse { light }
+// 该 GLSurfaceView 独占 EGL 上下文。各滤镜程序在链接前绑定相同的两个顶点槽位。
+activePipeline = null
+appliedGeometry = null
+GLES20.glEnableVertexAttribArray(POS)
+GLES20.glEnableVertexAttribArray(UV)
+GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
 GLES20.glDisable(GLES20.GL_BLEND)
 GLES20.glDisable(GLES20.GL_DITHER)
 GLES20.glClearColor(0f, 0f, 0f, 1f)
@@ -139,7 +140,6 @@ GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MAG_
 GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
 GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
 
-geometryDirty = true
 val st = SurfaceTexture(texId)
 st.setDefaultBufferSize(bufW, bufH)
 surfaceTexture = st
@@ -155,11 +155,12 @@ GLES20.glViewport(0, 0, width, height)
 
  override fun onDrawFrame(gl: GL10?) {
 val st = surfaceTexture ?: return
-GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+var timestamp = 0L
 if (pendingFrame.getAndSet(false)) {
  try {
   st.updateTexImage()
   st.getTransformMatrix(texMatrix)
+  timestamp = st.timestamp
   hasImage = true
  } catch (e: RuntimeException) {
   Log.w(TAG, "更新纹理失败，保留上一帧", e)
@@ -172,16 +173,19 @@ if (!hasImage) {
 }
 GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, texId)
 
-if (geometryDirty) {
- geometryDirty = false
- val x0 = if (flipH) 1f else -1f
- val y0 = if (flipV) 1f else -1f
+val layout = geometry
+if (appliedGeometry !== layout) {
+ val x0 = if (layout.flipH) 1f else -1f
+ val y0 = if (layout.flipV) 1f else -1f
  quadData[0] = x0;  quadData[1] = y0
  quadData[2] = -x0; quadData[3] = y0
  quadData[4] = x0;  quadData[5] = -y0
  quadData[6] = -x0; quadData[7] = -y0
  quad.position(0); quad.put(quadData); quad.position(0)
- texCoords.position(0); texCoords.put(TEX[rotation and 3]); texCoords.position(0)
+ texCoords.position(0); texCoords.put(TEX[layout.rotation]); texCoords.position(0)
+ GLES20.glVertexAttribPointer(POS, 2, GLES20.GL_FLOAT, false, 0, quad)
+ GLES20.glVertexAttribPointer(UV, 2, GLES20.GL_FLOAT, false, 0, texCoords)
+ appliedGeometry = layout
 }
 
 val cs = colors
@@ -190,21 +194,22 @@ val pipe = when {
  cs.sharp > 0.01f -> full
  else -> light
 }
-GLES20.glUseProgram(pipe.id)
-GLES20.glUniformMatrix4fv(pipe.matrix, 1, false, texMatrix, 0)
-// uniform 属于程序，EGL 重建时 Pipeline 随之重建。纹理矩阵仍逐帧更新。
+if (activePipeline !== pipe) {
+ GLES20.glUseProgram(pipe.id)
+ activePipeline = pipe
+}
+// 每次获取新帧都读纹理矩阵，裁切、旋转、切换滤镜时按程序各自的缓存判断。
+if (pipe.applied == null || !pipe.uploadedMatrix.contentEquals(texMatrix)) {
+ GLES20.glUniformMatrix4fv(pipe.matrix, 1, false, texMatrix, 0)
+ texMatrix.copyInto(pipe.uploadedMatrix)
+}
 if (pipe.applied !== cs) {
  if (pipe.grade >= 0) GLES20.glUniform4f(pipe.grade, cs.gain, cs.gray, cs.offset, cs.warm)
  if (pipe.detail >= 0) GLES20.glUniform3f(pipe.detail, cs.v, cs.sh, cs.sharp)
  pipe.applied = cs
 }
-GLES20.glEnableVertexAttribArray(pipe.pos)
-GLES20.glVertexAttribPointer(pipe.pos, 2, GLES20.GL_FLOAT, false, 0, quad)
-GLES20.glEnableVertexAttribArray(pipe.uv)
-GLES20.glVertexAttribPointer(pipe.uv, 2, GLES20.GL_FLOAT, false, 0, texCoords)
 GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
 // 多个通知可能合并成一帧，调色重绘也可能再次使用同一帧。
-val timestamp = st.timestamp
 if (timestamp != lastTimestamp && timestamp != 0L) {
  lastTimestamp = timestamp
  recordFrame()
@@ -311,6 +316,8 @@ val f = compile(GLES20.GL_FRAGMENT_SHADER, fs)
 val p = GLES20.glCreateProgram()
 GLES20.glAttachShader(p, v)
 GLES20.glAttachShader(p, f)
+GLES20.glBindAttribLocation(p, POS, "aPos")
+GLES20.glBindAttribLocation(p, UV, "aUV")
 GLES20.glLinkProgram(p)
 GLES20.glDeleteShader(v)
 GLES20.glDeleteShader(f)
@@ -326,6 +333,8 @@ return p
 
  companion object {
 private const val TAG = "StretchRenderer"
+private const val POS = 0
+private const val UV = 1
 
 private val TEX = arrayOf(
  floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f, 1f, 1f),

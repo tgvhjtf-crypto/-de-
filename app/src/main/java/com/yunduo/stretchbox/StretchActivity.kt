@@ -35,6 +35,7 @@ import com.yunduo.stretchbox.shizuku.ServiceClient
 import com.yunduo.stretchbox.util.AppLog
 import com.yunduo.stretchbox.util.FpsRecorder
 import com.yunduo.stretchbox.util.HeatAlert
+import com.yunduo.stretchbox.util.GameBattery
 import com.yunduo.stretchbox.util.StatsMonitor
 import com.yunduo.stretchbox.panel.ContainerPanelWindow
 import com.yunduo.stretchbox.panel.GyroTilt
@@ -100,6 +101,7 @@ const val EXTRA_GYRO_FIX = "gyroFix"
  /** 进容器前的系统峰值刷新率，退出时还原 */
  private var prevPeakRefresh: String? = null
  private var statsMonitor: StatsMonitor? = null
+ private val battery = GameBattery()
  /** 游戏内控制面板（三击音量键唤出） */
  private var panelController: PanelController? = null
  private var volumeTrigger: VolumeTripleTrigger? = null
@@ -111,7 +113,7 @@ const val EXTRA_GYRO_FIX = "gyroFix"
   override fun run() {
    if (!visibleOutput) return
    try {
-    val temp = batteryTemp()
+    val temp = battery.current().temperature
     if (!visibleOutput) return
     renderer?.let { FpsRecorder.sample(it.currentFps(), temp) }
     if (settings.tempAlert && temp >= settings.tempLimit) {
@@ -250,6 +252,8 @@ if (settings.requestedDirect && !directMode) {
  AppLog.w("Direct", "陀螺仪修复与直通模式冲突，本次使用 GL 渲染")
 }
 
+// 在游戏开始前准备发送线程，首次按下时不等待 HandlerThread 启动。
+touches = TouchDispatcher()
 val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
 if (directMode) {
  val sv = android.view.SurfaceView(this)
@@ -326,12 +330,21 @@ uiHandler.postDelayed({ checkServiceConnected(1) }, 4000)
   super.onStart()
   if (!::settings.isInitialized) return
   visibleOutput = true
+  if (!directMode || settings.tempAlert || settings.showStats || settings.panelEnabled) battery.start(this)
   overlayTick?.let { uiHandler.post(it) }
   if (settings.showStats) {
-   statsMonitor = StatsMonitor(this) { renderer?.currentFps() }.also { it.start() }
+   statsMonitor = StatsMonitor(this, battery) { renderer?.currentFps() }.also { it.start() }
   }
-  sampling.postDelayed(statusTick, 3000)
-  if (!directMode || settings.tempAlert) sampling.postDelayed(fpsTick, 1500)
+  // 和正在结束的旧采样串行，快速切回游戏也只保留一条定时任务。
+  val sampleFps = !directMode || settings.tempAlert
+  sampling.post {
+   sampling.removeCallbacks(statusTick)
+   sampling.removeCallbacks(fpsTick)
+   if (visibleOutput) {
+    sampling.postDelayed(statusTick, 3000)
+    if (sampleFps) sampling.postDelayed(fpsTick, 1500)
+   }
+  }
   glView?.onResume()
   outputSurface?.let { connectOutput(it) }
  }
@@ -353,6 +366,7 @@ super.onPause()
 
  override fun onStop() {
   visibleOutput = false
+  battery.stop(this)
   overlayTick?.let { uiHandler.removeCallbacks(it) }
   statsMonitor?.stop()
   statsMonitor = null
@@ -409,11 +423,6 @@ renderer?.release()
  }
 
  /** 电池温度（℃） */
- private fun batteryTemp(): Float {
-val b = registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))
-return (b?.getIntExtra(android.os.BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0) / 10f
- }
-
  // ---------------- 服务连接自检 ----------------
 
  /** 4 秒后服务还没连上：记录原因并重新绑定（最多两次），仍不行就提示用户 */
@@ -633,12 +642,13 @@ if (!settings.fpsLock) {
 val tick = object : Runnable {
  override fun run() {
   val r = renderer
-  tv.text = if (r == null) {
+  val label = if (r == null) {
    // 直通模式没有 GL 采样点，这里只显示屏幕刷新率，不冒充游戏 FPS
    messageForUi("直通 · 屏幕 %sHz", Math.round(display?.refreshRate ?: 60f))
   } else {
    "${r.currentFps()} FPS · 1%L ${r.low1Fps()}"
   }
+  if (tv.text != label) tv.text = label
   uiHandler.postDelayed(this, 500)
  }
 }
@@ -651,6 +661,7 @@ overlayTick = tick
  private fun setupGamePanel(root: FrameLayout) {
   val hub = MetricsHub(
    this,
+   battery,
    directMode,
    { renderer?.currentFps()?.toFloat() ?: 0f },
    { renderer?.low1Fps()?.toFloat() ?: 0f },
@@ -747,6 +758,8 @@ window.decorView.windowInsetsController?.apply {
       // GL 上下文重建（锁屏、切后台回来等）：复用原来的虚拟屏，只把新 Surface 接上去。
       // 以前这里会再创建一块新虚拟屏，游戏却还在旧的上面跑，表现出来就是画面/滤镜突然没了。
       if (displayId >= 0) {
+       // 新建的 Surface 不继承上一次声明的刷新率。
+       frameRateHint(s, targetRefreshHz())
        svc.setSurface(s)
        runOnUiThread { applyUserSettings() }
        AppLog.i("Display", "GL 上下文重建：复用 displayId=$displayId 并重新接上输出，未重复创建虚拟屏")
@@ -812,7 +825,7 @@ if (got < want - 1f) {
 
  // ---------------- 触摸转发 ----------------
 
- private val touchMatrix = android.graphics.Matrix()
+ private val touchProjection = TouchProjection()
  @Volatile private var touches: TouchDispatcher? = null
 
  private fun forwardTouch(v: View, ev: MotionEvent) {
@@ -823,15 +836,9 @@ if (got < want - 1f) {
   val h = if (gyroFix && logicalH > 0) logicalH else vdH
   if (w <= 0 || h <= 0) return
   if (ev.actionMasked == MotionEvent.ACTION_DOWN) v.requestUnbufferedDispatch(ev)
-  // 保留历史样本、压力、指针 ID 和时间戳，所有点使用相同的缩放和翻转。
-  touchMatrix.setScale((if (flipH) -w else w).toFloat() / v.width,
-      (if (flipV) -h else h).toFloat() / v.height)
-  if (flipH || flipV) touchMatrix.postTranslate(if (flipH) w.toFloat() else 0f,
-      if (flipV) h.toFloat() else 0f)
-  val dispatcher = touches ?: TouchDispatcher().also { touches = it }
-  val out = MotionEvent.obtain(ev)
-  out.transform(touchMatrix)
-  dispatcher.send(svc, id, out)
+  val dispatcher = touches ?: return
+  val transform = touchProjection.forSize(v.width, v.height, w, h, flipH, flipV)
+  dispatcher.send(svc, id, MotionEvent.obtain(ev), transform)
  }
 
  private fun sendKey(code: Int) {

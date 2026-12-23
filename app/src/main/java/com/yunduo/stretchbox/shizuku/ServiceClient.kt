@@ -48,7 +48,15 @@ private set
  @Volatile var onConnectionChanged: (() -> Unit)? = null
 
  /** AIDL 有变动时要加 1，否则 Shizuku 可能继续复用旧的服务进程（旧进程里没有新接口） */
- private const val SERVICE_VERSION = 10
+ private const val SERVICE_VERSION = 11
+
+ /** 升级时已运行的 v4 服务没有事务 16。仅该连接沿用旧接口，重连新版后自动切换。 */
+ private class LegacyTouch(private val remote: IStretchService) : IStretchService by remote {
+  override fun submitTouch(displayId: Int, event: android.view.MotionEvent): Boolean {
+   remote.injectTouch(displayId, event)
+   return true
+  }
+ }
  private var args: Shizuku.UserServiceArgs? = null
  private var tagSeq = 0
 
@@ -333,7 +341,7 @@ thread {
     if (root && (!rootAllowed || requestedMode != 2)) return false
     if (!root && requestedMode != 0) return false
     if (!binder.pingBinder()) return false
-    if (version != AdbMain.ADB_SERVER_VERSION) {
+    if (version != AdbMain.ADB_SERVER_VERSION && version != 4) {
      AppLog.w("Adb", "shell 服务版本不一致（$version），已让它退出，请重新“连接并启动服务”")
      try { IStretchService.Stub.asInterface(binder).destroy() } catch (_: Throwable) {}
      return false
@@ -342,7 +350,11 @@ thread {
     if (cur != null && cur.asBinder().isBinderAlive) return cur.asBinder() == binder
     val tag = if (root) "RootSvc" else "Adb"
     val source = if (root) "Root" else "内置 ADB"
-    val s = IStretchService.Stub.asInterface(binder)
+    val remote = IStretchService.Stub.asInterface(binder)
+    val s = if (version == 4) {
+     AppLog.i(tag, "旧服务沿用单向触摸，重启服务后启用触摸提交确认")
+     LegacyTouch(remote)
+    } else remote
     try {
      binder.linkToDeath(IBinder.DeathRecipient {
       if (service?.asBinder() == binder) {

@@ -15,39 +15,44 @@ import de.robv.android.xposed.XposedHelpers
 
 object TouchFix {
     private val hooked = HashSet<Class<*>>()
-    private data class Dispatch(val original: MotionEvent?, val mapped: MotionEvent?)
-    private val dispatches = ThreadLocal.withInitial { java.util.ArrayDeque<Dispatch>() }
+    // 只有最外层能替换事件。线程内复用一份状态，避免每层 View、每个 MOVE 分配栈帧对象。
+    private class Dispatch {
+        var depth = 0
+        var original: MotionEvent? = null
+        var mapped: MotionEvent? = null
+    }
+    private val dispatches = ThreadLocal.withInitial { Dispatch() }
 
     private val callback = object : XC_MethodHook() {
         override fun beforeHookedMethod(param: MethodHookParam) {
-            val stack = requireNotNull(dispatches.get())
-            val original = param.args.firstOrNull() as? MotionEvent
-            var copy: MotionEvent? = null
+            val state = requireNotNull(dispatches.get())
+            if (state.depth++ != 0) return
+            val original = param.args.firstOrNull() as? MotionEvent ?: return
             try {
-                if (stack.isEmpty() && original?.isFromSource(InputDevice.SOURCE_CLASS_POINTER) == true &&
-                    original.actionMasked in MotionEvent.ACTION_DOWN..MotionEvent.ACTION_POINTER_UP &&
-                    original.actionMasked != MotionEvent.ACTION_OUTSIDE) {
-                    val target = GameSurfaces.forReceiver(param.thisObject) ?: return
-                    val config = StretchHooker.config ?: return
-                    copy = target.map(param.thisObject, original, config)
-                    if (copy != null) param.args[0] = copy
-                }
+                val action = original.actionMasked
+                if (!original.isFromSource(InputDevice.SOURCE_CLASS_POINTER) ||
+                    action !in MotionEvent.ACTION_DOWN..MotionEvent.ACTION_POINTER_UP ||
+                    action == MotionEvent.ACTION_OUTSIDE) return
+                val config = StretchHooker.config ?: return
+                if (!config.enabled || !config.touchFix) return
+                val target = GameSurfaces.forReceiver(param.thisObject) ?: return
+                val copy = target.map(param.thisObject, original, config) ?: return
+                state.original = original
+                state.mapped = copy
+                param.args[0] = copy
             } catch (e: Exception) {
-                copy?.recycle()
-                copy = null
-                if (original != null) param.args[0] = original
                 XposedBridge.log(e)
-            } finally {
-                stack.push(Dispatch(original, copy))
             }
         }
 
         override fun afterHookedMethod(param: MethodHookParam) {
-            val frame = requireNotNull(dispatches.get()).poll() ?: return
-            frame.mapped?.let {
-                param.args[0] = frame.original
-                it.recycle()
-            }
+            val state = requireNotNull(dispatches.get())
+            if (state.depth == 0 || --state.depth != 0) return
+            val copy = state.mapped ?: return
+            param.args[0] = state.original
+            state.mapped = null
+            state.original = null
+            copy.recycle()
         }
     }
 

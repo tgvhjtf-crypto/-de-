@@ -2,14 +2,13 @@ package com.yunduo.stretchbox.panel
 
 import android.app.ActivityManager
 import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
 import android.os.BatteryManager
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.setValue
 import com.yunduo.stretchbox.shizuku.ServiceClient
 import com.yunduo.stretchbox.util.AppLog
+import com.yunduo.stretchbox.util.GameBattery
 import kotlin.math.abs
 
 /**
@@ -18,6 +17,7 @@ import kotlin.math.abs
  */
 class MetricsHub(
     context: Context,
+    private val battery: GameBattery,
     val directMode: Boolean,
     private val fps: () -> Float,
     private val low1: () -> Float,
@@ -56,6 +56,7 @@ class MetricsHub(
     fun start() {
         if (thread != null) return
         thread = Thread({
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
             while (thread === Thread.currentThread()) {
                 try { sample() } catch (_: Throwable) {}
                 try { Thread.sleep(1000) } catch (_: InterruptedException) { break }
@@ -87,8 +88,8 @@ class MetricsHub(
             }
         }
 
-        val bat = ctx.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-        val temp = (bat?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0) / 10f
+        val bat = battery.current()
+        val temp = bat.temperature
         if (temp > 0f) batS.add(temp)
         if (!detailed || thread !== Thread.currentThread()) {
             lastTotal = 0L
@@ -97,8 +98,7 @@ class MetricsHub(
         ctx.getSystemService(ActivityManager::class.java)?.getMemoryInfo(memory)
         if (memory.totalMem > 0) memoryS.add((1f - memory.availMem.toFloat() / memory.totalMem) * 100f)
         try {
-            val vRaw = (bat?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0) ?: 0).toDouble()
-            val volt = if (vRaw > 100) vRaw / 1000.0 else vRaw
+            val volt = bat.volts
             val currentUa = ctx.getSystemService(BatteryManager::class.java)
                 .getLongProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
             if (currentUa != Long.MIN_VALUE && currentUa != 0L && volt > 0) {

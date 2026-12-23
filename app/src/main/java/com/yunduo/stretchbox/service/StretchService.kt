@@ -39,7 +39,7 @@ const val FLAG_OWN_FOCUS = 1 shl 14
  private var initError: String? = null
  private var displayManager: DisplayManager? = null
  private var injector: InputInjector? = null
- private var vd: VirtualDisplay? = null
+ @Volatile private var vd: VirtualDisplay? = null
  private var prevForceResizable: String? = null
  private var rotatesWithContent = false
 
@@ -217,6 +217,10 @@ sh("cmd", "window", "user-rotation", "-d", displayId.toString(), "lock", rotatio
 vd?.resize(width, height, dpi)
  }
 
+ /** 仅后台回传线程查询，和换面串行，不阻塞触摸提交。 */
+ @Synchronized
+ internal fun hasOutput(): Boolean = vd?.surface != null
+
  @Synchronized
  override fun setSurface(surface: Surface?) {
 vd?.surface = surface
@@ -279,9 +283,20 @@ args.addAll(listOf("-n", component))
  // ---------------- 输入 ----------------
 
  override fun injectTouch(displayId: Int, event: MotionEvent) {
-val inj = injector
-if (inj == null) { event.recycle(); return }
-try { inj.touch(displayId, event) } catch (t: Throwable) { Log.e(TAG, "injectTouch", t) }
+  submitTouch(displayId, event)
+ }
+
+ override fun submitTouch(displayId: Int, event: MotionEvent): Boolean {
+  try {
+   // 不让旧容器排队的触摸流向已释放或其他显示器。
+   if (vd?.display?.displayId != displayId) return false
+   return injector?.touch(displayId, event) == true
+  } catch (e: Exception) {
+   return false
+  } finally {
+   // 跨进程服务拥有反序列化得到的副本，包括拒绝和异常路径。
+   event.recycle()
+  }
  }
 
  override fun injectKey(displayId: Int, keyCode: Int) {

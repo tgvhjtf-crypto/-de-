@@ -29,18 +29,14 @@ injectMethod = Class.forName("android.hardware.input.IInputManager")
  .getMethod("injectInputEvent", InputEvent::class.java, Int::class.javaPrimitiveType)
  }
 
- private fun inject(ev: InputEvent, displayId: Int) {
-setDisplayId.invoke(ev, displayId)
-injectMethod.invoke(iInputManager, ev, 0 /* INJECT_INPUT_EVENT_MODE_ASYNC */)
+ private fun inject(ev: InputEvent, displayId: Int): Boolean {
+  setDisplayId.invoke(ev, displayId)
+  return injectMethod.invoke(iInputManager, ev, 0 /* INJECT_INPUT_EVENT_MODE_ASYNC */) == true
  }
 
- fun touch(displayId: Int, ev: MotionEvent) {
-try {
- ev.source = InputDevice.SOURCE_TOUCHSCREEN
- inject(ev, displayId)
-} finally {
- ev.recycle()
-}
+ fun touch(displayId: Int, ev: MotionEvent): Boolean {
+  if (ev.source != InputDevice.SOURCE_TOUCHSCREEN) ev.source = InputDevice.SOURCE_TOUCHSCREEN
+  return inject(ev, displayId)
  }
 
  fun key(displayId: Int, keyCode: Int) {
