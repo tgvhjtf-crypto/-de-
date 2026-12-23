@@ -1,6 +1,9 @@
 package com.yunduo.stretchbox.ui.screens
 
 import com.yunduo.stretchbox.i18n.messageForUi
+import com.yunduo.stretchbox.i18n.appString
+import com.yunduo.stretchbox.R
+import com.yunduo.stretchbox.ui.components.AstraMark
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -335,6 +338,8 @@ internal fun HelpAndAboutScreen(
         // ---------- 7. 关于 ----------
         AppCard {
             SectionTitle("关于")
+            AstraMark(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), compact = true)
+            HintText(appString(R.string.astra_credit))
             ClickRow(
                 title = "版本",
                 summary = device.appVersion,

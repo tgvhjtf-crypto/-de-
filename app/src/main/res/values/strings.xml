@@ -7,4 +7,6 @@
   <string name="announcement_title">云朵工具箱 公告</string>
   <string name="free_notice">本软件永久免费。如果有人冒充官方向你收取软件购买费，说明被骗了。</string>
   <string name="free_notice_detail">官方不出售激活码或解锁资格。GPL-3.0 允许依许可证收费分发；第三方服务费用不代表官方软件收费。</string>
+  <string name="astra_edition" translatable="false">6.3 Astra</string>
+  <string name="astra_credit">ChatGPT 辅助开发。「6.3 Astra」为社区版主题名，项目独立维护。</string>
 </resources>

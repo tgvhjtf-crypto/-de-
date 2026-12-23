@@ -19,6 +19,21 @@ class AppLanguageTest {
         app.getSharedPreferences("cfg", Context.MODE_PRIVATE).edit().clear().commit()
         AppLanguage.initialize(app)
     }
+    @Test fun astraEditionIsLocalizedAndShipsWithTheFontLicense() {
+        for ((tag, label) in listOf("zh-CN" to "社区", "zh-TW" to "社群", "zh-HK" to "社群", "en" to "community")) {
+            val config = android.content.res.Configuration(app.resources.configuration)
+            config.setLocale(Locale.forLanguageTag(tag))
+            val ctx = app.createConfigurationContext(config)
+            assertEquals("6.3 Astra", ctx.getString(R.string.astra_edition))
+            assertTrue(ctx.getString(R.string.astra_credit).contains(label))
+        }
+        val license = app.assets.open("licenses/Inter-OFL.txt").bufferedReader().use { it.readText() }
+        assertTrue(license.contains("SIL OPEN FONT LICENSE Version 1.1"))
+        app.resources.openRawResource(R.font.astra_ui).use {
+            assertEquals(0x00010000, java.io.DataInputStream(it).readInt())
+        }
+    }
+
     @Test fun followsTraditionalRegionsAndExplicitChoice() {
         assertTrue(AppLanguage.isTraditional(Locale.forLanguageTag("zh-HK")))
         assertTrue(AppLanguage.isTraditional(Locale.forLanguageTag("zh-Hant")))

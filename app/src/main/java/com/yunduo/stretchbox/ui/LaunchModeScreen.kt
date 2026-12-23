@@ -40,7 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontWeight
+import com.yunduo.stretchbox.ui.components.AstraMark
 import androidx.compose.ui.unit.dp
 import com.yunduo.stretchbox.R
 import com.yunduo.stretchbox.adb.AdbClient
@@ -81,7 +81,7 @@ fun LaunchModeScreen(settings: Settings, onChoose: (Int) -> Unit) {
     modifier = Modifier.size(120.dp).clip(RoundedCornerShape(28.dp)),
    )
    Spacer(Modifier.height(16.dp))
-   Text("云朵工具箱", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
+   AstraMark()
    Spacer(Modifier.height(28.dp))
    val current = MODES.firstOrNull { it.id == selected } ?: MODES[1]
    com.yunduo.stretchbox.ui.components.AppCard(Modifier.fillMaxWidth()) {

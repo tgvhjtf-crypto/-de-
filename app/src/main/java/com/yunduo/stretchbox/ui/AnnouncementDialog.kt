@@ -80,7 +80,7 @@ fun AnnouncementDialog(
      style = MaterialTheme.typography.bodyMedium,
     )
     Text(
-     "官方下载有 UC 网盘和迅雷网盘两个渠道，点下面的“下载更新”自己选。第一次用可以先看“使用说明”。",
+     "点“下载更新”可选 GitHub、UC 网盘或迅雷网盘。网盘同步可能稍晚。",
      style = MaterialTheme.typography.bodyMedium,
     )
     Text("感谢大家一直以来的支持。", style = MaterialTheme.typography.bodyMedium)

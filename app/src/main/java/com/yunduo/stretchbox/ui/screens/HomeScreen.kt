@@ -1,6 +1,7 @@
 package com.yunduo.stretchbox.ui.screens
 
 import com.yunduo.stretchbox.i18n.messageForUi
+import com.yunduo.stretchbox.ui.components.AstraMark
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -235,6 +236,8 @@ AppCard {
  )
  Spacer(Modifier.height(4.dp))
 }
+
+AstraMark(Modifier.padding(vertical = 8.dp), compact = true)
 
 // 给悬浮的“启动”按钮留出空间
 Spacer(Modifier.height(80.dp))

@@ -28,11 +28,12 @@ private class Channel(
  val code: String? = null,
 )
 
-/** 下载渠道选择：UC 网盘 / 迅雷网盘，用户自己选；默认选中上次使用的渠道 */
+/** 下载渠道选择：GitHub / UC 网盘 / 迅雷网盘，用户自己选；默认选中上次使用的渠道 */
 @Composable
 fun DownloadDialog(settings: Settings, onDismiss: () -> Unit) {
  val ctx = LocalContext.current
  val all = listOf(
+  Channel(0, "GitHub", "下载最新正式版 APK", Announcement.RELEASE_URL),
   Channel(1, "UC 网盘", "直接打开，不需要提取码", Announcement.URL),
   Channel(
    2, "迅雷网盘",

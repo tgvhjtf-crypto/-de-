@@ -1,4 +1,9 @@
-In development · Connections, filters and settings
+StretchBox · Astra release
+
+Free to use. No payment or activation is required.
+
+• Added a ChatGPT development credit and a GitHub download option. “6.3 Astra” is the community edition theme.
+• Reduced queued touch events and redundant rendering work. Restart any running ADB or Root service after updating.
 
 • Game launch waits for the selected service. Updated Shizuku retry handling, Root authorization and built-in ADB connection checks.
 • Added highlight compression and a new preset. Adjusted shadow detail, color and sharpening. Compare the preview and controls side by side in landscape.
