@@ -1,26 +1,85 @@
 name: Publish update notice
-# 手动运行：把“网盘里安装包的版本号”写到 Gitee 的 update.json。
-# 用户只会在这个版本号比他当前版本高时收到更新提示，所以填的必须是网盘里真实存在的版本。
+# 手动运行：把“已发布正式包的版本号”写到 Gitee 的 update.json。
+# 用户只会在这个版本号比他当前版本高时收到更新提示，使用安装包里的版本号，避免与发行标签混淆。
+permissions:
+  contents: read
+concurrency:
+  group: gitee-update
+  cancel-in-progress: false
 on:
+  release:
+    types: [published, released]
   workflow_dispatch:
     inputs:
       version:
-        description: '网盘里安装包的版本号，如 3.1.59312119（App 弹窗里的“当前版本”就是）'
+        description: '已发布正式包的版本号，如 3.1.59312119（App 弹窗里的“当前版本”就是）'
         required: true
       notes:
         description: '更新说明（可留空，多行用 \n 分隔）'
         required: false
         default: ''
 jobs:
+  verify-release:
+    if: github.event_name == 'release' && !github.event.release.prerelease && !github.event.release.draft
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.metadata.outputs.version }}
+      notes: ${{ steps.metadata.outputs.notes }}
+    steps:
+    - name: Check latest official APK before publishing
+      id: metadata
+      env:
+        GH_TOKEN: ${{ github.token }}
+        RELEASE_ID: ${{ github.event.release.id }}
+      run: |
+        set -euo pipefail
+        gh api "repos/$GITHUB_REPOSITORY/releases/latest" > latest.json
+        if [[ "$(jq -r .id latest.json)" != "$RELEASE_ID" ]]; then exit 0; fi
+        ASSET=$(jq -er '.assets[] | select(.name == "StretchBox.apk" and .state == "uploaded") | .id' latest.json)
+        gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/$ASSET" > StretchBox.apk
+        TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+        "$TOOLS/apksigner" verify --print-certs StretchBox.apk > signing.txt
+        grep -qi '^Signer #1 certificate SHA-256 digest: ec57d536c432e3bf7e63f7b4c7a9289ead0fc33477734bac4f81e56a1b73d1fa$' signing.txt
+        "$TOOLS/aapt" dump badging StretchBox.apk > package.txt
+        python3 - <<'PYTHON'
+        import hashlib, json, os, pathlib, re
+        latest = json.loads(pathlib.Path('latest.json').read_text())
+        metadata = pathlib.Path('package.txt').read_text().splitlines()[0]
+        m = re.match(r"package: name='com[.]yunduo[.]stretchbox' versionCode='([0-9]+)' versionName='(3[.]1[.]([0-9]+))'", metadata)
+        if not m or m[1] != m[3]:
+            raise SystemExit("Unexpected APK package or version")
+        asset, = [a for a in latest['assets'] if a['name']=='StretchBox.apk']
+        with open('StretchBox.apk','rb') as apk:
+            sha = hashlib.file_digest(apk, 'sha256').hexdigest()
+        if asset.get('digest') and asset['digest'] != 'sha256:' + sha:
+            raise SystemExit('Release digest mismatch')
+        url = asset['browser_download_url']
+        if not url.startswith('https://github.com/' + os.environ['GITHUB_REPOSITORY'] + '/releases/download/'):
+            raise SystemExit('Unexpected release URL')
+        notes = f"云朵工具箱 {m[2]} 正式版\n本软件永久免费，请勿购买。\n\n下载 APK\n{url}\n\n"
+        summary = [line.strip()[:120] for line in (latest.get('body') or '').splitlines() if line.startswith(('- ', '• '))]
+        for line in summary[:5]:
+            if len(notes) + len(line) > 490: break
+            notes += line + '\n'
+        notes += '\nAPK SHA-256\n' + sha
+        with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
+            print('version=' + m[2], file=out)
+            print('notes=' + notes.replace('\n', '\\n'), file=out)
+        PYTHON
   publish:
+    needs: verify-release
+    if: >-
+      always() && !cancelled() &&
+      (github.event_name == 'workflow_dispatch' ||
+       (needs.verify-release.result == 'success' && needs.verify-release.outputs.version != ''))
     runs-on: ubuntu-latest
     steps:
     - name: Write update.json to Gitee
       env:
         GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
         GITEE_REPO: ${{ secrets.GITEE_REPO }}
-        VERSION: ${{ inputs.version }}
-        NOTES: ${{ inputs.notes }}
+        VERSION: ${{ inputs.version || needs.verify-release.outputs.version }}
+        NOTES: ${{ inputs.notes || needs.verify-release.outputs.notes }}
       run: |
         if [ -z "$GITEE_TOKEN" ] || [ -z "$GITEE_REPO" ]; then
           echo "没有配置 GITEE_TOKEN / GITEE_REPO（仓库 Settings → Secrets → Actions）"
@@ -36,6 +95,12 @@ jobs:
         python3 - <<'PY'
         import json, os
         notes = os.environ.get("NOTES", "").replace("\\n", "\n").strip()
+        if os.environ["GITHUB_EVENT_NAME"] == "release" and os.path.exists("/tmp/gitee/update.json"):
+            with open("/tmp/gitee/update.json", encoding="utf-8") as f:
+                current = json.load(f)["version"]
+            if tuple(map(int, current.split("."))) >= tuple(map(int, os.environ["VERSION"].split("."))):
+                print("已发布相同或更高版本，保留现有公告")
+                raise SystemExit(0)
         with open("/tmp/gitee/update.json", "w", encoding="utf-8") as f:
             json.dump({"version": os.environ["VERSION"], "notes": notes}, f, ensure_ascii=False, indent=2)
         PY
