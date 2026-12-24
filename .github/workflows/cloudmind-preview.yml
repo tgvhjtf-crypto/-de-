@@ -1,0 +1,24 @@
+name: CloudMind 0.1.1 preview
+on:
+  push:
+    branches: [cloudmind-0.1.1-preview]
+permissions:
+  contents: write
+jobs:
+  preview:
+    if: github.repository == 'tgvhjtf-crypto/-de-' && github.event.created
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify signed APK and publish preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          echo '950ac46561ef455c91d4f3424eda7c7ffd4481245556c4aac966f7768ee0b25d  CloudMind-0.1.1.apk' | sha256sum -c -
+          TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$TOOLS/apksigner" verify --print-certs CloudMind-0.1.1.apk
+          gh release create cloudmind-0.1.1 CloudMind-0.1.1.apk --target "$GITHUB_SHA" --prerelease --latest=false --title '云朵 AI 0.1.1 · 独立应用预览版' --notes-file README.md
