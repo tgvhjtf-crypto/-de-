@@ -163,7 +163,14 @@ fun MainScreen(
         }
     }
 
-    val appearanceConfig = AppearanceStoreHolder.store?.current ?: AppearanceConfig()
+    val context = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    val profile = settings.pkg.takeIf { settings.perGame }
+    val appearance = androidx.compose.runtime.remember(context, profile) {
+        AppearanceStoreHolder.store?.takeIf { it.profile == profile }
+            ?: com.yunduo.stretchbox.ui.appearance.AppearanceStore(context, profile)
+    }
+    androidx.compose.runtime.SideEffect { AppearanceStoreHolder.store = appearance }
+    val appearanceConfig = appearance.current
     val backdrop = if (floating && android.os.Build.VERSION.SDK_INT >= 33) rememberLayerBackdrop() else null
 
     Scaffold(
@@ -294,19 +301,19 @@ fun MainScreen(
                         PAGE_APPEARANCE -> AppearanceSettingsScreen(
                             initial = appearanceConfig,
                             onSave = { saved ->
-                                AppearanceStoreHolder.store?.saveAppearance(saved)
+                                appearance.saveAppearance(saved)
                             },
 
                             modifier = content
                         )
-                        2 -> CrosshairStudioScreen(
+                        2 -> androidx.compose.runtime.key(profile) { CrosshairStudioScreen(
                             initial = appearanceConfig.crosshair,
                             onSave = { crosshair ->
-                                val updated = (AppearanceStoreHolder.store?.current ?: appearanceConfig).copy(crosshair = crosshair)
-                                AppearanceStoreHolder.store?.saveAppearance(updated)
+                                val updated = appearance.current.copy(crosshair = crosshair)
+                                appearance.saveAppearance(updated)
                             },
                             modifier = content
-                        )
+                        ) }
                         PAGE_TOOLS -> ToolsScreen(settings, onCopy, content)
                         else -> HomeScreen(
                             settings, shizuku, device, apps, onStatusClick, content,

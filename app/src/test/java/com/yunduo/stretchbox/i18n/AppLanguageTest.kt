@@ -34,6 +34,22 @@ class AppLanguageTest {
         }
     }
 
+    @Test fun forcedUpdatesAndReticleProfiles() {
+        val settings = com.yunduo.stretchbox.data.Settings(app)
+        settings.autoCheckUpdate = false
+        settings.updateSkips = 2
+        assertFalse(settings.shouldCheckOnLaunch())
+        settings.updateSkips++
+        assertTrue(settings.shouldCheckOnLaunch())
+        assertEquals(3, com.yunduo.stretchbox.data.Announcement.FORCE_AFTER_SKIPS)
+        fun store(pkg: String?) = com.yunduo.stretchbox.ui.appearance.AppearanceStore(app, pkg)
+        val global = store(null)
+        val first = store("first")
+        first.saveAppearance(first.current.copy(crosshair = first.current.crosshair.copy(sizeDp = 17f)))
+        assertEquals(17f, store("first").current.crosshair.sizeDp)
+        assertEquals(global.current.crosshair, store("second").current.crosshair)
+        assertEquals(global.current.crosshair, store(null).current.crosshair)
+    }
     @Test fun followsTraditionalRegionsAndExplicitChoice() {
         assertTrue(AppLanguage.isTraditional(Locale.forLanguageTag("zh-HK")))
         assertTrue(AppLanguage.isTraditional(Locale.forLanguageTag("zh-Hant")))

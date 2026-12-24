@@ -50,7 +50,7 @@ private set
  @Volatile var onConnectionChanged: (() -> Unit)? = null
 
  /** AIDL 有变动时要加 1，否则 Shizuku 可能继续复用旧的服务进程（旧进程里没有新接口） */
- private const val SERVICE_VERSION = 11
+ private const val SERVICE_VERSION = 12
 
  /** 升级时已运行的 v4 服务没有事务 16。仅该连接沿用旧接口，重连新版后自动切换。 */
  private class LegacyTouch(private val remote: IStretchService) : IStretchService by remote {
@@ -61,35 +61,49 @@ private set
  }
  private var args: Shizuku.UserServiceArgs? = null
  private var tagSeq = 0
+ internal const val BIND_DEADLINE = 18_000L
+ enum class Phase { IDLE, BINDING, RETRYING, CONNECTED, FAILED }
+ @Volatile var phase = Phase.IDLE
+  private set
+ private fun publishPhase(value: Phase) {
+  phase = value
+  onConnectionChanged?.invoke()
+ }
+
 
  // 每次绑定独立回调。超时重试后旧连接的断开通知不能再清除新服务。
  private var conn: ShizukuConnection? = null
  private val main by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
  private class ShizukuConnection : ServiceConnection {
+  var earlyFailure: ((String) -> Unit)? = null
   override fun onServiceConnected(name: ComponentName, binder: IBinder) {
    main.post {
     if (requestedMode != 1 || conn !== this) return@post
-    binding = false
     if (!binder.isBinderAlive) {
-     disconnected("回传的服务已失效")
+     handleDisconnect("回传的服务已失效")
      return@post
     }
+    earlyFailure = null
+    binding = false
     adbMode = false
     rootMode = false
     connected(IStretchService.Stub.asInterface(binder))
-    AppLog.i("Svc", "Shizuku 服务已连接")
-    onConnectionChanged?.invoke()
+    AppLog.i("Svc", "Shizuku 虚拟屏服务已连接，运行身份=${runMode()}")
+    publishPhase(Phase.CONNECTED)
    }
   }
 
+  private fun handleDisconnect(reason: String) {
+   if (conn !== this || requestedMode != 1) return
+   if (binding) earlyFailure?.let { it(reason); return }
+   binding = false
+   service = null
+   AppLog.w("Svc", reason)
+   publishPhase(Phase.FAILED)
+  }
+
   private fun disconnected(reason: String) {
-   main.post {
-    if (conn !== this) return@post
-    binding = false
-    service = null
-    AppLog.w("Svc", reason)
-    onConnectionChanged?.invoke()
-   }
+   main.post { handleDisconnect(reason) }
   }
 
   override fun onServiceDisconnected(name: ComponentName) = disconnected("Shizuku 服务断开")
@@ -113,7 +127,8 @@ private set
   args = null
   binding = false
   service = null
-  onConnectionChanged?.invoke()
+  AppLog.w("Svc", "Shizuku 主服务断开")
+  publishPhase(Phase.IDLE)
  }
 
  @Volatile private var requestedMode = -1
@@ -136,6 +151,7 @@ private set
  @Synchronized fun selectMode(mode: Int) {
   if (requestedMode == mode) return
   rootAttempt++
+  phase = Phase.IDLE
   requestedMode = mode
   synchronized(waiters) { waiters.clear() }
   if (mode == 3 && service?.asBinder()?.isBinderAlive == true) return
@@ -204,7 +220,7 @@ private set
  fun runMode(): String? = try {
 when (val uid = Shizuku.getUid()) {
  0 -> "Root"
- 2000 -> "ADB"
+ 2000 -> "Shell (2000)"
  else -> "uid $uid"
 }
  } catch (_: Throwable) {
@@ -216,54 +232,52 @@ try { Shizuku.requestPermission(REQ_CODE) } catch (_: Throwable) {}
  }
 
  fun bind(ctx: Context) {
- if (requestedMode != 1) return
- if (readyFor(1) || binding) return
- service = null
- unbindShizuku()
- val st = status()
- if (st != Status.READY) {
-  AppLog.w("Svc", "bind：状态=$st，不是 READY，跳过")
-  return
+  if (requestedMode != 1 || readyFor(1) || binding) return
+  bindAttempt(ctx.applicationContext, retry = false)
  }
- binding = true
- val a = Shizuku.UserServiceArgs(ComponentName(ctx.packageName, StretchService::class.java.name))
-  .daemon(false)               // App 退出时 shell 进程一并退出，虚拟屏随之回收
-  .processNameSuffix("stretch")
-  .version(SERVICE_VERSION)
-  .tag("p${android.os.Process.myPid()}-$tagSeq")   // 每次进程 / 重绑都换 tag，避开 Shizuku 残留的旧记录
- args = a
- val connection = ShizukuConnection()
- conn = connection
- AppLog.i("Svc", "bindUserService 开始（服务版本 $SERVICE_VERSION，Shizuku v${serverVersion()}，${runMode()}，${diag()}）")
- try {
-  Shizuku.bindUserService(a, connection)
-  main.postDelayed({
-   if (requestedMode == 1 && conn === connection && binding && service == null) {
-    AppLog.w("Svc", "Shizuku 服务绑定超时")
-    unbindShizuku()
-    onConnectionChanged?.invoke()
-   }
-  }, 6500)
- } catch (t: Throwable) {
+
+ // The first attempt uses the SDK's component key. A retry must not reuse its
+ // cached connection. Both attempts run under the identity granted by Shizuku.
+ private fun bindAttempt(app: Context, retry: Boolean) {
+  if (requestedMode != 1 || readyFor(1)) return
+  service = null
   unbindShizuku()
-  AppLog.e("Svc", "bindUserService 抛出异常", t)
+  val st = status()
+  if (st != Status.READY) {
+   AppLog.w("Svc", "Shizuku 授权或主服务不可用：$st")
+   publishPhase(Phase.IDLE)
+   return
+  }
+  val options = Shizuku.UserServiceArgs(ComponentName(app.packageName, StretchService::class.java.name))
+   .daemon(false).processNameSuffix("stretch").version(SERVICE_VERSION)
+  if (retry) options.tag("stretch-${android.os.Process.myPid()}-${++tagSeq}")
+  val connection = ShizukuConnection()
+  binding = true
+  args = options
+  conn = connection
+  publishPhase(if (retry) Phase.RETRYING else Phase.BINDING)
+  AppLog.i("Svc", "Shizuku 绑定 ${if (retry) 2 else 1}/2，${diag()}")
+  fun failed(reason: String) {
+   if (requestedMode != 1 || conn !== connection || service != null || !binding) return
+   AppLog.w("Svc", "Shizuku 已授权，虚拟屏服务绑定失败：$reason")
+   unbindShizuku()
+   if (!retry && status() == Status.READY) bindAttempt(app, retry = true)
+   else publishPhase(Phase.FAILED)
+  }
+  connection.earlyFailure = ::failed
+  try {
+   Shizuku.bindUserService(options, connection)
+   main.postDelayed({ failed("超时") }, if (retry) 9_000L else 7_000L)
+  } catch (e: Exception) {
+   failed(e.javaClass.simpleName)
+  }
  }
-}
 
 /** Shizuku 服务端的基本信息，写进日志方便定位“服务连不上” */
 fun diag(): String = try {
  "uid=${Shizuku.getUid()} 版本=${Shizuku.getVersion()} binder存活=${Shizuku.pingBinder()} selinux=${Shizuku.getSELinuxContext()}"
 } catch (t: Throwable) {
  "读取失败：$t"
-}
-
-/** 重新绑定：先解绑旧连接，再绑一次 */
-fun rebind(ctx: Context) {
- if (requestedMode != 1 || readyFor(1)) return
- tagSeq++
- unbindShizuku()
- service = null
- bind(ctx)
 }
 
  /**

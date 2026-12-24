@@ -96,7 +96,7 @@ const val EXTRA_GYRO_FIX = "gyroFix"
  private var preferredMode: android.view.Display.Mode? = null
 
  @Volatile private var displayId = -1
- private var launched = false
+ @Volatile private var launched = false
  private var overlayTick: Runnable? = null
  /** 进容器前的系统峰值刷新率，退出时还原 */
  private var prevPeakRefresh: String? = null
@@ -109,13 +109,23 @@ const val EXTRA_GYRO_FIX = "gyroFix"
  // 采样不占用触摸线程或 GL 线程。后台不轮询，服务变慢也不积压采样任务。
  private val samplingThread = android.os.HandlerThread("display-stats", android.os.Process.THREAD_PRIORITY_BACKGROUND)
  private val sampling by lazy { samplingThread.start(); Handler(samplingThread.looper) }
+ private val detail = com.yunduo.stretchbox.render.AdaptiveDetail()
+ private val recording = FpsRecorder()
  private val fpsTick = object : Runnable {
   override fun run() {
    if (!visibleOutput) return
    try {
     val temp = battery.current().temperature
     if (!visibleOutput) return
-    renderer?.let { FpsRecorder.sample(it.currentFps(), temp) }
+    renderer?.let {
+     val fps = it.currentFps()
+     recording.sample(fps, temp)
+     if (settings.adaptiveSharpness && detail.sample(
+         getSystemService(android.os.PowerManager::class.java).currentThermalStatus, fps, hz)) {
+      AppLog.i("Render", "热负载自适应，暂停锐化=${detail.reduced}")
+      uiHandler.post(applyVisual)
+     }
+    }
     if (settings.tempAlert && temp >= settings.tempLimit) {
      HeatAlert.check(this@StretchActivity, temp, settings.tempLimit.toInt())
     }
@@ -129,7 +139,10 @@ const val EXTRA_GYRO_FIX = "gyroFix"
   override fun run() {
    if (!visibleOutput) return
    try {
-    if (displayId >= 0) logDisplayStatus()
+    if (displayId >= 0) {
+     logDisplayStatus()
+     recording.memory(android.os.Debug.getPss())
+    }
    } catch (e: Exception) {
     AppLog.w("Stats", "读取显示状态失败：$e")
    }
@@ -192,9 +205,40 @@ const val EXTRA_GYRO_FIX = "gyroFix"
   Thread(task, "display-output")
  }
 
+ @Volatile private var owner: IStretchService? = null
+ private var death: android.os.IBinder.DeathRecipient? = null
+ private val startupTimeout = Runnable {
+  if (!visibleOutput || isFinishing || isDestroyed) return@Runnable
+  if (!launched || (!directMode && renderer?.hasReceivedFrame() != true)) {
+   AppLog.w("Display", "启动超时，启动命令已返回=$launched，displayId=$displayId")
+   Toast.makeText(this, "启动超时，已退出黑屏容器，请查看诊断", Toast.LENGTH_LONG).show()
+   finish()
+  }
+ }
+
+ private fun observeService(svc: IStretchService): Boolean {
+  if (owner === svc) return true
+  if (owner != null) return false
+  val callback = android.os.IBinder.DeathRecipient {
+   uiHandler.post {
+    if (owner !== svc || isFinishing || isDestroyed) return@post
+    AppLog.w("Display", "服务断开，虚拟屏已失效")
+    recording.disconnected = true
+    Toast.makeText(this, "虚拟屏服务已断开，请重新进入游戏", Toast.LENGTH_LONG).show()
+    finish()
+   }
+  }
+  return try {
+   svc.asBinder().linkToDeath(callback, 0)
+   owner = svc
+   death = callback
+   true
+  } catch (_: android.os.RemoteException) { false }
+ }
+
  private fun detachOutput() {
   outputQueue.execute {
-   if (displayId >= 0) try { ServiceClient.service?.setSurface(null) }
+   if (displayId >= 0) try { owner?.setSurface(null) }
    catch (e: Exception) { AppLog.w("Display", "断开输出失败：$e") }
   }
  }
@@ -240,7 +284,6 @@ vdW = scaled.w
 vdH = scaled.h
 dpi = scaled.dpi
 AppLog.init(this)
-FpsRecorder.start(pkg)
 AppLog.i("Stretch", "启动游戏 pkg=$pkg 先结束进程=$forceStop 陀螺仪修复=$gyroFix")
 AppLog.i("Stretch", "虚拟屏 ${vdW}x$vdH dpi=$dpi 请求帧率=${hz}Hz（倍率 ${scaled.k}×，提升帧率=${settings.boostFps}，锐化 ${settings.sharpness}）")
 AppLog.i("Stretch", "设备 ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} Android ${android.os.Build.VERSION.RELEASE}(API ${android.os.Build.VERSION.SDK_INT}) ${android.os.Build.DISPLAY}")
@@ -286,6 +329,8 @@ if (directMode) {
  // 陀螺仪修复模式下虚拟屏是竖屏，缓冲区宽高对调
  val r = StretchRenderer(if (gyroFix) vdH else vdW, if (gyroFix) vdW else vdH) { s -> onOutputSurfaceReady(s) }
  renderer = r
+ val lutProfile = pkg.takeIf { settings.perGame }
+ outputQueue.execute { r.loadLut(com.yunduo.stretchbox.render.CubeLut.load(applicationContext, lutProfile)) }
  applyUserSettings()
  val gv = GLSurfaceView(this).apply {
   // 低分辨率时让合成器完成最后一步放大。触控仍按 View 的实际布局映射。
@@ -308,7 +353,8 @@ if (directMode) {
 }
 setContentView(root)
 
-val appearance = AppearanceStoreHolder.store ?: AppearanceStore(applicationContext).also {
+val profile = pkg.takeIf { settings.perGame }
+val appearance = AppearanceStoreHolder.store?.takeIf { it.profile == profile } ?: AppearanceStore(applicationContext, profile).also {
  AppearanceStoreHolder.store = it
 }
 val crosshair = ComposeView(this).apply {
@@ -336,6 +382,10 @@ uiHandler.postDelayed({ checkServiceConnected(1) }, 4000)
   super.onStart()
   if (!::settings.isInitialized) return
   visibleOutput = true
+  if (!launched || (!directMode && renderer?.hasReceivedFrame() != true)) {
+   uiHandler.removeCallbacks(startupTimeout)
+   uiHandler.postDelayed(startupTimeout, 30_000L)
+  }
   if (!directMode || settings.tempAlert || settings.showStats || settings.panelEnabled) battery.start(this)
   overlayTick?.let { uiHandler.post(it) }
   if (settings.showStats) {
@@ -351,6 +401,7 @@ uiHandler.postDelayed({ checkServiceConnected(1) }, 4000)
     if (sampleFps) sampling.postDelayed(fpsTick, 1500)
    }
   }
+  renderer?.resetFrameClock()
   glView?.onResume()
   outputSurface?.let { connectOutput(it) }
  }
@@ -372,6 +423,7 @@ super.onPause()
 
  override fun onStop() {
   visibleOutput = false
+  uiHandler.removeCallbacks(startupTimeout)
   battery.stop(this)
   overlayTick?.let { uiHandler.removeCallbacks(it) }
   statsMonitor?.stop()
@@ -414,7 +466,9 @@ volumeTrigger = null
 try { settings.prefs.unregisterOnSharedPreferenceChangeListener(prefsListener) } catch (_: Throwable) {}
 try { dm?.unregisterDisplayListener(displayListener) } catch (_: Throwable) {}
 if (samplingThread.isAlive) samplingThread.quitSafely()
-FpsRecorder.finish(this)
+if (::settings.isInitialized) {
+ recording.finish(this, renderer?.health?.report(), touches?.summary(), directMode, hz)
+}
 AppLog.i("Stretch", "容器关闭")
 AppLog.listener = null
 uiHandler.removeCallbacksAndMessages(null)
@@ -422,8 +476,11 @@ touches?.close()
 touches = null
 restorePeakRefresh()
 statsMonitor?.stop()
+val s = owner
+death?.let { listener -> runCatching { s?.asBinder()?.unlinkToDeath(listener, 0) } }
+death = null
+owner = null
 if (isFinishing) {
- val s = ServiceClient.service
  outputQueue.execute { try { s?.releaseDisplay() } catch (_: Throwable) {} }
 }
 outputQueue.shutdown()
@@ -445,8 +502,9 @@ renderer?.release()
  private fun checkServiceConnected(attempt: Int) {
   if (ServiceClient.readyFor(settings.launchMode) || isFinishing || isDestroyed) return
   val mode = settings.launchMode
-  if (mode == 1 && attempt == 1) ServiceClient.rebind(this)
-  if (attempt < (if (mode == 2) 6 else 3)) {
+  // ServiceClient owns retry timing. Do not cancel a slow first bind at 4 s.
+  if (!(mode == 1 && ServiceClient.phase == ServiceClient.Phase.FAILED) &&
+      attempt < when (mode) { 2 -> 6; 1 -> 5; else -> 3 }) {
    uiHandler.postDelayed({ checkServiceConnected(attempt + 1) }, 4000)
    return
   }
@@ -724,13 +782,15 @@ if (settings.prefs.getString("pkg", null) == pkg) settings.reloadVisual()
 // 画面调色：整个游戏画面过一次色彩变换（明度/对比度/饱和度/色温）
 val r = renderer
 if (r != null) {
+ r.enableLut(settings.colorAdjust)
+ val sharp = if (settings.adaptiveSharpness && detail.reduced) 0f else settings.sharpness
  if (settings.colorAdjust) {
   r.setAll(
    settings.adjust[0], settings.adjust[1], settings.adjust[2], settings.adjust[3],
-   settings.vibrance, settings.shadows, settings.sharpness, settings.highlights,
+   settings.vibrance, settings.shadows, sharp, settings.highlights,
   )
  } else {
-  r.setAll(0f, 0f, 0f, 0f, 0f, 0f, settings.sharpness)
+  r.setAll(0f, 0f, 0f, 0f, 0f, 0f, sharp)
  }
 }
 // 直通没有画面翻转，旧的 GL 偏好也不能单独翻转触摸。
@@ -774,16 +834,22 @@ window.decorView.windowInsetsController?.apply {
 
  private fun connectOutput(s: Surface) {
   cancelOutputWait()
-  fun current() = visibleOutput && outputSurface === s && s.isValid
+  fun current() = visibleOutput && !isFinishing && !isDestroyed && outputSurface === s && s.isValid
   val ready: (IStretchService) -> Unit = { svc ->
    uiHandler.post {
     if (!current() || outputQueue.isShutdown || ServiceClient.service !== svc) return@post
+    if (!observeService(svc)) {
+     AppLog.w("Display", "服务在输出建立前已失效")
+     Toast.makeText(this, "虚拟屏服务已断开，请重新进入游戏", Toast.LENGTH_LONG).show()
+     finish()
+     return@post
+    }
     outputQueue.execute {
-     if (!current()) return@execute
+     if (!current() || owner !== svc) return@execute
      try {
       // GL 上下文重建（锁屏、切后台回来等）：复用原来的虚拟屏，只把新 Surface 接上去。
       // 以前这里会再创建一块新虚拟屏，游戏却还在旧的上面跑，表现出来就是画面/滤镜突然没了。
-      if (displayId >= 0) {
+      if (displayId >= 0 && launched) {
        // 新建的 Surface 不继承上一次声明的刷新率。
        frameRateHint(s, targetRefreshHz())
        svc.setSurface(s)
@@ -817,8 +883,9 @@ window.decorView.windowInsetsController?.apply {
       }
 
       if (!launched) {
-       launched = true
+       if (!current()) return@execute
        val out = svc.launch(pkg, displayId, forceStop)
+       launched = true
        AppLog.i("Launch", "am start 输出：" + out.ifBlank { "（无输出）" })
        if (out.contains("Error", true) || out.startsWith("ERR") || out.startsWith("找不到"))
         runOnUiThread { Toast.makeText(this, out, Toast.LENGTH_LONG).show(); finish() }

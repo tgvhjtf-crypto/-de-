@@ -88,6 +88,16 @@ val style = if (settings.lspMode) {
   icon = if (shizuku.serviceBound) Icons.Filled.CheckCircle else Icons.Filled.Warning,
   title = if (shizuku.serviceBound) "工作中" else "未就绪",
   subtitle = buildString {
+   if (!shizuku.serviceBound && settings.launchMode == 1) {
+    val message = when (shizuku.phase) {
+     ServiceClient.Phase.BINDING -> "Shizuku 已授权，正在连接虚拟屏"
+     ServiceClient.Phase.RETRYING -> "正在重新连接虚拟屏（2/2）"
+     ServiceClient.Phase.FAILED -> "虚拟屏未连接，点此重试或使用内置 ADB"
+     else -> "正在检查服务"
+    }
+    append(com.yunduo.stretchbox.i18n.AppLanguage.text(message))
+    return@buildString
+   }
    append(if (ServiceClient.adbMode) com.yunduo.stretchbox.i18n.AppLanguage.text("内置 ADB") else "Shizuku")
    if (shizuku.version > 0) append(" v${shizuku.version}")
    shizuku.mode?.let { append(" · $it") }

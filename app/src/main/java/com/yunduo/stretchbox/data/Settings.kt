@@ -167,6 +167,8 @@ class Settings(context: Context) {
 
 /** 启动后自动检查更新（设置里的开关，仿 KernelSU） */
 var autoCheckUpdate by mutableStateOf(true)
+ fun shouldCheckOnLaunch() = Announcement.checkOnLaunch(autoCheckUpdate, updateSkips)
+ var adaptiveSharpness by mutableStateOf(false)
 /** 检查到的新版本号；非空 = 有可用更新，设置入口显示红点（只在运行时有效，每次启动重新检查） */
 var updateAvailable by mutableStateOf("")
 
@@ -273,6 +275,7 @@ annAgreed = sp.getInt("annAgreed", 0)
 updateSkips = sp.getInt("updateSkips", 0)
 lastSkippedVersion = sp.getString("lastSkippedVersion", "") ?: ""
 autoCheckUpdate = sp.getBoolean("autoCheckUpdate", true)
+adaptiveSharpness = sp.getBoolean("adaptiveSharpness", false)
 ServiceClient.rootAllowed = rootAgreed
  }
 
@@ -338,6 +341,7 @@ e.putInt("annAgreed", annAgreed)
 e.putInt("updateSkips", updateSkips)
 e.putString("lastSkippedVersion", lastSkippedVersion)
 e.putBoolean("autoCheckUpdate", autoCheckUpdate)
+e.putBoolean("adaptiveSharpness", adaptiveSharpness)
 if (perGame) pkg?.let { writeProfile(e, it) }
 e.apply()
 // 同步一份给 LSP 模块读取（模块在游戏进程里，读不到应用的私有设置）

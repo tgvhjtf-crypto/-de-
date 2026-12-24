@@ -52,6 +52,12 @@ internal class TouchDispatcher {
     private val handler = Handler(thread.looper)
     private val lock = Any()
     private var pending: Delivery? = null
+    @Volatile private var maxWait = 0L
+    @Volatile private var maxSubmit = 0L
+    @Volatile private var sent = 0L
+    @Volatile private var errors = 0L
+    data class Summary(val queued: Long, val roundTrip: Long, val sent: Long, val errors: Long)
+    fun summary() = Summary(maxWait, maxSubmit, sent, errors)
     private val peakWait = AtomicInteger()
     private val peakSubmit = AtomicInteger()
     private val peakAge = AtomicInteger()
@@ -96,7 +102,10 @@ internal class TouchDispatcher {
         override fun run() {
             synchronized(lock) { if (pending === this) pending = null }
             try {
-                peakWait.record(SystemClock.uptimeMillis() - queuedAt)
+                val wait = SystemClock.uptimeMillis() - queuedAt
+                if (wait > maxWait) maxWait = wait
+                peakWait.record(wait)
+                sent++
                 // 被替换的 MOVE 无需变换。保留实际发出事件的历史、压力和所有触点。
                 if (transform != null) event.transform(transform)
                 val start = SystemClock.uptimeMillis()
@@ -104,10 +113,13 @@ internal class TouchDispatcher {
                 // 只有此线程等待提交回执。服务忙时允许 UI 继续替换下一条 MOVE，
                 // 不把不可撤回的旧坐标不断塞进单向 Binder 队列。
                 val accepted = service.submitTouch(id, event)
-                peakSubmit.record(SystemClock.uptimeMillis() - start)
-                if (!accepted) failed.incrementAndGet()
+                val elapsed = SystemClock.uptimeMillis() - start
+                if (elapsed > maxSubmit) maxSubmit = elapsed
+                peakSubmit.record(elapsed)
+                if (!accepted) { errors++; failed.incrementAndGet() }
             } catch (_: Exception) {
                 // 由状态采样线程汇总失败次数，输入线程不碰日志文件。
+                errors++
                 failed.incrementAndGet()
             } finally {
                 event.recycle()

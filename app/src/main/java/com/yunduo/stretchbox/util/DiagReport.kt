@@ -26,7 +26,7 @@ object DiagReport {
   sb.appendLine("服务: 已连接=${ServiceClient.service != null} Root模式=${ServiceClient.rootMode} 已同意Root声明=${s.rootAgreed}")
   sb.appendLine()
   sb.appendLine("-- 当前设置 --")
-  sb.appendLine("游戏=${s.pkg} 按游戏保存=${s.perGame}")
+  sb.appendLine("按游戏保存=${s.perGame} Shizuku 阶段=${ServiceClient.phase}")
   sb.appendLine("虚拟屏=${s.widthText}x${s.heightText} dpi=${s.dpiText} 请求帧率=${s.refreshHz}")
   sb.appendLine("增强分辨率=${s.resScale}× 提升帧率=${s.boostFps} 锐化=${s.sharpness}")
   sb.appendLine("Root直改比例=${s.ratioMode} 预设序号=${s.ratioIdx} 比例=${s.ratioValue()}")
@@ -46,12 +46,22 @@ object DiagReport {
   FpsRecorder.last(ctx)?.let {
    sb.appendLine()
    sb.appendLine("-- 帧率记录（上一次）--")
-   sb.appendLine(it)
+   sb.appendLine(it.replace(Regex("(?m)^(游戏|Game) .+"), "$1 [隐藏]"))
   }
   sb.appendLine()
   sb.appendLine("-- 最近日志 --")
-  sb.append(AppLog.readTail(60000))
+  sb.append(safeEvents(AppLog.readTail(60000)))
   return sb.toString()
+ }
+
+ // Use only timestamps, known stage names and severity. Raw device logs can contain
+ // package names, paths, addresses, tokens and content from other processes.
+ internal fun safeEvents(raw: String): String {
+  val stage = Regex("""^(\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}) ([IWE])/(Svc|Display|Launch|RootSvc|Adb|Touch|Render|Mem|Stretch|Stats): """)
+  return raw.lineSequence().mapNotNull { line ->
+   val m = stage.find(line) ?: return@mapNotNull null
+   m.groupValues.drop(1).joinToString(" ")
+  }.toList().takeLast(40).joinToString("\n")
  }
 
  fun share(ctx: Context, s: Settings) {

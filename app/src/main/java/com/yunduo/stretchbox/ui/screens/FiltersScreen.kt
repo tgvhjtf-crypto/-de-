@@ -26,6 +26,8 @@ import com.yunduo.stretchbox.data.Settings
 import com.yunduo.stretchbox.ui.components.AppCard
 import com.yunduo.stretchbox.ui.components.AppPickerDialog
 import com.yunduo.stretchbox.ui.components.FilterPreviewCard
+import com.yunduo.stretchbox.ui.components.FilterFiles
+import com.yunduo.stretchbox.ui.components.FilterTools
 import com.yunduo.stretchbox.ui.components.SectionTitle
 import com.yunduo.stretchbox.ui.components.SliderRow
 import kotlin.math.roundToInt
@@ -42,8 +44,19 @@ fun FiltersScreen(
     var showPicker by remember { mutableStateOf(false) }
     val currentApp = apps.firstOrNull { it.pkg == settings.pkg }
 
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val profile = settings.pkg.takeIf { settings.perGame }
+    val files = remember(profile) { FilterFiles(profile) }
+    androidx.compose.runtime.LaunchedEffect(files) {
+        files.busy = true
+        try {
+            files.cube = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                com.yunduo.stretchbox.render.CubeLut.load(context, profile)
+            }
+        } finally { files.busy = false }
+    }
     com.yunduo.stretchbox.ui.components.PreviewEditor(modifier, preview = {
-        FilterPreviewCard(settings)
+        FilterPreviewCard(settings, picture = files.photo, cube = files.cube)
     }) {
         AppCard(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
@@ -95,6 +108,7 @@ fun FiltersScreen(
                     settings.applyFilter(COLOR_FILTERS[it])
                     settings.saveVisual(true)
                 })
+            androidx.compose.runtime.key(profile) { FilterTools(settings, files) }
         }
 
         AppCard(Modifier.fillMaxWidth()) {
@@ -165,6 +179,12 @@ fun FiltersScreen(
                     onValueChange = { settings.sharpness = it },
                     onValueChangeFinished = { settings.saveVisual(true) },
                     valueRange = 0f..1f,
+                )
+                com.yunduo.stretchbox.ui.components.SwitchRow(
+                    title = "过热时暂停锐化",
+                    summary = "降温后自动恢复，不会修改已保存的参数",
+                    checked = settings.adaptiveSharpness,
+                    onCheckedChange = { settings.adaptiveSharpness = it; settings.save() },
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(end = 12.dp),

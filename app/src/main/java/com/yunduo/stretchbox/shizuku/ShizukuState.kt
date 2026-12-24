@@ -22,6 +22,9 @@ class ShizukuState {
  var serviceBound by mutableStateOf(false)
   private set
 
+ var phase by mutableStateOf(ServiceClient.Phase.IDLE)
+  private set
+
  private val refreshing = AtomicBoolean(false)
  private var pendingRefresh: (() -> Unit)? = null
  private val main = Handler(Looper.getMainLooper())
@@ -76,6 +79,7 @@ class ShizukuState {
 
  /** 只同步“服务是否已绑定”，不触发重新绑定 */
  fun syncBound() {
+  phase = ServiceClient.phase
   serviceBound = ServiceClient.readyFor(ServiceClient.selectedMode)
   if (!serviceBound && ServiceClient.selectedMode == 0) status = ServiceClient.Status.SHIZUKU_NOT_RUNNING
   applyAdb()

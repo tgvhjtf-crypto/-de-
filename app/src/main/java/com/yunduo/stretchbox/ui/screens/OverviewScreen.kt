@@ -284,11 +284,14 @@ fun OverviewScreen(
  val info = remember { staticInfo(ctx) }
  val sampler = remember { Sampler(ctx) }
  var live by remember { mutableStateOf(LiveState()) }
- val lastFps = remember { FpsRecorder.last(ctx) }
+ var lastFps by remember { mutableStateOf(FpsRecorder.last(ctx)) }
+ var lastSeries by remember { mutableStateOf(FpsRecorder.series(ctx)) }
 
  val lifecycle = LocalLifecycleOwner.current.lifecycle
  LaunchedEffect(lifecycle, sampler) {
   lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+   lastFps = FpsRecorder.last(ctx)
+   lastSeries = FpsRecorder.series(ctx)
    while (true) {
     live = withContext(Dispatchers.IO) { sampler.sample() }
     delay(1500)
@@ -333,7 +336,7 @@ fun OverviewScreen(
     }
    }
    AppCard {
-    SectionTitle("帧率记录（上一次游戏）")
+    SectionTitle("游戏诊断（上一次虚拟屏会话）")
     Text(
      lastFps ?: "还没有记录。进入游戏运行一段时间后退出，这里会显示平均、最低、最高帧率和稳定度。",
      style = MaterialTheme.typography.bodyMedium,
@@ -343,7 +346,7 @@ fun OverviewScreen(
    }
    AppCard {
     SectionTitle("帧率与温度曲线（上一次游戏）")
-    val series = remember { FpsRecorder.series(ctx) }
+    val series = lastSeries
     if (series == null) {
      HintText("还没有数据。进入游戏运行一段时间后退出，这里会显示曲线。")
     } else {

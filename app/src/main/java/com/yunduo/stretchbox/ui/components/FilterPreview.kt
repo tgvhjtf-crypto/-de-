@@ -28,10 +28,11 @@ import kotlinx.coroutines.withContext
 
 /** 在固定的小图上预览全部调色项。取消旧计算，游戏渲染路径不回读像素。 */
 @Composable
-fun FilterPreviewCard(settings: Settings, modifier: Modifier = Modifier) {
-    val scene = remember { buildScene() }
-    val original = remember { scene.asImageBitmap() }
-    val pixels = remember {
+internal fun FilterPreviewCard(settings: Settings, modifier: Modifier = Modifier,
+                               picture: Bitmap? = null, cube: com.yunduo.stretchbox.render.CubeLut? = null) {
+    val scene = remember(picture) { picture ?: buildScene() }
+    val original = remember(scene) { scene.asImageBitmap() }
+    val pixels = remember(scene) {
         IntArray(scene.width * scene.height).also {
             scene.getPixels(it, 0, scene.width, 0, 0, scene.width, scene.height)
         }
@@ -40,28 +41,31 @@ fun FilterPreviewCard(settings: Settings, modifier: Modifier = Modifier) {
         settings.adjust[0], settings.adjust[1], settings.adjust[2], settings.adjust[3],
         settings.vibrance, settings.shadows, settings.sharpness, settings.highlights
     ) else ColorGrade(sharp = settings.sharpness)
-    var preview by remember { mutableStateOf(original) }
+    val table = cube.takeIf { settings.colorAdjust }
+    val unchanged = grade.neutral && table == null
+    var preview by remember(scene) { mutableStateOf(original) }
     var compare by remember { mutableStateOf(false) }
-    LaunchedEffect(grade) {
-        preview = if (grade.neutral) original else withContext(Dispatchers.Default) {
+    LaunchedEffect(grade, table, scene) {
+        preview = if (unchanged) original else withContext(Dispatchers.Default) {
             val result = IntArray(pixels.size)
             for (i in pixels.indices) {
                 if (i % 4096 == 0) ensureActive()
-                result[i] = grade.previewPixel(pixels, scene.width, i)
+                val value = grade.previewPixel(pixels, scene.width, i)
+                result[i] = table?.map(value) ?: value
             }
             Bitmap.createBitmap(result, scene.width, scene.height, Bitmap.Config.ARGB_8888).asImageBitmap()
         }
     }
-    Box(modifier.aspectRatio(16f / 9f).clip(CardShape)
+    Box(modifier.aspectRatio((scene.width.toFloat()/scene.height).coerceIn(.7f, 3f)).clip(CardShape)
         .pointerInput(Unit) {
             detectTapGestures(onPress = {
                 compare = true
                 try { tryAwaitRelease() } finally { compare = false }
             })
         }) {
-        Image(if (compare || grade.neutral) original else preview,
+        Image(if (compare || unchanged) original else preview,
             com.yunduo.stretchbox.i18n.AppLanguage.text("滤镜预览"), Modifier.fillMaxSize())
-        Text(if (compare || grade.neutral) "原色" else "按住看原图",
+        Text(if (compare || unchanged) "原色" else "按住看原图",
             Modifier.align(Alignment.BottomStart).padding(12.dp)
                 .background(Color.Black.copy(alpha = .58f), androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
                 .padding(horizontal = 12.dp, vertical = 6.dp),

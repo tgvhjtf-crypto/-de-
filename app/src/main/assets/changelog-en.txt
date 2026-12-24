@@ -1,3 +1,11 @@
+In development · Virtual display and session diagnostics
+
+• Shizuku permission and service binding have separate status messages. If the second binding attempt fails, you can choose paired wireless ADB to start the Shell service.
+• Unsupported display groups fall back to standard display flags. The container exits if it loses the service or times out waiting for the first GL image.
+• Session reports include 1% low FPS, long frames, peak touch queue time, submission round trip and sampled toolbox memory. Shared diagnostics omit raw log messages.
+• Save crosshairs per game. Preview filters on a local screenshot, import a 3D LUT or copy color settings. Pausing sharpening under thermal stress is opt-in.
+• After skipping three different updates, the mandatory update check runs even when automatic checks are off.
+
 StretchBox · Astra release
 
 Free to use. No payment or activation is required.

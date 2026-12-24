@@ -13,6 +13,9 @@ object Announcement {
  /** 有新版本时连续跳过这么多次后，变成强制更新 */
  const val FORCE_AFTER_SKIPS = 3
 
+ internal fun checkOnLaunch(automatic: Boolean, skippedVersions: Int) =
+  automatic || skippedVersions >= FORCE_AFTER_SKIPS
+
  /** 检查更新额外地址（可选）：填国内能直接访问的 update.json，如 Gitee 的 raw 链接；会优先尝试 */
  val UPDATE_URLS: List<String> = emptyList()
 

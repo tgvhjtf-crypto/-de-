@@ -24,16 +24,6 @@ val FORCE_STOP_RE = Regex("^am force-stop (?:--user [0-9]+ )?[A-Za-z0-9_.]+\$")
 /** 模块脚本只允许在本应用的 modules 目录里；第 1 组 = 模块 id */
 val MODULE_SCRIPT_RE = Regex("^/storage/emulated/\\d+/Android/data/com\\.yunduo\\.stretchbox/files/modules/([A-Za-z0-9._-]+)/[A-Za-z0-9._/-]+\\.sh\$")
 
-// VirtualDisplay 的 flag（部分是 hidden API，数值固定）
-const val FLAG_PUBLIC = 1 shl 0
-const val FLAG_OWN_CONTENT_ONLY = 1 shl 3
-const val FLAG_SUPPORTS_TOUCH = 1 shl 6
-const val FLAG_ROTATES_WITH_CONTENT = 1 shl 7
-const val FLAG_DESTROY_CONTENT_ON_REMOVAL = 1 shl 8
-const val FLAG_TRUSTED = 1 shl 10
-const val FLAG_OWN_DISPLAY_GROUP = 1 shl 11
-const val FLAG_ALWAYS_UNLOCKED = 1 shl 12
-const val FLAG_OWN_FOCUS = 1 shl 14
  }
 
  private var initError: String? = null
@@ -47,9 +37,21 @@ const val FLAG_OWN_FOCUS = 1 shl 14
 // 构造函数在 Shizuku 的主线程执行，这里初始化 hidden API 相关对象
 try {
  val ctx = FakeContext.create()
- val ctor = DisplayManager::class.java.getDeclaredConstructor(android.content.Context::class.java)
-  .apply { isAccessible = true }
- displayManager = ctor.newInstance(ctx)
+ // The UserService and the paired ADB service already run as shell. Prefer
+ // its real package Context and Android's public system-service lookup.
+ val shellManager = if (android.os.Process.myUid() == 2000) {
+  try {
+   val shell = ctx.createPackageContext("com.android.shell", 0)
+   if (shell.applicationInfo.uid == android.os.Process.myUid())
+    shell.getSystemService(DisplayManager::class.java) else null
+  } catch (e: Exception) {
+   Log.w(TAG, "Shell 显示服务暂不可用，使用兼容初始化", e)
+   null
+  }
+ } else null
+ displayManager = shellManager ?: DisplayManager::class.java
+  .getDeclaredConstructor(android.content.Context::class.java)
+  .apply { isAccessible = true }.newInstance(ctx)
 } catch (t: Throwable) {
  initError = "DisplayManager 初始化失败: $t"; Log.e(TAG, initError!!, t)
 }
@@ -72,9 +74,9 @@ out.trim()
 dm: DisplayManager, width: Int, height: Int, dpi: Int, refreshRate: Float, surface: Surface?, flags: Int
  ): VirtualDisplay? {
 // 目标刷新率：用户指定优先，否则跟随真屏最高
-val maxSupported = dm.getDisplay(0)?.supportedModes?.maxOfOrNull { it.refreshRate } ?: 60f
-val rate = if (refreshRate > 0f) refreshRate else maxSupported
 return try {
+ val rate = if (refreshRate > 0f) refreshRate
+  else dm.getDisplay(0)?.supportedModes?.maxOfOrNull { it.refreshRate } ?: 60f
  val bCls = Class.forName("android.hardware.display.VirtualDisplayConfig\$Builder")
  val i = Int::class.javaPrimitiveType
  val b = bCls.getConstructor(String::class.java, i, i, i).newInstance("StretchBox", width, height, dpi)
@@ -155,23 +157,19 @@ vd?.let { // 已存在：复用，只换 Surface / 尺寸
 }
 val dm = displayManager ?: throw IllegalStateException(initError ?: "DisplayManager 不可用")
 
-var flags = FLAG_PUBLIC or FLAG_OWN_CONTENT_ONLY or FLAG_SUPPORTS_TOUCH or
-  FLAG_DESTROY_CONTENT_ON_REMOVAL
-if (Build.VERSION.SDK_INT >= 33) {
- flags = flags or FLAG_TRUSTED or FLAG_OWN_DISPLAY_GROUP or FLAG_ALWAYS_UNLOCKED or FLAG_OWN_FOCUS
-}
-
-if (rotatesWithContent) flags = flags or FLAG_ROTATES_WITH_CONTENT
-
+require(width > 0 && height > 0 && dpi > 0 && surface?.isValid == true) { "无效的虚拟屏尺寸或输出" }
 val d = asShell {
- createWithRefreshRate(dm, width, height, dpi, refreshRate, surface, flags)
-  ?: dm.createVirtualDisplay("StretchBox", width, height, dpi, surface, flags)
-  ?: throw IllegalStateException("createVirtualDisplay 返回 null")
+ DisplayOptions.create(Build.VERSION.SDK_INT, rotatesWithContent, { reason ->
+  Log.w(TAG, "设备不支持独立显示组 ($reason)，改用标准显示参数")
+ }) { flags ->
+  createWithRefreshRate(dm, width, height, dpi, refreshRate, surface, flags)
+   ?: dm.createVirtualDisplay("StretchBox", width, height, dpi, surface, flags)
+ }
 }
 vd = d
 // 提示 SurfaceFlinger 把虚拟屏放进高刷调度队列，减少合成掉帧
 try {
- if (Build.VERSION.SDK_INT >= 31 && surface != null) {
+ if (Build.VERSION.SDK_INT >= 31) {
   val hz = if (refreshRate > 0f) refreshRate else (dm.getDisplay(0)?.supportedModes?.maxOfOrNull { it.refreshRate } ?: 60f)
   surface.setFrameRate(hz, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT, Surface.CHANGE_FRAME_RATE_ALWAYS)
  }

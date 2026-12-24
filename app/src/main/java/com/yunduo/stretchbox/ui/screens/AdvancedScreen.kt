@@ -72,9 +72,9 @@ fun AdvancedScreen(
         AppCard {
             SwitchRow(
                 title = "检查更新",
-                summary = "启动时自动检查",
+                summary = "启动时自动检查，已触发的强制更新仍会检查",
                 checked = settings.autoCheckUpdate,
-                onCheckedChange = { settings.autoCheckUpdate = it },
+                onCheckedChange = { settings.autoCheckUpdate = it; settings.save() },
                 supporting = true,
             )
             ClickRow(

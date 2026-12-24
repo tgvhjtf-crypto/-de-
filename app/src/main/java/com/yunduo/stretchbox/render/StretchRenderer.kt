@@ -26,7 +26,7 @@ class StretchRenderer(
  private val frameThread = android.os.HandlerThread("game-frames", android.os.Process.THREAD_PRIORITY_DISPLAY).apply { start() }
  private val frameHandler = android.os.Handler(frameThread.looper)
  private val pendingFrame = java.util.concurrent.atomic.AtomicBoolean()
- private var hasImage = false
+ @Volatile private var hasImage = false
 
  private inner class Pipeline(val id: Int) {
   var applied: ColorGrade? = null
@@ -41,6 +41,49 @@ class StretchRenderer(
    val texel = GLES20.glGetUniformLocation(id, "uTexel")
    if (texel >= 0) GLES20.glUniform2f(texel, 1f / bufW, 1f / bufH)
   }
+ }
+
+ @Volatile private var lut: CubeLut? = null
+ @Volatile private var applyLut = false
+ internal fun loadLut(value: CubeLut?) { lut = value; view?.requestRender() }
+ internal fun enableLut(enabled: Boolean) { applyLut = enabled }
+ private var uploadedLut: CubeLut? = null
+ private var lutProgram: Pipeline? = null
+ private var lutTexture = 0
+
+ // GL-thread only, lazily allocated. All default shaders keep their original sample count.
+ private fun lutPipeline(cube: CubeLut): Pipeline? {
+  if (uploadedLut === cube) return lutProgram
+  uploadedLut = cube
+  activePipeline = null
+  try {
+   val program = lutProgram ?: Pipeline(buildProgram(VERT, "#define COLOR_LUT\n#define SHARPEN\n" + FRAG))
+   GLES20.glUseProgram(program.id)
+   GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
+   if (lutTexture == 0) {
+    val ids = IntArray(1)
+    GLES20.glGenTextures(1, ids, 0)
+    lutTexture = ids[0]
+   }
+   GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, lutTexture)
+   for (p in intArrayOf(GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_TEXTURE_MAG_FILTER))
+    GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, p, GLES20.GL_LINEAR)
+   for (p in intArrayOf(GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_TEXTURE_WRAP_T))
+    GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, p, GLES20.GL_CLAMP_TO_EDGE)
+   val data = ByteBuffer.allocateDirect(cube.rgba.size).apply { put(cube.rgba); rewind() }
+   GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, cube.size, cube.size*cube.size,
+    0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, data)
+   GLES20.glUniform1i(GLES20.glGetUniformLocation(program.id, "uTable"), 1)
+   GLES20.glUniform1f(GLES20.glGetUniformLocation(program.id, "uSide"), cube.size.toFloat())
+   check(GLES20.glGetError() == GLES20.GL_NO_ERROR)
+   lutProgram = program
+  } catch (e: Exception) {
+   lutProgram = null
+   com.yunduo.stretchbox.util.AppLog.w("Render", "LUT 不可用，保留基础滤镜")
+  } finally {
+   GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+  }
+  return lutProgram
  }
 
  private lateinit var light: Pipeline
@@ -107,6 +150,9 @@ passthrough = runCatching { Pipeline(buildProgram(VERT, "#define COPY_ONLY\n" + 
  .getOrElse { light }
 // 该 GLSurfaceView 独占 EGL 上下文。各滤镜程序在链接前绑定相同的两个顶点槽位。
 activePipeline = null
+lutProgram = null
+uploadedLut = null
+lutTexture = 0
 appliedGeometry = null
 GLES20.glEnableVertexAttribArray(POS)
 GLES20.glEnableVertexAttribArray(UV)
@@ -172,7 +218,8 @@ if (appliedGeometry !== layout) {
 }
 
 val cs = colors
-val pipe = when {
+val custom = if (applyLut) lut?.let { lutPipeline(it) } else null
+val pipe = custom ?: when {
  cs.neutral -> passthrough
  cs.sharp > 0.01f -> full
  else -> light
@@ -205,11 +252,15 @@ if (timestamp != lastTimestamp && timestamp != 0L) {
  @Volatile private var lastFrameAt = 0L
  @Volatile private var firstFrameLogged = false
  // 记录新纹理之间的最长间隔，不把它称为传感器延迟。
+ fun hasReceivedFrame() = hasImage || firstFrameLogged
  private val maxGap = java.util.concurrent.atomic.AtomicInteger()
  fun takeLongestFrameGapMs() = maxGap.getAndSet(0)
 
  private var fpsCount = 0
  private var fpsT0 = 0L
+ internal val health = FrameHealth()
+ @Volatile private var resetInterval = false
+ fun resetFrameClock() { resetInterval = true }
  private var prevFrameNs = 0L
  private val frameIntervalsMs = FloatArray(120)
  private val sortedIntervals = FloatArray(frameIntervalsMs.size)
@@ -249,6 +300,11 @@ if (SystemClock.elapsedRealtime() - lastFrameAt > 1500) 0 else low1FpsValue
  private fun recordFrame() {
 val nowNs = SystemClock.elapsedRealtimeNanos()
 val now = nowNs / 1_000_000L
+if (resetInterval) {
+ resetInterval = false
+ prevFrameNs = 0L
+}
+if (prevFrameNs != 0L) health.interval(nowNs - prevFrameNs)
 if (prevFrameNs == 0L || nowNs - prevFrameNs > 1_500_000_000L) {
  fpsCount = 0
  fpsT0 = now
@@ -352,6 +408,17 @@ precision mediump float;
 uniform samplerExternalOES sTex;
 uniform vec4 uGrade;
 uniform vec4 uDetail;
+#ifdef COLOR_LUT
+uniform sampler2D uTable;
+uniform highp float uSide;
+highp vec3 applyTable(highp vec3 value) {
+    highp vec3 p = clamp(value, 0.0, 1.0) * (uSide - 1.0);
+    highp float k = floor(p.b);
+    highp vec2 uv = vec2((p.r + 0.5)/uSide, ((p.g + 0.5)/uSide + k)/uSide);
+    highp vec2 next = vec2(uv.x, uv.y + 1.0/uSide);
+    return mix(texture2D(uTable, uv).rgb, texture2D(uTable, next).rgb, fract(p.b));
+}
+#endif
 #ifdef SHARPEN
 uniform vec2 uTexel;
 #endif
@@ -394,6 +461,9 @@ void main() {
     float lo = max(0.001, -min(chroma.r, min(chroma.g, chroma.b)));
     float room = min(1.0, min((1.0-t)/hi, t/lo));
     rgb = t + chroma * room;
+#ifdef COLOR_LUT
+    rgb = applyTable(rgb);
+#endif
     gl_FragColor = vec4(clamp(rgb, 0.0, 1.0), 1.0);
 #endif
 }

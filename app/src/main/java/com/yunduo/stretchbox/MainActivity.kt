@@ -69,6 +69,8 @@ class MainActivity : ComponentActivity() {
   setIntent(intent)
   handleModuleIntent(intent)
  }
+ private var offerShell by mutableStateOf(false)
+ private var openShell by mutableStateOf(false)
  private val binderListener = Shizuku.OnBinderReceivedListener { runOnUiThread { refreshShizuku() } }
  private val deadListener = Shizuku.OnBinderDeadListener { runOnUiThread { ServiceClient.shizukuDied(); refreshShizuku() } }
  private val permListener = Shizuku.OnRequestPermissionResultListener { _, _ ->
@@ -168,11 +170,12 @@ setContent {
     onAdbConnected = { chooseMode(0) },
    )
   }
-  // 每次启动时（公告关闭后）检查一次更新：有新版本就弹窗；确认已是最新版后清零跳过记录
+  // 已触发强制更新的设备始终复查，关闭自动检查只影响普通提醒。
   val autoChecked = androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
   androidx.compose.runtime.LaunchedEffect(showAnn.value) {
    if (!showAnn.value && !autoChecked.value) {
     autoChecked.value = true
+    if (!settings.shouldCheckOnLaunch()) return@LaunchedEffect
     val res = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
      com.yunduo.stretchbox.util.UpdateChecker.check(this@MainActivity, device.appVersion)
     }
@@ -201,6 +204,21 @@ setContent {
     onExit = { this@MainActivity.finish() },
     onDownload = { settings.showDownload = true },
     onHelp = { settings.helpIndex = 0; settings.showHelp = true },
+   )
+  }
+  if (offerShell && settings.launchMode == 1 && !shizuku.serviceBound) {
+   AppDialog(
+    onDismissRequest = { offerShell = false },
+    title = { Text("虚拟屏服务未连接") },
+    text = { Text("Shizuku 绑定失败。可重试，或用内置 ADB 通过已授权的无线调试直接启动 Shell 服务。连接成功后才会切换启动方式。") },
+    confirmButton = { TextButton(onClick = { offerShell = false; openShell = true }) { Text("内置 ADB") } },
+    dismissButton = { TextButton(onClick = { offerShell = false; refreshShizukuManual() }) { Text("重试") } },
+   )
+  }
+  if (openShell) {
+   com.yunduo.stretchbox.ui.AdbConnectionDialog(
+    onDismiss = { openShell = false },
+    onEnter = { openShell = false; chooseMode(0); landing.value = false },
    )
   }
   if (settings.showUpdate) {
@@ -406,6 +424,7 @@ if (settings.launchMode == 2 && !settings.rootDirect) {
  /** 启动方式选择页点了某一项：记下模式，并做该模式需要的准备（说明只在首次开启时弹） */
  private fun chooseMode(mode: Int) {
 clearPendingLaunch()
+offerShell = false
 ServiceClient.selectMode(mode)
 settings.launchMode = mode
 settings.modeChosen = true
@@ -432,6 +451,8 @@ refreshShizuku()
  }
 
  private fun onStatusClick() {
+if (settings.launchMode == 1 && ServiceClient.phase == ServiceClient.Phase.FAILED &&
+    ServiceClient.status() == ServiceClient.Status.READY) { offerShell = true; return }
 if (settings.lspMode) { settings.helpIndex = 5; settings.showHelp = true; return }
 if (settings.launchMode == 0 && !ServiceClient.adbAlive()) { toast("内置 ADB 未连接：点右上角“切换方式”，选内置 ADB 重新连接"); return }
 when (ServiceClient.status()) {
@@ -475,7 +496,6 @@ com.yunduo.stretchbox.lsp.LspLauncher.launch(this, settings, pkg) { toast(it) }
  private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
  private var pendingGame: String? = null
  private var pendingMode = -1
- private var retried = false
  private val connectionTimeout = object : Runnable {
   override fun run() {
    if (pendingGame == null) return
@@ -483,17 +503,10 @@ com.yunduo.stretchbox.lsp.LspLauncher.launch(this, settings, pkg) { toast(it) }
     continuePendingLaunch()
     return
    }
-   if (pendingMode == 1 && !retried && settings.launchMode == 1 &&
-       ServiceClient.status() == ServiceClient.Status.READY) {
-    retried = true
-    ServiceClient.rebind(this@MainActivity)
-    mainHandler.postDelayed(this, 7000)
-    return
-   }
    val root = pendingMode == 2
    clearPendingLaunch()
    AppLog.w("Launch", "服务等待超时，已取消本次进入")
-   toast(if (root) "Root 连接超时，请检查授权后重试" else "Shizuku 连接超时，请检查服务与授权")
+   if (root) toast("Root 连接超时，请检查授权后重试") else offerShell = true
   }
  }
 
@@ -501,7 +514,6 @@ com.yunduo.stretchbox.lsp.LspLauncher.launch(this, settings, pkg) { toast(it) }
   mainHandler.removeCallbacks(connectionTimeout)
   pendingGame = null
   pendingMode = -1
-  retried = false
  }
 
  private fun continuePendingLaunch() {
@@ -514,6 +526,10 @@ com.yunduo.stretchbox.lsp.LspLauncher.launch(this, settings, pkg) { toast(it) }
   }
   if (!ServiceClient.readyFor(mode)) {
    if (mode == 2 && !ServiceClient.rootStarting) clearPendingLaunch()
+   if (mode == 1 && ServiceClient.phase == ServiceClient.Phase.FAILED) {
+    clearPendingLaunch()
+    offerShell = true
+   }
    return
   }
   if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) return
@@ -586,7 +602,7 @@ if (settings.launchMode == 2) {
 if (settings.launchMode == 1 && !ServiceClient.readyFor(1)) {
  pendingGame = pkg0
  pendingMode = 1
- mainHandler.postDelayed(connectionTimeout, 7000)
+ mainHandler.postDelayed(connectionTimeout, ServiceClient.BIND_DEADLINE)
  ServiceClient.bind(this)
  toast("正在连接 Shizuku…")
  continuePendingLaunch()
