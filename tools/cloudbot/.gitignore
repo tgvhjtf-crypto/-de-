@@ -1,0 +1,10 @@
+.env*
+!.env.example
+*.pyc
+__pycache__/
+.venv/
+*.gguf
+adapter/
+private/
+*.log
+*.part
