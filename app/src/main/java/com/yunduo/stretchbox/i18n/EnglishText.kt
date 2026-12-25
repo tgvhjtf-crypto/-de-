@@ -4,6 +4,7 @@ package com.yunduo.stretchbox.i18n
 internal object EnglishText {
     fun lookup(source: String): String = when (source) {
         "虚拟屏服务已断开，请重新进入游戏" -> "Display service disconnected. Please reopen the game."
+        "虚拟屏旋转失败，本次使用标准横屏" -> "Rotation failed. Using standard landscape for this session."
         "启动超时，已退出黑屏容器，请查看诊断" -> "Launch timed out. The display was closed. Check diagnostics."
         "Shizuku 已授权，正在连接虚拟屏" -> "Shizuku authorized. Connecting display…"
         "正在重新连接虚拟屏（2/2）" -> "Reconnecting display (2/2)…"
@@ -388,6 +389,12 @@ internal object EnglishText {
         "修复后视角方向反了就打开" -> "Use if motion is reversed after correction."
         "系统屏幕刷新率" -> "System refresh rate"
         "改的是手机真屏的刷新率（需要 Shizuku 或 Root），和上面虚拟屏帧率不是一回事。" -> "Changes the physical display rate. Requires Shizuku or root. The virtual display has its own rate."
+        "目标 %s · 虚拟屏 %s · 屏幕模式 %s Hz" -> "Target %s · Virtual %s · Screen mode %s Hz"
+        "重新连接画面" -> "Reconnect display"
+        "片头 3×（实验）" -> "3× intro (experimental)"
+        "仅对当前游戏冷启动时支持系统倍速的短片生效" -> "Only for short clips supporting system playback speed when this game starts fresh."
+        "需先开启启动前结束游戏进程" -> "Enable closing the game before launch first."
+        "虚拟屏也使用 %s Hz" -> "Also use %s Hz on the virtual display"
         "当前真屏 %s Hz" -> "Physical display %s Hz"
         "这块屏幕没有 120 / 144 / 165 / 185 Hz 档位" -> "No supported high refresh modes found."
         "需要先连接 Shizuku 或授权 Root" -> "Connect Shizuku or grant root access first."

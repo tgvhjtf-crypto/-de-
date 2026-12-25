@@ -34,6 +34,20 @@ class AppLanguageTest {
         }
     }
 
+    @Test fun introIsOptInAndDoesNotCarryAcrossGames() {
+        fun read() = com.yunduo.stretchbox.data.Settings(app)
+        val original = read()
+        assertTrue(original.introGames.isEmpty())
+        original.enableIntroSpeed("com.example.first", true)
+        val restored = read()
+        restored.selectGame("com.example.second")
+        assertEquals(setOf("com.example.first"), restored.introGames)
+        restored.enableIntroSpeed("com.example.first", false)
+        assertTrue(read().introGames.isEmpty())
+        AppLanguage.select(app, "en")
+        assertEquals("Reconnect display", AppLanguage.text("重新连接画面"))
+    }
+
     @Test fun forcedUpdatesAndReticleProfiles() {
         val settings = com.yunduo.stretchbox.data.Settings(app)
         settings.autoCheckUpdate = false

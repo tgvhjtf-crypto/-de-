@@ -36,6 +36,9 @@ class PanelController(
     val directMode: Boolean,
     private var window: PanelWindow,
 ) {
+    var reconnectOutput: (() -> Unit)? = null
+    var targetHz = 0
+    var virtualHz by mutableIntStateOf(0)
     var chooseBackgroundHook: (() -> Unit)? = null
 
     fun chooseBackground() {

@@ -50,7 +50,7 @@ private set
  @Volatile var onConnectionChanged: (() -> Unit)? = null
 
  /** AIDL 有变动时要加 1，否则 Shizuku 可能继续复用旧的服务进程（旧进程里没有新接口） */
- private const val SERVICE_VERSION = 12
+ private const val SERVICE_VERSION = 13
 
  /** 升级时已运行的 v4 服务没有事务 16。仅该连接沿用旧接口，重连新版后自动切换。 */
  private class LegacyTouch(private val remote: IStretchService) : IStretchService by remote {

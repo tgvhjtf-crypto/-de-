@@ -70,6 +70,12 @@ class Settings(context: Context) {
 
  /** 增强分辨率倍率（1 = 关）与提升帧率模式 */
  var resScale by mutableStateOf(1f)
+ var introGames by mutableStateOf(emptySet<String>())
+  private set
+ fun enableIntroSpeed(game: String, enabled: Boolean) {
+  introGames = if (enabled) introGames + game else introGames - game
+  sp.edit().putStringSet("introGames", introGames).apply()
+ }
  var boostFps by mutableStateOf(false)
 
  /** 直通模式：虚拟屏直接输出到屏幕，由系统缩放，零 GL 重绘；代价是滤镜/锐化/翻转/陀螺仪旋转失效 */
@@ -261,6 +267,7 @@ launchMode = sp.getInt("launchMode", 1)
 modeChosen = sp.getBoolean("modeChosen", false)
 lspIntroSeen = sp.getBoolean("lspIntroSeen", false)
 changelogSeen = sp.getString("chlogSeen", "") ?: ""
+introGames = sp.getStringSet("introGames", null)?.toSet().orEmpty()
 boostFps = sp.getBoolean("boostFps", false)
 directMode = sp.getBoolean("directMode", false)
 originalDirect = sp.getBoolean("originalDirect", false)

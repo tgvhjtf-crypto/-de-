@@ -10,7 +10,7 @@ import android.view.Display
 import com.yunduo.stretchbox.i18n.LocalizedToast as Toast
 import com.yunduo.stretchbox.shizuku.ServiceClient
 import rikka.shizuku.Shizuku
-import kotlin.math.abs
+import com.yunduo.stretchbox.data.DisplayPolicy
 import kotlin.math.roundToInt
 
 enum class Brand { XIAOMI, OPLUS, VIVO, HONOR, OTHER }
@@ -21,9 +21,6 @@ enum class Brand { XIAOMI, OPLUS, VIVO, HONOR, OTHER }
 * 所有方法都会阻塞，请在子线程调用（currentHz / availableOptions 例外，很快）。
 */
 object RefreshRateController {
-
- /** 想提供的档位；实际是否出现取决于屏幕硬件是否支持 */
- val WANTED_HZ = listOf(120, 144, 165, 185)
 
  // ================= 执行命令 =================
 
@@ -46,15 +43,17 @@ object RefreshRateController {
     ).apply { isAccessible = true }
     val p = m.invoke(null, arrayOf("sh", "-c", "$cmd 2>&1"), null, null) as Process
     val out = p.inputStream.bufferedReader().readText()
-    p.waitFor()
-    out.trim()
+    if (p.waitFor() == 0) out.trim() else "ERR: $out"
    } catch (t: Throwable) {
     AppLog.e("Refresh", "Shizuku 执行失败：$cmd", t)
-    ""
+    "ERR: $t"
    }
   }
-  if (ServiceClient.checkRoot()) return RootShell.run(cmd).second
-  return ""
+  if (ServiceClient.checkRoot()) {
+   val (code, out) = RootShell.run(cmd)
+   return if (code == 0) out else "ERR: $out"
+  }
+  return "ERR: unavailable"
  }
 
  /** getprop 不需要特权 */
@@ -91,43 +90,42 @@ object RefreshRateController {
  private fun display(ctx: Context): Display? =
   ctx.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
 
- fun currentHz(ctx: Context): Int = display(ctx)?.refreshRate?.roundToInt() ?: 0
+ // App-specific frame-rate overrides can differ from the active panel mode.
+ fun currentHz(ctx: Context): Int = display(ctx)?.mode?.refreshRate?.roundToInt() ?: 0
 
- /** 只返回屏幕硬件真正支持的档位 */
- fun availableOptions(ctx: Context): List<Int> {
-  val hw = display(ctx)?.supportedModes?.map { it.refreshRate.roundToInt() }?.distinct() ?: emptyList()
-  return WANTED_HZ.filter { want -> hw.any { abs(it - want) <= 1 } }
- }
+ fun availableOptions(ctx: Context): List<Int> =
+  DisplayPolicy.highRates(DisplayPolicy.available(display(ctx)).map { it.refreshRate })
 
- // ================= 刷新率：设置 / 还原 =================
-
+ @Synchronized
  fun setRefreshRate(ctx: Context, hz: Int): Boolean {
   if (!isReady()) return false
-  val d = display(ctx) ?: return false
-  val cur = d.mode
-  val target = d.supportedModes
-   .filter { it.physicalWidth == cur.physicalWidth && it.physicalHeight == cur.physicalHeight }
-   .minByOrNull { abs(it.refreshRate - hz) } ?: return false
-  if (abs(target.refreshRate - hz) > 1f) return false
+  val target = DisplayPolicy.available(display(ctx)).firstOrNull {
+   it.refreshRate.roundToInt() == hz
+  } ?: return false
 
   val rate = target.refreshRate
   // A) 标准方式（Android 13+）：指定首选显示模式
-  sh("cmd display set-user-preferred-display-mode ${target.physicalWidth} ${target.physicalHeight} $rate")
+  val preferred = sh("cmd display set-user-preferred-display-mode ${target.physicalWidth} ${target.physicalHeight} $rate 0")
   // B) 通用：把最低/最高刷新率都锁成目标值，防止系统自动降频
-  sh("settings put system min_refresh_rate $rate")
-  sh("settings put system peak_refresh_rate $rate")
+  val peak = sh("settings put system peak_refresh_rate $rate")
+  val minimum = sh("settings put system min_refresh_rate $rate")
+  if (listOf(preferred, peak, minimum).all { DisplayPolicy.launchFailed(it) || it.contains("unknown command", true) }) {
+   AppLog.w("Refresh", "系统拒绝刷新率请求 $hz Hz")
+   return false
+  }
   // C) 小米系有自己的键，值是 Hz 整数
   if (detectBrand() == Brand.XIAOMI) {
    findNamespace("miui_refresh_rate")?.let { ns -> sh("settings put $ns miui_refresh_rate $hz") }
   }
   // OPPO 系的 oplus_customize_screen_refresh_rate 是档位编号不是 Hz，这里不盲写
-  AppLog.i("Refresh", "系统刷新率设为 ${hz}Hz（实际模式 ${rate}Hz）")
+  AppLog.i("Refresh", "请求系统刷新率  ${hz}Hz（实际模式 ${rate}Hz）")
   return true
  }
 
+ @Synchronized
  fun restoreDefault() {
   if (!isReady()) return
-  sh("cmd display clear-user-preferred-display-mode")
+  sh("cmd display clear-user-preferred-display-mode 0")
   sh("settings delete system min_refresh_rate")
   sh("settings delete system peak_refresh_rate")
   AppLog.i("Refresh", "已恢复系统默认刷新率")
@@ -138,7 +136,7 @@ object RefreshRateController {
  private fun findNamespace(key: String): String? {
   for (ns in NAMESPACES) {
    val v = sh("settings get $ns $key").trim()
-   if (v.isNotEmpty() && v != "null") return ns
+   if (v.toFloatOrNull() != null) return ns
   }
   return null
  }

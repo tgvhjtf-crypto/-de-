@@ -280,7 +280,11 @@ private fun MonitorTab(c: PanelController) {
                     }
                 }
             }
-            Text("每秒采样 · 最近 150 个点 · 缺少读数时显示 --", color = TextDim, fontSize = 10.sp)
+            if (c.virtualHz > 0) {
+                Text(messageForUi("目标 %s · 虚拟屏 %s · 屏幕模式 %s Hz",
+                    c.targetHz, c.virtualHz, h.screenRefresh.roundToInt()), color = TextDim, fontSize = 11.sp)
+            }
+            c.reconnectOutput?.let { reconnect -> PillButton("重新连接画面", reconnect) }
         }
     }
 }

@@ -14,6 +14,14 @@ import com.yunduo.stretchbox.ui.glass.barInset
 import androidx.compose.material3.OutlinedTextField
 import com.yunduo.stretchbox.i18n.LocalizedText as Text
 import androidx.compose.material3.TextButton
+import android.hardware.display.DisplayManager
+import android.view.Display
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -26,6 +34,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.yunduo.stretchbox.data.DeviceInfo
+import com.yunduo.stretchbox.data.DisplayPolicy
 import com.yunduo.stretchbox.data.RatioControl
 import com.yunduo.stretchbox.data.RatioMath
 import com.yunduo.stretchbox.data.ResBoost
@@ -43,7 +52,6 @@ import com.yunduo.stretchbox.ui.components.SectionTitle
 import com.yunduo.stretchbox.ui.components.SliderRow
 import com.yunduo.stretchbox.ui.components.SwitchRow
 import com.yunduo.stretchbox.util.RefreshRateController
-import kotlin.concurrent.thread
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -63,6 +71,76 @@ import kotlin.math.roundToInt
 @Composable
 fun DisplayScreen(settings: Settings, device: DeviceInfo, modifier: Modifier = Modifier, onOpenFilters: () -> Unit = {}) {
     val ctx = LocalContext.current
+
+    val manager = ctx.getSystemService(DisplayManager::class.java)
+    fun supportedRates() = DisplayPolicy.available(manager.getDisplay(Display.DEFAULT_DISPLAY))
+        .map { it.refreshRate.roundToInt() }.distinct().sorted().ifEmpty { device.refreshRates }
+    var rates by remember(ctx) { mutableStateOf(supportedRates()) }
+    var opts by remember(ctx) { mutableStateOf(RefreshRateController.availableOptions(ctx)) }
+    var nowHz by remember(ctx) { mutableStateOf(RefreshRateController.currentHz(ctx)) }
+    var pending by remember { mutableStateOf(false) }
+    var requested by remember { mutableStateOf(0) }
+    val scope = rememberCoroutineScope()
+    DisposableEffect(manager) {
+        val listener = object : DisplayManager.DisplayListener {
+            override fun onDisplayAdded(id: Int) = Unit
+            override fun onDisplayRemoved(id: Int) = Unit
+            override fun onDisplayChanged(id: Int) {
+                if (id != Display.DEFAULT_DISPLAY) return
+                rates = supportedRates()
+                opts = RefreshRateController.availableOptions(ctx)
+                nowHz = RefreshRateController.currentHz(ctx)
+            }
+        }
+        manager.registerDisplayListener(listener, android.os.Handler(android.os.Looper.getMainLooper()))
+        onDispose { manager.unregisterDisplayListener(listener) }
+    }
+
+    // Make the foreground settings window vote for the selected mode while checking it.
+    // Keep this separate from the persistent system preference and the game's own target.
+    val window = (ctx as? android.app.Activity)?.window
+    DisposableEffect(window, requested, rates) {
+        val mode = DisplayPolicy.available(manager.getDisplay(Display.DEFAULT_DISPLAY))
+            .firstOrNull { it.refreshRate.roundToInt() == requested }
+        val old = window?.attributes?.preferredDisplayModeId ?: 0
+        if (window != null && mode != null) {
+            window.attributes = window.attributes.apply { preferredDisplayModeId = mode.modeId }
+        }
+        onDispose {
+            if (window != null && mode != null && window.attributes.preferredDisplayModeId == mode.modeId) {
+                window.attributes = window.attributes.apply { preferredDisplayModeId = old }
+            }
+        }
+    }
+    fun requestRate(rate: Int) {
+        if (pending) return
+        pending = true
+        requested = 0
+        scope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    when {
+                        !RefreshRateController.isReady() -> "需要先连接 Shizuku 或授权 Root"
+                        rate == 0 -> {
+                            RefreshRateController.restoreDefault()
+                            null
+                        }
+                        !RefreshRateController.setRefreshRate(ctx, rate) -> "设置失败，这个档位可能不被系统接受"
+                        else -> null
+                    }
+                }
+                if (result != null) RefreshRateController.postToast(ctx, result)
+                else {
+                    requested = rate
+                    delay(800)
+                    nowHz = RefreshRateController.currentHz(ctx)
+                    opts = RefreshRateController.availableOptions(ctx)
+                }
+            } finally {
+                pending = false
+            }
+        }
+    }
 
     AdaptiveColumn(
         modifier = modifier
@@ -146,14 +224,13 @@ fun DisplayScreen(settings: Settings, device: DeviceInfo, modifier: Modifier = M
 
         // ── 3. 帧率 ──────────────────────────────────────────────
         AppCard {
-            val rates = remember(device) { listOf(0) + device.refreshRates.distinct().sorted() }
             ChoiceRow("帧率", "虚拟屏目标刷新率", ChoiceIcon.Rate,
-                items = rates,
+                items = listOf(0) + rates,
                 isSelected = { it == settings.refreshHz },
                 label = { if (it == 0) "自动（最高）" else "$it Hz" },
                 onClick = { settings.refreshHz = it },
             )
-            if (settings.refreshHz > 0 && settings.refreshHz !in device.refreshRates) {
+            if (settings.refreshHz > 0 && settings.refreshHz !in rates) {
                 HintText(messageForUi("这台设备没有 %sHz 档位，虚拟屏会用最接近的一档", settings.refreshHz))
             }
             SwitchRow(
@@ -163,6 +240,22 @@ fun DisplayScreen(settings: Settings, device: DeviceInfo, modifier: Modifier = M
                 onCheckedChange = { settings.boostFps = it },
             )
             Spacer(Modifier.height(8.dp))
+        }
+
+        if (android.os.Build.VERSION.SDK_INT >= 31 && !settings.lspMode &&
+            !(settings.launchMode == 2 && settings.rootDirect)) {
+            settings.pkg?.let { game ->
+                AppCard {
+                    SwitchRow(
+                        title = "片头 3×（实验）",
+                        summary = if (settings.forceStop) "仅对当前游戏冷启动时支持系统倍速的短片生效"
+                            else "需先开启启动前结束游戏进程",
+                        checked = game in settings.introGames,
+                        enabled = settings.forceStop || game in settings.introGames,
+                        onCheckedChange = { settings.enableIntroSpeed(game, it) },
+                    )
+                }
+            }
         }
 
         // ── 4. 悬浮帧率窗 ────────────────────────────────────────
@@ -215,44 +308,31 @@ fun DisplayScreen(settings: Settings, device: DeviceInfo, modifier: Modifier = M
 
         // ── 6. 系统屏幕刷新率（真机） ────────────────────────────
         AppCard {
-            val opts = remember { RefreshRateController.availableOptions(ctx) }
-            var nowHz by remember { mutableStateOf(RefreshRateController.currentHz(ctx)) }
             if (opts.isEmpty()) {
                 SectionTitle("系统屏幕刷新率")
                 HintText(messageForUi("当前真屏 %s Hz", nowHz))
-                HintText("这块屏幕没有 120 / 144 / 165 / 185 Hz 档位")
             } else {
                 ChoiceRow("系统屏幕刷新率", "真屏刷新率，需 Shizuku 或 Root", ChoiceIcon.Rate,
                     fallback = "$nowHz Hz",
-                    items = opts,
+                    items = if (pending) emptyList() else opts,
                     isSelected = { it == nowHz },
                     label = { "$it Hz" },
-                    onClick = { hz ->
-                        thread {
-                            if (!RefreshRateController.isReady()) {
-                                RefreshRateController.postToast(ctx, "需要先连接 Shizuku 或授权 Root")
-                            } else {
-                                val ok = RefreshRateController.setRefreshRate(ctx, hz)
-                                Thread.sleep(800)
-                                nowHz = RefreshRateController.currentHz(ctx)
-                                RefreshRateController.postToast(
-                                    ctx,
-                                    if (ok) messageForUi("已请求 %sHz，当前 %sHz", hz, nowHz) else "设置失败，这个档位可能不被系统接受",
-                                )
-                            }
-                        }
-                    },
+                    onClick = ::requestRate,
                 )
+                if (!pending && requested > 0 && requested in rates && !settings.lspMode &&
+                    !(settings.launchMode == 2 && settings.rootDirect) &&
+                    DisplayPolicy.targetHz(settings.refreshHz, rates) != requested) {
+                    TextButton(onClick = { settings.refreshHz = requested }) {
+                        Text(messageForUi("虚拟屏也使用 %s Hz", requested))
+                    }
+                }
+                if (!pending && requested > 0 && requested != nowHz) {
+                    HintText(messageForUi("已请求 %sHz，当前 %sHz", requested, nowHz))
+                }
             }
             TextButton(
-                onClick = {
-                    thread {
-                        RefreshRateController.restoreDefault()
-                        Thread.sleep(800)
-                        nowHz = RefreshRateController.currentHz(ctx)
-                        RefreshRateController.postToast(ctx, "已恢复系统默认刷新率")
-                    }
-                },
+                enabled = !pending,
+                onClick = { requestRate(0) },
                 modifier = Modifier.padding(horizontal = 8.dp),
             ) { Text("恢复系统默认刷新率") }
             Spacer(Modifier.height(8.dp))

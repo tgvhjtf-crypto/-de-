@@ -20,6 +20,24 @@ internal object DisplayPolicy {
         return valid.minBy { abs(it - request) }
     }
 
+    fun highRates(rates: List<Float>): List<Int> =
+        rates.filter { it.isFinite() && it >= 89f }.map { it.roundToInt() }.distinct().sorted()
+
+    fun unsupportedFullscreen(output: String) =
+        output.contains("--windowingMode", true) &&
+            (output.contains("unknown option", true) || output.contains("unrecognized option", true))
+
+    fun launchFailed(output: String): Boolean =
+        output.lineSequence().map(String::trim).any { line ->
+            line.startsWith("ERR:", true) || line.startsWith("Error ", true) || line.startsWith("Error:", true) ||
+                line.startsWith("找不到") ||
+                line.startsWith("Exception", true) || line.startsWith("Permission Denial", true) ||
+                line.contains("SecurityException") || line.startsWith("java.lang.")
+        }
+
+    fun matchesLandscape(rotation: Int, width: Int, height: Int, expected: Int): Boolean =
+        rotation == expected && width >= height && height > 0
+
     fun select(display: Display?, request: Int): Display.Mode? {
         val modes = available(display)
         val target = targetHz(request, modes.map { it.refreshRate.roundToInt() })

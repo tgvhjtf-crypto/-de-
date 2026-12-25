@@ -2,11 +2,13 @@ package com.yunduo.stretchbox.service
 
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
+import android.hardware.display.VirtualDisplayConfig
 import android.os.Build
 import android.util.Log
 import android.view.MotionEvent
 import android.view.Surface
 import com.yunduo.stretchbox.IStretchService
+import com.yunduo.stretchbox.data.DisplayPolicy
 import kotlin.system.exitProcess
 
 /**
@@ -26,24 +28,29 @@ val MODULE_SCRIPT_RE = Regex("^/storage/emulated/\\d+/Android/data/com\\.yunduo\
 
  }
 
+ @Volatile private var intro: IntroSpeed? = null
+ private var mediaContext: android.content.Context? = null
  private var initError: String? = null
  private var displayManager: DisplayManager? = null
  private var injector: InputInjector? = null
  @Volatile private var vd: VirtualDisplay? = null
  private var prevForceResizable: String? = null
  private var rotatesWithContent = false
+ private var createdRate = 0f
+ private var createdRotating = false
 
  init {
 // 构造函数在 Shizuku 的主线程执行，这里初始化 hidden API 相关对象
 try {
  val ctx = FakeContext.create()
+ mediaContext = ctx
  // The UserService and the paired ADB service already run as shell. Prefer
  // its real package Context and Android's public system-service lookup.
  val shellManager = if (android.os.Process.myUid() == 2000) {
   try {
    val shell = ctx.createPackageContext("com.android.shell", 0)
    if (shell.applicationInfo.uid == android.os.Process.myUid())
-    shell.getSystemService(DisplayManager::class.java) else null
+    shell.also { mediaContext = it }.getSystemService(DisplayManager::class.java) else null
   } catch (e: Exception) {
    Log.w(TAG, "Shell 显示服务暂不可用，使用兼容初始化", e)
    null
@@ -62,12 +69,28 @@ try {
 }
  }
 
- private fun sh(vararg cmd: String): String = try {
-val p = ProcessBuilder(*cmd).redirectErrorStream(true).start()
-val out = p.inputStream.bufferedReader().readText()
-p.waitFor()
-out.trim()
- } catch (t: Throwable) { "ERR: $t" }
+ private fun sh(vararg cmd: String): String {
+  return try {
+   val process = ProcessBuilder(*cmd).redirectErrorStream(true).start()
+   val lines = StringBuffer()
+   val reader = kotlin.concurrent.thread(isDaemon = true) {
+    try {
+     process.inputStream.bufferedReader().useLines { output ->
+      output.forEach { if (lines.length < 16384) lines.append(it).append('\n') }
+     }
+    } catch (_: java.io.IOException) { /* The timeout closes the pipe. */ }
+   }
+   val finished = process.waitFor(8, java.util.concurrent.TimeUnit.SECONDS)
+   if (!finished) process.destroyForcibly()
+   reader.join(400)
+   val out = lines.toString().trim()
+   when {
+    !finished -> "ERR: ${cmd.first()} timeout"
+    (cmd.first() == "am" || cmd.first() == "cmd" || cmd.first() == "sh") && process.exitValue() != 0 -> "ERR: $out"
+    else -> out
+   }
+  } catch (e: Exception) { "ERR: $e" }
+ }
 
  /** 创建带刷新率的虚拟屏：不同 Android 版本隐藏 API 名字不同，逐个尝试，能设就设 */
  private fun createWithRefreshRate(
@@ -77,6 +100,14 @@ dm: DisplayManager, width: Int, height: Int, dpi: Int, refreshRate: Float, surfa
 return try {
  val rate = if (refreshRate > 0f) refreshRate
   else dm.getDisplay(0)?.supportedModes?.maxOfOrNull { it.refreshRate } ?: 60f
+ if (Build.VERSION.SDK_INT >= 34) {
+  val config = VirtualDisplayConfig.Builder("StretchBox", width, height, dpi)
+   .setFlags(flags)
+   .setSurface(surface)
+   .setRequestedRefreshRate(rate)
+   .build()
+  return dm.createVirtualDisplay(config)
+ }
  val bCls = Class.forName("android.hardware.display.VirtualDisplayConfig\$Builder")
  val i = Int::class.javaPrimitiveType
  val b = bCls.getConstructor(String::class.java, i, i, i).newInstance("StretchBox", width, height, dpi)
@@ -148,16 +179,18 @@ return try {
 
  @Synchronized
  override fun createDisplay(width: Int, height: Int, dpi: Int, refreshRate: Float, surface: Surface?): Int {
-vd?.let { // 已存在：复用，只换 Surface / 尺寸
- it.surface = surface
- it.resize(width, height, dpi)
- val hz0 = try { it.display.refreshRate } catch (_: Throwable) { -1f }
- Log.i(TAG, "复用已有虚拟屏 displayId=" + it.display.displayId + " 刷新率=" + hz0 + "Hz")
- return it.display.displayId
-}
-val dm = displayManager ?: throw IllegalStateException(initError ?: "DisplayManager 不可用")
-
 require(width > 0 && height > 0 && dpi > 0 && surface?.isValid == true) { "无效的虚拟屏尺寸或输出" }
+val dm = displayManager ?: throw IllegalStateException(initError ?: "DisplayManager 不可用")
+// resize 只能修改几何尺寸。新会话更改刷新率或旋转属性时必须重新创建。
+// 暂停后重连使用 setSurface，不会触发这里的重建。
+vd?.let { previous ->
+ if (previous.display.isValid && createdRate == refreshRate && createdRotating == rotatesWithContent) {
+  previous.resize(width, height, dpi)
+  previous.surface = surface
+  return previous.display.displayId
+ }
+ releaseDisplay()
+}
 val d = asShell {
  DisplayOptions.create(Build.VERSION.SDK_INT, rotatesWithContent, { reason ->
   Log.w(TAG, "设备不支持独立显示组 ($reason)，改用标准显示参数")
@@ -167,6 +200,8 @@ val d = asShell {
  }
 }
 vd = d
+createdRate = refreshRate
+createdRotating = rotatesWithContent
 // 提示 SurfaceFlinger 把虚拟屏放进高刷调度队列，减少合成掉帧
 try {
  if (Build.VERSION.SDK_INT >= 31) {
@@ -198,16 +233,20 @@ return out.ifBlank { "OK" }
 
  override fun restoreRatio(): String = sh("wm", "size", "reset").ifBlank { "OK" }
 
+ @Synchronized
  override fun configure(rotatesWithContent: Boolean) {
 this.rotatesWithContent = rotatesWithContent
  }
 
- override fun setDisplayRotation(displayId: Int, rotation: Int): String =
-sh("cmd", "window", "user-rotation", "-d", displayId.toString(), "lock", rotation.toString())
+ @Synchronized
+ override fun setDisplayRotation(displayId: Int, rotation: Int): String {
+  require(displayId > 0 && vd?.display?.displayId == displayId && rotation in 0..3)
+  return sh("cmd", "window", "user-rotation", "-d", displayId.toString(), "lock", rotation.toString())
+ }
 
  /** 虚拟屏实际刷新率（Hz），读不到返回 0 */
  override fun displayRefreshRate(displayId: Int): Float = try {
-  vd?.display?.refreshRate ?: 0f
+  vd?.display?.takeIf { it.displayId == displayId }?.refreshRate ?: 0f
  } catch (_: Throwable) { 0f }
 
  @Synchronized
@@ -221,11 +260,14 @@ vd?.resize(width, height, dpi)
 
  @Synchronized
  override fun setSurface(surface: Surface?) {
+if (surface == null) intro?.close()
 vd?.surface = surface
  }
 
  @Synchronized
  override fun releaseDisplay() {
+intro?.close()
+intro = null
 vd?.release()
 vd = null
 prevForceResizable?.let {
@@ -237,7 +279,6 @@ prevForceResizable = null
 
  // ---------------- 启动游戏 ----------------
 
-/** 检测游戏运行在哪个 Android 用户下（双开/分身为 999 等），默认 0 */
 /** 检测游戏运行在哪个 Android 用户下（双开/分身为 999 等），默认 0 */
  private fun detectGameUser(pkg: String): String {
   return try {
@@ -254,28 +295,50 @@ prevForceResizable = null
  }
 
  override fun launch(pkg: String, displayId: Int, forceStop: Boolean): String {
- val user = detectGameUser(pkg)
-  if (user != "0") Log.i(TAG, "检测到游戏运行在 user=" + user + "（双开/分身），命令加 --user")
-  if (forceStop) sh("am", "force-stop", "--user", user, pkg)
-val resolved = sh(
- "cmd", "package", "resolve-activity", "--brief",
- "-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER", pkg
-)
-val component = resolved.lines().map { it.trim() }.lastOrNull { it.contains('/') && !it.contains(' ') }
- ?: return "找不到启动 Activity: $resolved"
-    val args = mutableListOf("am", "start", "--user", user, "--display", displayId.toString(), "--activity-exclude-from-recents")
-if (forceStop) args.add("--activity-clear-task")
-args.addAll(listOf("-n", component))
- var out = sh(*args.toTypedArray())
-  if (user != "0" && (out.contains("Error", true) || out.contains("Exception", true) || out.startsWith("ERR"))) {
-   Log.w(TAG, "跨用户启动失败，回退 user=0: " + out)
-   if (forceStop) sh("am", "force-stop", pkg)
-   val args2 = mutableListOf("am", "start", "--display", displayId.toString(), "--activity-exclude-from-recents")
-   if (forceStop) args2.add("--activity-clear-task")
-   args2.addAll(listOf("-n", component))
-   out = sh(*args2.toTypedArray())
+  require(displayId > 0 && vd?.display?.displayId == displayId) { "虚拟屏已失效" }
+  require(Regex("^[A-Za-z0-9_.]+$").matches(pkg))
+  fun start(user: String): String {
+   val resolved = sh("cmd", "package", "resolve-activity", "--brief", "--user", user,
+    "-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER", pkg)
+   val component = resolved.lineSequence().map(String::trim)
+    .lastOrNull { it.startsWith("$pkg/") && !it.contains(' ') }
+    ?: return "找不到启动 Activity: $resolved"
+   if (forceStop) {
+    val stopped = sh("am", "force-stop", "--user", user, pkg)
+    if (DisplayPolicy.launchFailed(stopped)) return stopped
+   }
+   val args = mutableListOf("am", "start", "--user", user, "--display", displayId.toString(),
+    "--activity-exclude-from-recents")
+   if (forceStop) args.add("--activity-clear-task")
+   val intent = listOf("-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER", "-n", component)
+   // Avoid inheriting desktop/freeform bounds on tablets. Retry only an unsupported option.
+   val out = sh(*(args + listOf("--windowingMode", "1") + intent).toTypedArray())
+   return if (DisplayPolicy.unsupportedFullscreen(out)) sh(*(args + intent).toTypedArray()) else out
+  }
+  intro?.close()
+  intro = null
+  val user = detectGameUser(pkg)
+  val out = start(user)
+  if (user != "0" && DisplayPolicy.launchFailed(out) && !out.contains("timeout", true)) return start("0")
+  if (forceStop && user == "0" && !DisplayPolicy.launchFailed(out) && Build.VERSION.SDK_INT >= 31) {
+   intro = IntroSpeed(pkg, android.os.SystemClock.elapsedRealtime())
   }
   return out
+ }
+
+ override fun tryIntroSpeed(displayId: Int): Int {
+  if (Build.VERSION.SDK_INT < 31 || vd?.display?.displayId != displayId || vd?.surface == null)
+   return IntroSpeed.UNSUPPORTED
+  val target = intro ?: return IntroSpeed.UNSUPPORTED
+  return try {
+   val manager = mediaContext?.getSystemService(android.media.session.MediaSessionManager::class.java)
+    ?: return IntroSpeed.UNSUPPORTED
+   target.request(manager)
+  } catch (_: SecurityException) { IntroSpeed.DENIED }
+  catch (e: Exception) {
+   Log.w(TAG, "系统媒体会话不可用", e)
+   IntroSpeed.UNSUPPORTED
+  }
  }
 
  // ---------------- 输入 ----------------

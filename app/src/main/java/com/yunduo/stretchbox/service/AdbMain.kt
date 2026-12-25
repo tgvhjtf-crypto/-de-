@@ -12,7 +12,7 @@ import kotlin.system.exitProcess
 */
 object AdbMain {
  /** 服务端代码版本；v5 增加触摸提交回执，v4 由客户端兼容 */
- const val ADB_SERVER_VERSION = 5
+ const val ADB_SERVER_VERSION = 6
  private const val TAG = "StretchAdb"
 
  @JvmStatic

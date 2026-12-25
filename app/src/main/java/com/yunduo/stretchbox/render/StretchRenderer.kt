@@ -14,8 +14,8 @@ import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 
 class StretchRenderer(
- private val bufW: Int,
- private val bufH: Int,
+ @Volatile private var bufW: Int,
+ @Volatile private var bufH: Int,
  private val onSurfaceReady: (Surface) -> Unit
 ) : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailableListener {
 
@@ -30,6 +30,7 @@ class StretchRenderer(
 
  private inner class Pipeline(val id: Int) {
   var applied: ColorGrade? = null
+  val texel = GLES20.glGetUniformLocation(id, "uTexel")
   val matrix = GLES20.glGetUniformLocation(id, "uTexMatrix")
   val grade = GLES20.glGetUniformLocation(id, "uGrade")
   val detail = GLES20.glGetUniformLocation(id, "uDetail")
@@ -38,8 +39,6 @@ class StretchRenderer(
   init {
    GLES20.glUseProgram(id)
    GLES20.glUniform1i(GLES20.glGetUniformLocation(id, "sTex"), 0)
-   val texel = GLES20.glGetUniformLocation(id, "uTexel")
-   if (texel >= 0) GLES20.glUniform2f(texel, 1f / bufW, 1f / bufH)
   }
  }
 
@@ -226,6 +225,7 @@ val pipe = custom ?: when {
 }
 if (activePipeline !== pipe) {
  GLES20.glUseProgram(pipe.id)
+ if (pipe.texel >= 0) GLES20.glUniform2f(pipe.texel, 1f / bufW, 1f / bufH)
  activePipeline = pipe
 }
 // 每次获取新帧都读纹理矩阵，裁切、旋转、切换滤镜时按程序各自的缓存判断。
@@ -252,7 +252,17 @@ if (timestamp != lastTimestamp && timestamp != 0L) {
  @Volatile private var lastFrameAt = 0L
  @Volatile private var firstFrameLogged = false
  // 记录新纹理之间的最长间隔，不把它称为传感器延迟。
- fun hasReceivedFrame() = hasImage || firstFrameLogged
+ fun hasReceivedFrame() = hasImage
+ fun lastFrameTime() = lastFrameAt
+
+ // Only called during setup after releasing a portrait virtual display that failed to rotate.
+ fun landscapeBuffer(width: Int, height: Int) {
+  bufW = width
+  bufH = height
+  setRotation(0)
+  surfaceTexture?.setDefaultBufferSize(width, height)
+  view?.queueEvent { activePipeline = null }
+ }
  private val maxGap = java.util.concurrent.atomic.AtomicInteger()
  fun takeLongestFrameGapMs() = maxGap.getAndSet(0)
 
