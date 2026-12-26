@@ -23,16 +23,43 @@ object TouchFix {
     }
     private val dispatches = ThreadLocal.withInitial { Dispatch() }
 
+    private fun MotionEvent.isContact() =
+        isFromSource(InputDevice.SOURCE_CLASS_POINTER) &&
+            actionMasked in MotionEvent.ACTION_DOWN..MotionEvent.ACTION_POINTER_UP &&
+            actionMasked != MotionEvent.ACTION_OUTSIDE
+
+    // Android 已完成窗口坐标换算，此时原生队列和游戏的 dispatchTouchEvent 还没读取事件。
+    internal class WindowInput(loader: ClassLoader) : XC_MethodHook() {
+        private val rootType = Class.forName("android.view.ViewRootImpl", false, loader)
+        val stage = Class.forName("android.view.ViewRootImpl\$EarlyPostImeInputStage", false, loader)
+        val queued = Class.forName("android.view.ViewRootImpl\$QueuedInputEvent", false, loader)
+        private val owner = stage.declaredFields.first { it.type == rootType }.apply { isAccessible = true }
+        private val rootView = rootType.getDeclaredField("mView").apply { isAccessible = true }
+        private val input = queued.getDeclaredField("mEvent").apply { isAccessible = true }
+        private var available = true
+
+        override fun afterHookedMethod(param: MethodHookParam) {
+            if (!available || param.hasThrowable()) return
+            try {
+                val event = input.get(param.args[0]) as? MotionEvent ?: return
+                if (!event.isContact()) return
+                val config = StretchHooker.config ?: return
+                val root = rootView.get(owner.get(param.thisObject)) as? View ?: return
+                GameSurfaces.forWindow(root)?.mapBeforeDispatch(event, config)
+            } catch (e: Exception) {
+                available = false
+                XposedBridge.log("StretchBox: window input unavailable, using receiver mapping: $e")
+            }
+        }
+    }
+
     private val callback = object : XC_MethodHook() {
         override fun beforeHookedMethod(param: MethodHookParam) {
             val state = requireNotNull(dispatches.get())
             if (state.depth++ != 0) return
             val original = param.args.firstOrNull() as? MotionEvent ?: return
             try {
-                val action = original.actionMasked
-                if (!original.isFromSource(InputDevice.SOURCE_CLASS_POINTER) ||
-                    action !in MotionEvent.ACTION_DOWN..MotionEvent.ACTION_POINTER_UP ||
-                    action == MotionEvent.ACTION_OUTSIDE) return
+                if (!original.isContact()) return
                 val config = StretchHooker.config ?: return
                 if (!config.enabled || !config.touchFix) return
                 val target = GameSurfaces.forReceiver(param.thisObject) ?: return
@@ -62,6 +89,13 @@ object TouchFix {
     fun install(cl: ClassLoader) {
         if (installed) return
         installed = true
+        try {
+            val input = WindowInput(cl)
+            XposedHelpers.findAndHookMethod(input.stage, "processPointerEvent", input.queued, input)
+            XposedBridge.log("StretchBox: early window input installed")
+        } catch (t: Throwable) {
+            XposedBridge.log("StretchBox: window input unavailable (" + t.javaClass.simpleName + ")")
+        }
         // NativeActivity 在 View 分发之前就能消费事件。AOSP 在 sendInputEvent 内同步复制
         // MotionEvent，返回后可回收副本，未消费时 Java 路径仍从原始事件开始。
         try {
@@ -74,7 +108,7 @@ object TouchFix {
         } catch (t: Throwable) {
             XposedBridge.log("StretchBox: native input unavailable (" + t.javaClass.simpleName + ")")
         }
-        // 不在窗口命中测试前放大坐标，避免高清模式下右侧或底部的按下事件被丢弃。
+        // 非全屏、高清和定制系统的兼容路径。
         hookJava(View::class.java, "dispatchTouchEvent")
     }
 

@@ -22,8 +22,21 @@ internal class GameSurface(view: SurfaceView, queue: Any?) {
 
     // 原生队列、控件和 Activity 可能依次看到同一事件，它们的坐标原点不同。
     private val gestures = WeakHashMap<Any, Gesture>()
+    private val windowGesture = Gesture()
+
+    // 全屏等原点时在输入分发前校正。后续即使 Android 拆分了多指事件，也沿用同一手势。
+    fun mapBeforeDispatch(event: MotionEvent, config: ModuleConfig) {
+        val sv = view.get() ?: return
+        if (!config.enabled || !config.touchFix || !sv.visibleForInput()) return
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            windowGesture.begin(event)
+            windowGesture.mapping = TouchMapping.forSurface(sv, this, event, config, beforeDispatch = true)
+        }
+        if (windowGesture.matches(event)) windowGesture.mapping?.applyTo(event)
+    }
 
     fun map(receiver: Any, event: MotionEvent, config: ModuleConfig): MotionEvent? {
+        if (windowGesture.mapping != null && windowGesture.matches(event)) return null
         val sv = view.get() ?: return null
         if (!config.enabled || !config.touchFix || !sv.visibleForInput()) return null
         val gesture = gestures.getOrPut(receiver) {
@@ -39,17 +52,25 @@ internal class GameSurface(view: SurfaceView, queue: Any?) {
             )
             Gesture()
         }
-        if (event.actionMasked == MotionEvent.ACTION_DOWN || gesture.downTime != event.downTime) {
-            gesture.downTime = event.downTime
-            gesture.mapping = null
+        if (event.actionMasked == MotionEvent.ACTION_DOWN || !gesture.matches(event)) {
+            gesture.begin(event)
             gesture.mapping = TouchMapping.forSurface(sv, receiver, event, config)
         }
         return gesture.mapping?.transformEvent(event)
     }
 
     private class Gesture {
-        var downTime = Long.MIN_VALUE
+        private var downTime = Long.MIN_VALUE
+        private var device = -1
         var mapping: TouchMapping? = null
+
+        fun begin(event: MotionEvent) {
+            downTime = event.downTime
+            device = event.deviceId
+            mapping = null
+        }
+
+        fun matches(event: MotionEvent) = downTime == event.downTime && device == event.deviceId
     }
 }
 
@@ -60,6 +81,10 @@ internal fun SurfaceView.visibleForInput() =
 internal class TouchMapping private constructor(private val matrix: Matrix) {
     // 手势期间矩阵不变，避开每个触摸样本的一次 JNI 查询。
     private val identity = matrix.isIdentity
+
+    fun applyTo(event: MotionEvent) {
+        if (!identity) event.transform(matrix)
+    }
 
     fun transformEvent(event: MotionEvent): MotionEvent? {
         if (identity) return null
@@ -74,7 +99,10 @@ internal class TouchMapping private constructor(private val matrix: Matrix) {
     }
 
     companion object {
-        fun forSurface(sv: SurfaceView, receiver: Any, event: MotionEvent, config: ModuleConfig): TouchMapping? {
+        fun forSurface(
+            sv: SurfaceView, receiver: Any, event: MotionEvent, config: ModuleConfig,
+            beforeDispatch: Boolean = false,
+        ): TouchMapping? {
             val frame = sv.holder.surfaceFrame ?: return null
             val w = sv.width
             val h = sv.height
@@ -97,8 +125,16 @@ internal class TouchMapping private constructor(private val matrix: Matrix) {
             matrix.mapPoints(point)
             // 只在手势开始时检查边界。拖出画面后仍须发送 MOVE、UP 和 CANCEL。
             if (point[0] < 0f || point[0] >= w || point[1] < 0f || point[1] >= h) return null
-            return create(frame.width().toFloat() / w * config.touchScale,
-                frame.height().toFloat() / h, config.offX, config.offY, matrix)
+            val sx = frame.width().toFloat() / w * config.touchScale
+            val sy = frame.height().toFloat() / h
+            if (beforeDispatch) {
+                // 高清、留边和手动平移可能把按下点移出控件，等命中后再换算。
+                val root = sv.rootView
+                if (w != root.width || h != root.height || !matrix.isIdentity ||
+                    sx > 1f || sy > 1f || config.offX != 0f || config.offY != 0f ||
+                    (sx == 1f && sy == 1f)) return null
+            }
+            return create(sx, sy, config.offX, config.offY, matrix)
         }
 
         fun create(sx: Float, sy: Float, ox: Float, oy: Float, matrix: Matrix = Matrix()): TouchMapping {
@@ -147,6 +183,9 @@ internal object GameSurfaces {
     @Synchronized
     fun forHolder(holder: Any): GameSurface? =
         windows.values.firstOrNull { it.view.get()?.holder === holder }
+
+    @Synchronized
+    fun forWindow(root: View): GameSurface? = windows[root]
 
     @Synchronized
     fun forReceiver(receiver: Any): GameSurface? {

@@ -7,10 +7,70 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.util.ReflectionHelpers
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], manifest = Config.NONE)
 class TouchFixTest {
+    private fun Fixture.fullscreen(width: Int = 1440, height: Int = 1080) {
+        surface.rootView.layout(0, 0, 2400, 1080)
+        surface.layout(0, 0, 2400, 1080)
+        val offset = IntArray(2).also { surface.getLocationInWindow(it) }
+        surface.offsetLeftAndRight(-offset[0])
+        surface.offsetTopAndBottom(-offset[1])
+        surface.holder.surfaceFrame.set(0, 0, width, height)
+    }
+
+    private fun contact(action: Int, x: Float, y: Float, time: Long = 10) =
+        MotionEvent.obtain(time, time + 1, action, x, y, 0).apply { source = InputDevice.SOURCE_TOUCHSCREEN }
+
+    @Test
+    @Config(sdk = [34, 35], manifest = Config.NONE)
+    fun windowInputReachesGameBeforeDispatchAndSkipsNestedScaling() = with(fixture()) {
+        fullscreen()
+        val cfg = config()
+        StretchHooker.config = cfg
+        val hook = TouchFix.WindowInput(requireNotNull(javaClass.classLoader))
+        val stage = ReflectionHelpers.getField<Any>(surface.rootView.parent, "mFirstPostImeInputStage")
+        assertTrue(hook.stage.isInstance(stage))
+        val queued = ReflectionHelpers.callConstructor(hook.queued)
+        val param = de.robv.android.xposed.XC_MethodHook.MethodHookParam().apply {
+            thisObject = stage
+            args = arrayOf(queued)
+        }
+        val after = hook.javaClass.getDeclaredMethod("afterHookedMethod", param.javaClass).apply { isAccessible = true }
+        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP)) {
+            val event = contact(action, 2000f, 900f)
+            try {
+                ReflectionHelpers.setField(queued, "mEvent", event)
+                after.invoke(hook, param)
+                assertEquals(1200f, event.x, 0.001f)
+                assertEquals(900f, event.y, 0.001f)
+                for (receiver in listOf(queue, activity, surface)) assertNull(target.map(receiver, event, cfg))
+            } finally { event.recycle() }
+        }
+    }
+
+    @Test fun expandingAndInsetSurfacesKeepPhysicalHitTesting() = with(fixture()) {
+        val cfg = config()
+        val inset = contact(MotionEvent.ACTION_DOWN, origin[0] + 100f, origin[1] + 50f)
+        try {
+            target.mapBeforeDispatch(inset, cfg)
+            assertEquals(origin[0] + 100f, inset.x, 0.001f)
+            val mapped = requireNotNull(target.map(queue, inset, cfg))
+            try { assertEquals(75f, mapped.x, 0.001f) } finally { mapped.recycle() }
+        } finally { inset.recycle() }
+
+        fullscreen(2400, 1800)
+        val edge = contact(MotionEvent.ACTION_DOWN, 2399f, 1077f, 100)
+        try {
+            target.mapBeforeDispatch(edge, cfg)
+            assertEquals(1077f, edge.y, 0.001f)
+            val mapped = requireNotNull(target.map(surface, edge, cfg))
+            try { assertEquals(1795f, mapped.y, 0.001f) } finally { mapped.recycle() }
+        } finally { edge.recycle() }
+    }
+
     @Test fun preservesHistoryMultiplePointersAndLocalCoordinates() {
         val props = arrayOf(3, 7).map { id -> MotionEvent.PointerProperties().apply { this.id = id; toolType = MotionEvent.TOOL_TYPE_FINGER } }.toTypedArray()
         fun coords(x: Float, y: Float) = MotionEvent.PointerCoords().apply { this.x = x; this.y = y; pressure = 0.7f; size = 0.4f }
