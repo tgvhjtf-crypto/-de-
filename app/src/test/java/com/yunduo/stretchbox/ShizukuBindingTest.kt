@@ -1,10 +1,13 @@
 package com.yunduo.stretchbox
 
+import android.app.Notification
+import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.ServiceConnection
 import android.os.Binder
 import android.os.Looper
 import com.yunduo.stretchbox.shizuku.ServiceClient
+import com.yunduo.stretchbox.shizuku.ShellReminder
 import com.yunduo.stretchbox.service.AdbMain
 import com.yunduo.stretchbox.shizuku.ServiceClient.Phase
 import org.junit.After
@@ -52,11 +55,14 @@ class ShizukuBindingTest {
 
     private val name = ComponentName("example.test", "Service")
     private val main get() = shadowOf(Looper.getMainLooper())
+    private val notices get() = shadowOf(RuntimeEnvironment.getApplication().getSystemService(NotificationManager::class.java))
+    private fun notice() = notices.getNotification(ShellReminder.ID)
     private fun bind() = ServiceClient.bind(RuntimeEnvironment.getApplication())
 
     @Before fun start() {
         Sdk.granted = true
         Sdk.serverUid = 2000
+        notices.setNotificationsEnabled(true)
         ServiceClient.selectMode(0)
         ServiceClient.selectMode(1)
         Sdk.calls.clear()
@@ -104,6 +110,66 @@ class ShizukuBindingTest {
         main.idleFor(Duration.ofSeconds(20))
         assertEquals(2, Sdk.calls.size)
         assertNull(ServiceClient.service)
+    }
+
+    @Test fun onlyFinalFailureOffersShellAndSuccessfulRebindClearsIt() {
+        main.idleFor(Duration.ofSeconds(15))
+        assertNull(notice())
+        main.idleFor(Duration.ofSeconds(1))
+        val alert = requireNotNull(notice())
+        assertTrue(alert.extras.getString(Notification.EXTRA_TEXT).orEmpty().contains("Shell"))
+        val open = shadowOf(alert.contentIntent)
+        assertTrue(open.isActivity)
+        assertTrue(open.isImmutable)
+        assertEquals(ShellReminder.ACTION, open.savedIntent.action)
+        assertEquals(MainActivity::class.java.name, open.savedIntent.component?.className)
+        assertFalse(ServiceClient.usingShell)
+        assertFalse(ShellReminder.takeInAppPrompt())
+        bind()
+        Sdk.calls.last().onServiceConnected(name, Binder())
+        main.idle()
+        assertTrue(ServiceClient.readyFor(1))
+        assertNull(notice())
+        Sdk.calls.last().onServiceDisconnected(name)
+        main.idle()
+        assertNotNull(notice())
+        ServiceClient.selectMode(0)
+        assertNull(notice())
+    }
+
+    @Test fun dismissalSurvivesRetriesAndDirectAttemptDoesNotTriggerAnotherAlert() {
+        main.idleFor(Duration.ofSeconds(16))
+        assertNotNull(notice())
+        RuntimeEnvironment.getApplication().getSystemService(NotificationManager::class.java).cancel(ShellReminder.ID)
+        bind()
+        main.idleFor(Duration.ofSeconds(16))
+        assertNull(notice())
+        requestShell()
+        main.idleFor(Duration.ofSeconds(13))
+        assertNull(notice())
+    }
+
+    @Test fun disabledNotificationsOfferOneInAppPromptInstead() {
+        notices.setNotificationsEnabled(false)
+        main.idleFor(Duration.ofSeconds(16))
+        assertNull(notice())
+        assertTrue(ShellReminder.takeInAppPrompt())
+        assertFalse(ShellReminder.takeInAppPrompt())
+    }
+
+    @Test fun noReminderAfterPermissionLossAndNoStaleAlertOnShizukuDeath() {
+        main.idleFor(Duration.ofSeconds(8))
+        Sdk.granted = false
+        main.idleFor(Duration.ofSeconds(8))
+        assertNull(notice())
+        assertFalse(ShellReminder.takeInAppPrompt())
+        Sdk.granted = true
+        Sdk.serverUid = 0
+        bind()
+        main.idleFor(Duration.ofSeconds(16))
+        assertTrue(requireNotNull(notice()).extras.getString(Notification.EXTRA_TEXT).orEmpty().contains("ADB"))
+        ServiceClient.shizukuDied()
+        assertNull(notice())
     }
 
     private class ShellProcess : Process() {

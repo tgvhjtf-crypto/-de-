@@ -28,6 +28,7 @@ import com.yunduo.stretchbox.data.AppRepository
 import com.yunduo.stretchbox.data.DeviceInfo
 import com.yunduo.stretchbox.data.Settings
 import com.yunduo.stretchbox.shizuku.ServiceClient
+import com.yunduo.stretchbox.shizuku.ShellReminder
 import com.yunduo.stretchbox.shizuku.ShizukuState
 import com.yunduo.stretchbox.ui.MainScreen
 import com.yunduo.stretchbox.ui.theme.StretchTheme
@@ -53,8 +54,14 @@ class MainActivity : ComponentActivity() {
  private val apps = mutableStateListOf<AppInfo>()
  private var crashReport by mutableStateOf<String?>(null)
 
- /** 桌面快捷方式：记下要运行的模块，界面里弹出运行窗口 */
- private fun handleModuleIntent(i: android.content.Intent?) {
+ /** 通知和桌面快捷方式只能打开界面，启动操作仍需用户确认。 */
+ private fun handleLaunchIntent(i: Intent?) {
+  if (i?.action == ShellReminder.ACTION) {
+   i.action = null
+   if (settings.launchMode == 1 && !ServiceClient.readyFor(1) &&
+       ServiceClient.phase != ServiceClient.Phase.SHELL) offerShell = true
+   return
+  }
   if (i == null || i.action != com.yunduo.stretchbox.module.ModuleStore.ACTION_RUN) return
   val id = i.getStringExtra(com.yunduo.stretchbox.module.ModuleStore.EXTRA_ID).orEmpty()
   i.action = null
@@ -67,7 +74,7 @@ class MainActivity : ComponentActivity() {
  override fun onNewIntent(intent: android.content.Intent) {
   super.onNewIntent(intent)
   setIntent(intent)
-  handleModuleIntent(intent)
+  handleLaunchIntent(intent)
  }
  private var offerShell by mutableStateOf(false)
  private var openShell by mutableStateOf(false)
@@ -96,7 +103,7 @@ ServiceClient.selectMode(settings.launchMode)
 AppearanceStoreHolder.store = AppearanceStore(applicationContext)
 device = DeviceInfo.read(this)
 settings.syncOriginalSize(device)
-if (savedInstanceState == null) handleModuleIntent(intent)
+if (savedInstanceState == null) handleLaunchIntent(intent)
 if (settings.changelogSeen != device.appVersion && com.yunduo.stretchbox.data.Changelog.read(this).isNotBlank()) {
  settings.showChangelog = true
 }
@@ -118,7 +125,12 @@ if (android.os.Build.VERSION.SDK_INT >= 33 &&
 Shizuku.addBinderReceivedListenerSticky(binderListener)
 Shizuku.addBinderDeadListener(deadListener)
 Shizuku.addRequestPermissionResultListener(permListener)
-ServiceClient.onConnectionChanged = { runOnUiThread { shizuku.syncBound(); continuePendingLaunch() } }
+ServiceClient.onConnectionChanged = { runOnUiThread {
+ shizuku.syncBound()
+ if (shizuku.serviceBound || shizuku.phase == ServiceClient.Phase.SHELL) offerShell = false
+ else if (settings.launchMode == 1 && ShellReminder.takeInAppPrompt()) offerShell = true
+ continuePendingLaunch()
+} }
 
 setContent {
  val dark = when (settings.themeMode) {
@@ -206,8 +218,9 @@ setContent {
     onHelp = { settings.helpIndex = 0; settings.showHelp = true },
    )
   }
-  if (offerShell && settings.launchMode == 1 && !shizuku.serviceBound) {
-   val shellAvailable = shizuku.mode == "Shell (2000)" && shizuku.status == ServiceClient.Status.READY
+  if (offerShell && settings.launchMode == 1 && !shizuku.serviceBound &&
+      shizuku.status == ServiceClient.Status.READY && shizuku.phase != ServiceClient.Phase.SHELL) {
+   val shellAvailable = shizuku.mode == "Shell (2000)"
    AppDialog(
     onDismissRequest = { offerShell = false },
     title = { Text("虚拟屏服务未连接") },

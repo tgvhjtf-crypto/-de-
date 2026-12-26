@@ -51,8 +51,9 @@ class ServiceRouteTest {
             whenReady(cancelled)
             cancelWait(cancelled)
             val cls = Class.forName("com.yunduo.stretchbox.shizuku.ServiceClient\$ShizukuConnection")
-            fun callback() = cls.getDeclaredConstructor().apply { isAccessible = true }
-                .newInstance() as android.content.ServiceConnection
+            fun callback() = cls.getDeclaredConstructor(android.content.Context::class.java)
+                .apply { isAccessible = true }
+                .newInstance(org.robolectric.RuntimeEnvironment.getApplication()) as android.content.ServiceConnection
             val connection = ServiceClient::class.java.getDeclaredField("conn").apply { isAccessible = true }
             val old = callback()
             val fresh = callback()

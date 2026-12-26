@@ -53,7 +53,9 @@ class ShizukuState {
     version = ver
     mode = md
     try {
-     if (modeId == 1 && st == ServiceClient.Status.READY) ServiceClient.bind(app)
+     if (modeId == 1) {
+      if (st == ServiceClient.Status.READY) ServiceClient.bind(app) else ShellReminder.clear()
+     }
      if (modeId == 2 && startRoot && st == ServiceClient.Status.ROOT_READY &&
          !ServiceClient.readyFor(2)) ServiceClient.startRootService(app)
     } catch (e: Exception) {

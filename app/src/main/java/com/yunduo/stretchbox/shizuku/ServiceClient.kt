@@ -68,14 +68,25 @@ private set
   private set
  private fun publishPhase(value: Phase) {
   phase = value
+  if (value == Phase.CONNECTED || value == Phase.SHELL || value == Phase.IDLE) ShellReminder.clear()
   onConnectionChanged?.invoke()
  }
 
+ // 只在常规绑定已用尽重试、或已绑定的服务意外断开时提醒。Shell 自身失败不循环提示。
+ private fun bindingFailed(app: Context) {
+  if (requestedMode != 1 || readyFor(1) || shellAttempt != null) return
+  if (status() != Status.READY) {
+   publishPhase(Phase.IDLE)
+   return
+  }
+  ShellReminder.show(app, direct = runMode() == "Shell (2000)")
+  publishPhase(Phase.FAILED)
+ }
 
  // 每次绑定独立回调。超时重试后旧连接的断开通知不能再清除新服务。
  private var conn: ShizukuConnection? = null
  private val main by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
- private class ShizukuConnection : ServiceConnection {
+ private class ShizukuConnection(private val app: Context) : ServiceConnection {
   var earlyFailure: ((String) -> Unit)? = null
   override fun onServiceConnected(name: ComponentName, binder: IBinder) {
    main.post {
@@ -100,7 +111,7 @@ private set
    binding = false
    service = null
    AppLog.w("Svc", reason)
-   publishPhase(Phase.FAILED)
+   bindingFailed(app)
   }
 
   private fun disconnected(reason: String) {
@@ -123,6 +134,7 @@ private set
  }
 
  @Synchronized fun shizukuDied() {
+  ShellReminder.clear()
   if (conn == null && shellAttempt == null) return
   stopShell()
   conn = null
@@ -152,6 +164,7 @@ private set
  /** 切换时先清除未完成请求，防止旧模式的延迟回调启动另一款游戏。 */
  @Synchronized fun selectMode(mode: Int) {
   if (requestedMode == mode) return
+  ShellReminder.clear()
   if (shellAttempt != null) {
    stopShell()
    service = null
@@ -318,7 +331,7 @@ try { Shizuku.requestPermission(REQ_CODE) } catch (_: Throwable) {}
   val options = Shizuku.UserServiceArgs(ComponentName(app.packageName, StretchService::class.java.name))
    .daemon(false).processNameSuffix("stretch").version(SERVICE_VERSION)
   if (retry) options.tag("stretch-${android.os.Process.myPid()}-${++tagSeq}")
-  val connection = ShizukuConnection()
+  val connection = ShizukuConnection(app)
   binding = true
   args = options
   conn = connection
@@ -329,7 +342,7 @@ try { Shizuku.requestPermission(REQ_CODE) } catch (_: Throwable) {}
    AppLog.w("Svc", "Shizuku 已授权，虚拟屏服务绑定失败：$reason")
    unbindShizuku()
    if (!retry && status() == Status.READY) bindAttempt(app, retry = true)
-   else publishPhase(Phase.FAILED)
+   else bindingFailed(app)
   }
   connection.earlyFailure = ::failed
   try {
