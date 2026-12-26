@@ -112,6 +112,31 @@ jobs:
           name: StretchBox-apk-${{ env.BUILD_NUMBER }}
           path: StretchBox.apk
 
+      - name: Mirror CloudMind source to Gitee
+        if: >-
+          startsWith(github.ref, 'refs/tags/v') ||
+          (github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
+           (inputs.publish == true || contains(github.event.head_commit.message, '[release]')))
+        env:
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+          GITEE_REPO: ${{ secrets.GITEE_REPO }}
+        run: |
+          if [ -z "$GITEE_TOKEN" ] || [ -z "$GITEE_REPO" ]; then
+            echo "未配置 Gitee 凭据，跳过 AI 源码镜像"
+            exit 0
+          fi
+          OWNER="${GITEE_REPO%%/*}"
+          AUTH_B64=$(printf '%s:%s' "$OWNER" "$GITEE_TOKEN" | base64 -w 0)
+          rm -rf /tmp/gitee-cloudmind
+          git -c "http.extraHeader=Authorization: Basic ${AUTH_B64}" clone "https://gitee.com/${GITEE_REPO}.git" /tmp/gitee-cloudmind
+          mkdir -p /tmp/gitee-cloudmind/cloudmind
+          cp tools/cloudmind/CloudMind-0.2.0-source.zip /tmp/gitee-cloudmind/cloudmind/
+          cd /tmp/gitee-cloudmind
+          git config user.name "github-actions"
+          git config user.email "actions@users.noreply.github.com"
+          git add cloudmind/CloudMind-0.2.0-source.zip
+          git commit -m "mirror CloudMind 0.2.0 source" || { echo "AI 源码镜像没有变化"; exit 0; }
+          git -c "http.extraHeader=Authorization: Basic ${AUTH_B64}" push
       # 仅在推送 v* 标签、手动勾选 publish、或默认分支提交信息含 [release] 时创建正式 Release
       - name: Publish GitHub Release
         if: >-
