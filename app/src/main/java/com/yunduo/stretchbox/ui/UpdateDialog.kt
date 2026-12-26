@@ -1,5 +1,6 @@
 package com.yunduo.stretchbox.ui
 
+import com.yunduo.stretchbox.i18n.messageForUi
 import android.app.Activity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -7,10 +8,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import com.yunduo.stretchbox.ui.glass.AppDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import com.yunduo.stretchbox.i18n.LocalizedText as Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -54,7 +55,7 @@ fun UpdateDialog(settings: Settings, currentVersion: String, onDismiss: () -> Un
 
  val skip = {
   // 同一个版本只累计一次；累计跳过 3 个不同版本后立即强制更新。
-  if (hasNew && r != null && settings.lastSkippedVersion != r.latest) {
+  if (hasNew && settings.lastSkippedVersion != r.latest) {
    settings.updateSkips += 1
    settings.lastSkippedVersion = r.latest
    settings.save()
@@ -66,7 +67,7 @@ fun UpdateDialog(settings: Settings, currentVersion: String, onDismiss: () -> Un
   settings.showDownload = true
  }
 
- AlertDialog(
+ AppDialog(
   onDismissRequest = { if (!forced) skip() },
   properties = DialogProperties(dismissOnBackPress = !forced, dismissOnClickOutside = !forced),
   title = { Text(if (forced) "需要更新" else "检查更新") },
@@ -75,7 +76,7 @@ fun UpdateDialog(settings: Settings, currentVersion: String, onDismiss: () -> Un
     modifier = Modifier.verticalScroll(rememberScrollState()),
     verticalArrangement = Arrangement.spacedBy(10.dp),
    ) {
-    Text("当前版本：$currentVersion", style = MaterialTheme.typography.bodyMedium)
+    Text(messageForUi("当前版本：%s", currentVersion), style = MaterialTheme.typography.bodyMedium)
     when {
      r == null -> Row(
       verticalAlignment = Alignment.CenterVertically,
@@ -85,13 +86,13 @@ fun UpdateDialog(settings: Settings, currentVersion: String, onDismiss: () -> Un
       Text("正在检查…", style = MaterialTheme.typography.bodyMedium)
      }
      !r.ok -> Text(
-      "检查失败：${r.error}",
+      messageForUi("检查失败：%s", r.error),
       style = MaterialTheme.typography.bodyMedium,
       color = MaterialTheme.colorScheme.error,
      )
      r.hasNew -> {
       Text(
-       "发现新版本：${r.latest}",
+       messageForUi("发现新版本：%s", r.latest),
        style = MaterialTheme.typography.titleSmall,
        fontWeight = FontWeight.SemiBold,
       )
@@ -105,27 +106,27 @@ fun UpdateDialog(settings: Settings, currentVersion: String, onDismiss: () -> Un
       Text("请只从官方渠道下载安装。", style = MaterialTheme.typography.bodySmall)
       if (forced) {
        Text(
-        "你已累计跳过 $limit 个版本更新，请更新到最新版后再继续使用。",
+        messageForUi("你已累计跳过 %s 个版本更新，请更新到最新版后再继续使用。", limit),
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.error,
        )
       } else {
        val left = limit - settings.updateSkips
        Text(
-        "已跳过 ${settings.updateSkips} 个不同版本，再跳过 $left 个版本将强制更新。",
+        messageForUi("已跳过 %s 个不同版本，再跳过 %s 个版本将强制更新。", settings.updateSkips, left),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.primary,
        )
       }
      }
      else -> {
-      if (r != null && r.ok && !r.hasNew && (settings.updateSkips > 0 || settings.updateAvailable.isNotEmpty())) {
+      if (r.ok && !r.hasNew && (settings.updateSkips > 0 || settings.updateAvailable.isNotEmpty())) {
        settings.updateAvailable = ""
        settings.updateSkips = 0
        settings.lastSkippedVersion = ""
        settings.save()
       }
-      Text("已经是最新版本（线上最新：" + r.latest + "）。", style = MaterialTheme.typography.bodyMedium)
+      Text(messageForUi("已经是最新版本（线上最新：%s）。", r.latest), style = MaterialTheme.typography.bodyMedium)
      }
     }
    }

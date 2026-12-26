@@ -9,29 +9,19 @@ import de.robv.android.xposed.XC_MethodHook
 import de.robv.android.xposed.XC_MethodHook.MethodHookParam
 import de.robv.android.xposed.XposedBridge
 import de.robv.android.xposed.XposedHelpers
-import java.lang.ref.WeakReference
 
-/**
-* 在游戏进程里改画面缓冲区尺寸：
-*  1. SurfaceView 的 updateSurface / onSizeChanged / onWindowVisibilityChanged 执行之后，缓冲区不是目标尺寸就 setFixedSize(目标)。
-*  2. 游戏自己调用 SurfaceHolder.setFixedSize(...) 时，直接把参数换成目标尺寸（进游戏后画面变回正常，多半是游戏重设了尺寸）。
-*  3. 游戏调用 setSizeFromLayout()（恢复成控件尺寸）后，立刻再改回目标尺寸。
-*  4. 可选（实验）：让游戏读到的屏幕尺寸也是目标尺寸，避免游戏按真实屏幕尺寸重设渲染分辨率。
-* 用 ThreadLocal 防止我们自己的 setFixedSize 引发重入。
-*/
+/** 每次游戏进程启动读取一次配置。只在可见、已创建的画面上异步调整缓冲区。 */
 object StretchHooker {
  @Volatile var config: ModuleConfig? = null
- @Volatile private var lastVw = 0
- @Volatile private var lastVh = 0
- @Volatile private var lastTick = 0L
- @Volatile private var lastSv: WeakReference<SurfaceView>? = null
  private val applying = ThreadLocal<Boolean>()
+ private val tracked = java.util.WeakHashMap<SurfaceView, SurfaceWatch>()
+ private var inputLoader: ClassLoader? = null
  private val hookedHolders = HashSet<Class<*>>()
 
  private val surfaceHook = object : XC_MethodHook() {
   override fun afterHookedMethod(param: MethodHookParam) {
    try {
-    (param.thisObject as? SurfaceView)?.let { apply(it) }
+    (param.thisObject as? SurfaceView)?.let { watch(it) }
    } catch (t: Throwable) {
     XposedBridge.log(t)
    }
@@ -45,16 +35,13 @@ object StretchHooker {
     if (applying.get() == true) return
     val c = config ?: return
     if (!c.enabled) return
-    val vw = lastVw
-    val vh = lastVh
-    if (vw <= 0 || vh <= 0) return
-    val t = c.targetSize(vw, vh)
+    val size = GameSurfaces.forHolder(param.thisObject)?.size ?: return
+    val t = c.targetSize(size.width, size.height)
     val rw = param.args[0] as Int
     val rh = param.args[1] as Int
     if (rw == t[0] && rh == t[1]) return
     param.args[0] = t[0]
     param.args[1] = t[1]
-    XposedBridge.log("StretchBox: game setFixedSize " + rw + "x" + rh + " -> " + t[0] + "x" + t[1])
    } catch (t: Throwable) {
     XposedBridge.log(t)
    }
@@ -65,7 +52,8 @@ object StretchHooker {
  private val holderResetHook = object : XC_MethodHook() {
   override fun afterHookedMethod(param: MethodHookParam) {
    try {
-    lastSv?.get()?.let { apply(it) }
+    val sv = GameSurfaces.forHolder(param.thisObject)?.view?.get() ?: return
+    sv.handler?.post { watch(sv) }
    } catch (t: Throwable) {
     XposedBridge.log(t)
    }
@@ -97,7 +85,8 @@ object StretchHooker {
 
  fun install(cl: ClassLoader, cfg: ModuleConfig) {
   config = cfg
-  if (cfg.touchFix) TouchFix.install(cl)
+  // 延迟到主画面可用再安装输入回调，避免在启动页干扰输入。
+  if (cfg.touchFix) inputLoader = cl
   val int = Int::class.javaPrimitiveType!!
   var n = 0
   n += hookOne(cl, "updateSurface")
@@ -165,50 +154,99 @@ object StretchHooker {
   }
  }
 
- private fun apply(sv: SurfaceView) {
-  if (applying.get() == true) return
-  tick()
-  val c = config ?: return
-  if (!c.enabled) return
-  val w = sv.width
-  val h = sv.height
-  if (w <= 0 || h <= 0) return
-  val holder = sv.holder ?: return
-  lastVw = w
-  lastVh = h
-  lastSv = WeakReference(sv)
-  hookHolder(holder)
-  val t = c.targetSize(w, h)
-  updateMapping(w, h, c)
-  val f = holder.surfaceFrame
-  if (f != null && f.width() == t[0] && f.height() == t[1]) return
-  applying.set(true)
-  try {
-   holder.setFixedSize(t[0], t[1])
-   XposedBridge.log("StretchBox: buffer " + t[0] + "x" + t[1] + " (view " + w + "x" + h + ", was " + (f?.width() ?: -1) + "x" + (f?.height() ?: -1) + ")")
-  } finally {
-   applying.set(false)
-  }
- }
-
- /** 每秒最多重读一次配置（由画面变化和触摸事件驱动） */
- fun tick() {
-  val now = SystemClock.uptimeMillis()
-  if (now - lastTick < 1000) return
-  lastTick = now
-  val c = ModuleConfig.load()
-  config = c
-  if (lastVw > 0 && lastVh > 0) updateMapping(lastVw, lastVh, c)
- }
-
- private fun updateMapping(vw: Int, vh: Int, c: ModuleConfig) {
-  if (!c.touchFix) {
-   TouchFix.setMapping(1f, 1f, 0f, 0f)
+ private fun watch(sv: SurfaceView) {
+  if (applying.get() == true || !sv.isAttachedToWindow) return
+  val handler = sv.handler ?: return
+  if (handler.looper !== android.os.Looper.myLooper()) {
+   handler.post { watch(sv) }
    return
   }
-  val t = c.targetSize(vw, vh)
-  val sx = t[0].toFloat() / vw * c.touchScale
-  val sy = t[1].toFloat() / vh
-  TouchFix.setMapping(sx, sy, c.offX, c.offY)
+  val observer = synchronized(tracked) {
+   tracked.getOrPut(sv) {
+    SurfaceWatch(sv).also { sv.holder.addCallback(it) }
+   }
+  }
+  observer.schedule()
+ }
+
+ // 不能在 updateSurface / surfaceChanged 的调用栈中改尺寸或安装输入回调。
+ private class SurfaceWatch(view: SurfaceView) : SurfaceHolder.Callback, Runnable {
+  private val ref = java.lang.ref.WeakReference(view)
+  private val retry = ResizeBudget()
+  private var pending = false
+  private var ready = false
+
+  override fun surfaceCreated(holder: SurfaceHolder) = schedule()
+  override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = schedule()
+  override fun surfaceDestroyed(holder: SurfaceHolder) {
+   ref.get()?.let {
+    it.handler?.removeCallbacks(this)
+    GameSurfaces.release(it)
+   }
+   pending = false
+   ready = false
+   retry.reset()
+  }
+
+  fun schedule() {
+   val sv = ref.get() ?: return
+   if (pending || !sv.visibleForInput()) return
+   pending = sv.handler?.postDelayed(this, if (ready) 32L else 240L) == true
+  }
+
+  override fun run() {
+   pending = false
+   try {
+    val sv = ref.get() ?: return
+    val c = config ?: return
+    val holder = sv.holder
+    val frame = holder.surfaceFrame ?: return
+    if (!c.enabled || !sv.isAttachedToWindow || !sv.visibleForInput() ||
+        !holder.surface.isValid || frame.isEmpty) return
+    GameSurfaces.select(sv) {
+     if (c.touchFix) {
+      inputLoader?.let { TouchFix.install(it) }
+      TouchFix.bind(sv)
+     } else null
+    } ?: return
+    ready = true
+    hookHolder(holder)
+    val t = c.targetSize(sv.width, sv.height)
+    if (frame.width() == t[0] && frame.height() == t[1]) return
+    val wait = retry.delay(SystemClock.uptimeMillis())
+    if (wait < 0) return
+    if (wait > 0) {
+     pending = sv.handler?.postDelayed(this, wait) == true
+     return
+    }
+    applying.set(true)
+    try {
+     XposedBridge.log("StretchBox: buffer " + frame.width() + "x" + frame.height() +
+         " -> " + t[0] + "x" + t[1])
+     holder.setFixedSize(t[0], t[1])
+    } finally {
+     applying.remove()
+    }
+    schedule()
+   } catch (t: Throwable) { XposedBridge.log(t) }
+  }
+ }
+}
+
+/** 同一轮最多发三次请求。给渲染器留出响应时间，持续冲突时停止主动重试。 */
+internal class ResizeBudget {
+ private var count = 0
+ private var last = 0L
+ fun reset() { count = 0 }
+ fun delay(now: Long): Long {
+  if (now - last >= 2000) reset()
+  if (count >= 3) return -1
+  if (count > 0) {
+   val remaining = (120L * count) - (now - last)
+   if (remaining > 0) return remaining
+  }
+  count++
+  last = now
+  return 0
  }
 }

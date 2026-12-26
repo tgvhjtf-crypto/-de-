@@ -1,5 +1,7 @@
 package com.yunduo.stretchbox.ui.screens
 
+import com.yunduo.stretchbox.i18n.messageForUi
+import com.yunduo.stretchbox.ui.components.AstraMark
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,11 +13,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import com.yunduo.stretchbox.ui.glass.barInset
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import com.yunduo.stretchbox.i18n.LocalizedText as Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import com.yunduo.stretchbox.data.AppInfo
 import com.yunduo.stretchbox.data.DeviceInfo
 import com.yunduo.stretchbox.data.Settings
+import com.yunduo.stretchbox.data.ResBoost
 import com.yunduo.stretchbox.data.refreshRateLabel
 import com.yunduo.stretchbox.shizuku.ServiceClient
 import com.yunduo.stretchbox.shizuku.ShizukuState
@@ -65,7 +69,7 @@ fun HomeScreen(
 
  AdaptiveColumn(
  modifier = modifier
-  .verticalScroll(rememberScrollState())
+  .verticalScroll(rememberScrollState()).barInset()
   .padding(horizontal = 16.dp, vertical = 8.dp),
 ) {
 // ---- 状态卡 + 两个数据卡（对应 KernelSU 首页顶部） ----
@@ -81,10 +85,25 @@ val style = if (settings.lspMode) {
  )
 } else when (shizuku.status) {
  ServiceClient.Status.READY -> StatusStyle(
-  icon = Icons.Filled.CheckCircle,
-  title = "工作中",
+  icon = if (shizuku.serviceBound) Icons.Filled.CheckCircle else Icons.Filled.Warning,
+  title = if (shizuku.serviceBound) "工作中" else "未就绪",
   subtitle = buildString {
-   append(if (ServiceClient.adbMode) "内置 ADB" else "Shizuku")
+   if (!shizuku.serviceBound && settings.launchMode == 1) {
+    val message = when (shizuku.phase) {
+     ServiceClient.Phase.BINDING -> "Shizuku 已授权，正在连接虚拟屏"
+     ServiceClient.Phase.RETRYING -> "正在重新连接虚拟屏（2/2）"
+     ServiceClient.Phase.SHELL -> "正在通过 Shell 直连虚拟屏"
+     ServiceClient.Phase.FAILED -> "虚拟屏未连接，点此选择连接方式"
+     else -> "正在检查服务"
+    }
+    append(com.yunduo.stretchbox.i18n.AppLanguage.text(message))
+    return@buildString
+   }
+   append(when {
+    ServiceClient.usingShell -> com.yunduo.stretchbox.i18n.AppLanguage.text("Shell 直连")
+    ServiceClient.adbMode -> com.yunduo.stretchbox.i18n.AppLanguage.text("内置 ADB")
+    else -> "Shizuku"
+   })
    if (shizuku.version > 0) append(" v${shizuku.version}")
    shizuku.mode?.let { append(" · $it") }
   },
@@ -101,21 +120,33 @@ val style = if (settings.lspMode) {
  ServiceClient.Status.ROOT_READY -> StatusStyle(
   icon = Icons.Filled.CheckCircle,
   title = "Root 可用",
-  subtitle = "点击通过 root 启动服务",
+  subtitle = when {
+   settings.rootDirect -> "Root 直改比例"
+   shizuku.serviceBound -> "Root 虚拟屏已连接"
+   ServiceClient.rootStarting -> "正在通过 Root 启动服务…"
+   else -> "点击通过 root 启动服务"
+  },
   container = colors.primaryContainer,
   content = colors.onPrimaryContainer,
  )
  ServiceClient.Status.SHIZUKU_NOT_RUNNING -> StatusStyle(
   icon = Icons.Filled.Warning,
   title = "未运行",
-  subtitle = "请先在 Shizuku 中启动，点击此处使用 Root，或在“设置”页使用内置无线 ADB",
+  subtitle = when (settings.launchMode) {
+   0 -> "内置 ADB 未连接，点此重连。已配对可直接连接并启动"
+   2 -> "请检查 Root 授权后重试"
+   else -> "请先连接并授权 Shizuku，或使用 root"
+  },
   container = colors.errorContainer,
   content = colors.onErrorContainer,
  )
 }
 val w = settings.widthText.toIntOrNull()
 val h = settings.heightText.toIntOrNull()
-val resText = if (w != null && h != null) "${w}×${h}" else "—"
+val resText = if (w != null && h != null) {
+ val actual = ResBoost.apply(w, h, device.densityDpi, settings.resScale)
+ "${actual.w}×${actual.h}"
+} else "—"
 
 Row(
  modifier = Modifier
@@ -148,7 +179,7 @@ Row(
     .fillMaxWidth(),
   )
   StatCard(
-   label = "虚拟屏帧率",
+   label = "目标刷新率",
    value = refreshRateLabel(settings.refreshHz),
    modifier = Modifier
     .weight(1f)
@@ -172,6 +203,7 @@ AppCard(onClick = { showPicker = true }) {
    Column(Modifier.weight(1f)) {
     Text(
      text = selectedApp.label,
+     translate = false,
      style = MaterialTheme.typography.titleMedium,
      maxLines = 1,
      overflow = TextOverflow.Ellipsis,
@@ -194,6 +226,18 @@ AppCard(onClick = { showPicker = true }) {
  }
 }
 
+if (settings.panelEnabled) {
+ val entry = when {
+  settings.originalRatio && settings.launchMode == 3 -> "原比例滤镜需切换到虚拟屏启动。"
+  settings.lspMode || settings.launchMode == 3 -> "LSP 直启不支持面板，切换到虚拟屏启动后可用。"
+  settings.launchMode == 2 && settings.rootDirect -> "要使用游戏面板，请在「画面」关闭 Root 直改比例。"
+  settings.panelHandle -> "游戏面板 · 三击音量键或点屏幕右侧把手"
+  else -> "游戏面板 · 三击音量键打开或收起"
+ }
+ Text(entry, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
+  modifier = Modifier.padding(horizontal = 8.dp))
+}
+
 // ---- 设备信息（对应 KernelSU 首页下方的信息卡） ----
 AppCard {
  Spacer(Modifier.height(4.dp))
@@ -203,10 +247,12 @@ AppCard {
  InfoRow("系统版本", device.androidVersion)
  InfoRow(
   "屏幕",
-  "${device.screenLong}×${device.screenShort} · ${device.densityDpi} dpi · 最高 ${device.maxRefreshRate.roundToInt()} Hz",
+  messageForUi("%s×%s · %s dpi · 最高 %s Hz", device.screenLong, device.screenShort, device.densityDpi, device.maxRefreshRate.roundToInt()),
  )
  Spacer(Modifier.height(4.dp))
 }
+
+AstraMark(Modifier.padding(vertical = 8.dp), compact = true)
 
 // 给悬浮的“启动”按钮留出空间
 Spacer(Modifier.height(80.dp))

@@ -37,14 +37,14 @@ class ModuleConfig(
  }
 
  companion object {
-  private fun clampScale(v: Float): Float = if (v > 0.2f && v <= 3.0f) v else 1.0f
+  private fun clampScale(v: Float): Float = if (v >= 0.2f && v <= 3.0f) v else 1.0f
 
   fun load(): ModuleConfig {
    return try {
     val p = XSharedPreferences(LspKeys.MODULE_PKG, LspKeys.PREFS)
     p.reload()
     ModuleConfig(
-     enabled = p.getBoolean(LspKeys.KEY_ENABLED, true),
+     enabled = p.getBoolean(LspKeys.KEY_ENABLED, false),
      mode = p.getInt(LspKeys.KEY_MODE, 0),
      ratio = p.getFloat(LspKeys.KEY_RATIO, 4f / 3f).coerceIn(1f, 3f),
      customW = max(2, p.getInt(LspKeys.KEY_CUSTOM_W, 1440)),
@@ -56,7 +56,7 @@ class ModuleConfig(
      fakeDisplay = p.getBoolean(LspKeys.KEY_FAKE, false),
     )
    } catch (_: Throwable) {
-    ModuleConfig(true, 0, 4f / 3f, 1440, 1080, true, 0f, 0f, 1f, false)
+    ModuleConfig(false, 0, 4f / 3f, 1440, 1080, false, 0f, 0f, 1f, false)
    }
   }
  }

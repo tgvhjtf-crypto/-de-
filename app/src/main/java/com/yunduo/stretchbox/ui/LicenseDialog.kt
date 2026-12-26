@@ -5,11 +5,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import com.yunduo.stretchbox.ui.glass.AppDialog
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import com.yunduo.stretchbox.i18n.LocalizedText as Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import com.yunduo.stretchbox.data.LicenseEntry
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -19,7 +22,7 @@ import com.yunduo.stretchbox.data.Licenses
 /** 开源许可：列出用到 / 参考的开源项目及完整许可声明 */
 @Composable
 fun LicenseDialog(onDismiss: () -> Unit) {
- AlertDialog(
+ AppDialog(
   onDismissRequest = onDismiss,
   title = { Text("开源许可") },
   text = {
@@ -32,7 +35,14 @@ fun LicenseDialog(onDismiss: () -> Unit) {
      style = MaterialTheme.typography.bodyMedium,
      color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-    Licenses.ALL.forEach { e ->
+    val assets = LocalContext.current.assets
+    val entries = remember(assets) {
+     Licenses.ALL + LicenseEntry(
+      "Inter · Astra UI", "SIL OFL 1.1", "https://github.com/rsms/inter",
+      assets.open("licenses/Inter-OFL.txt").bufferedReader().use { it.readText() },
+     )
+    }
+    entries.forEach { e ->
      Column {
       Text(e.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
       Text(

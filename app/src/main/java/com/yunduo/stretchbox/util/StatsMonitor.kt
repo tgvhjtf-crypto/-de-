@@ -1,12 +1,11 @@
 package com.yunduo.stretchbox.util
 
 import android.app.Notification
+import com.yunduo.stretchbox.i18n.AppLanguage
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
 import android.os.BatteryManager
 import com.yunduo.stretchbox.shizuku.ServiceClient
 import kotlin.concurrent.thread
@@ -18,11 +17,17 @@ import kotlin.math.abs
 *  - CPU：通过 Shizuku(shell) 读 /proc/stat 计算
 *  - GPU：通过 Shizuku(shell) 尝试读取常见 GPU 节点（高通 kgsl / Mali 等），机型不支持则显示 --
 */
-class StatsMonitor(context: Context, private val fps: () -> Int) {
+class StatsMonitor(context: Context, private val battery: GameBattery, private val fps: () -> Int?) {
 
  private val ctx = context.applicationContext
  private val nm = ctx.getSystemService(NotificationManager::class.java)
  @Volatile private var running = false
+
+ private val open by lazy {
+  ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)?.let {
+   PendingIntent.getActivity(ctx, 0, it, PendingIntent.FLAG_IMMUTABLE)
+  }
+ }
 
  private var lastTotal = 0L
  private var lastIdle = 0L
@@ -33,17 +38,14 @@ class StatsMonitor(context: Context, private val fps: () -> Int) {
   if (running) return
   running = true
   nm.createNotificationChannel(
-   NotificationChannel(CHANNEL, "性能监控", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) }
+   NotificationChannel(CHANNEL, AppLanguage.text("性能监控"), NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) }
   )
   thread(name = "StatsMonitor", isDaemon = true) {
+   android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
    while (running) {
-    try {
-     post()
-     Thread.sleep(1000)
-    } catch (_: InterruptedException) {
-     break
-    } catch (_: Throwable) {
-    }
+    try { post() } catch (_: Exception) { /* 某些系统限制通知或硬件信息 */ }
+    // 读取失败也必须等待，避免无权限时变成忙循环。
+    try { Thread.sleep(1000) } catch (_: InterruptedException) { break }
    }
   }
  }
@@ -54,13 +56,13 @@ class StatsMonitor(context: Context, private val fps: () -> Int) {
  }
 
  private fun post() {
-  val bat = ctx.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-  val vRaw = (bat?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0) ?: 0).toDouble()
-  val volt = if (vRaw > 100) vRaw / 1000.0 else vRaw          // mV -> V
-  val temp = (bat?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0) / 10.0
+  val bat = battery.current()
+  val volt = bat.volts
+  val temp = bat.temperature
 
   var cur = ctx.getSystemService(BatteryManager::class.java)
    .getLongProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW).toDouble()
+  if (cur == Long.MIN_VALUE.toDouble()) cur = 0.0
   if (abs(cur) >= 20000) cur /= 1000.0                         // µA -> mA（各厂商单位不一）
   val watt = if (cur == 0.0 || volt == 0.0) null else abs(cur) / 1000.0 * volt
 
@@ -70,12 +72,9 @@ class StatsMonitor(context: Context, private val fps: () -> Int) {
   val wText = watt?.let { "%.1f W".format(it) } ?: "--"
   val cText = cpu?.let { "$it%" } ?: "--"
   val gText = gpu?.let { "$it%" } ?: "--"
-  val line1 = "帧率 ${fps()} FPS　功率 $wText"
-  val line2 = "CPU $cText　GPU $gText　电池 ${"%.1f".format(temp)}℃"
+  val line1 = "${fps() ?: "—"} FPS  ·  $wText"
+  val line2 = "CPU $cText　GPU $gText　${AppLanguage.text("电池")} ${"%.1f".format(temp)}℃"
 
-  val open = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)?.let {
-   PendingIntent.getActivity(ctx, 0, it, PendingIntent.FLAG_IMMUTABLE)
-  }
   val n = Notification.Builder(ctx, CHANNEL)
    .setSmallIcon(android.R.drawable.ic_menu_info_details)
    .setContentTitle(line1)

@@ -15,6 +15,9 @@ import com.yunduo.stretchbox.util.AppLog
 * 只接受 shell(2000) 或 root(0) 的调用。
 */
 class BinderProvider : ContentProvider() {
+ // 无业务接口，仅供已接受的服务确认本应用进程是否还在。
+ private val lifetime = Binder()
+
  override fun onCreate(): Boolean = true
 
  override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
@@ -25,10 +28,14 @@ class BinderProvider : ContentProvider() {
    return null
   }
   val binder = extras?.getBinder("binder") ?: return null
-          val version = extras.getInt("version", -1)
-          val root = extras.getBoolean("root", false)
-          val ok = ServiceClient.onServiceBinder(binder, version, root)
-  return Bundle().apply { putBoolean("ok", ok) }
+  val version = extras.getInt("version", -1)
+  val root = uid == 0
+  if (extras.getBoolean("root", false) != root) return null
+  val ok = ServiceClient.onServiceBinder(binder, version, root, extras.getString("shellAttempt"))
+  return Bundle().apply {
+   putBoolean("ok", ok)
+   if (ok) putBinder("client", lifetime)
+  }
  }
 
  override fun query(uri: Uri, projection: Array<String>?, selection: String?, selectionArgs: Array<String>?, sortOrder: String?): Cursor? = null

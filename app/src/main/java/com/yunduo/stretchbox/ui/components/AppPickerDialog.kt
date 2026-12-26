@@ -14,11 +14,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material3.AlertDialog
+import com.yunduo.stretchbox.ui.glass.AppDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
+import com.yunduo.stretchbox.i18n.LocalizedText as Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -46,7 +46,7 @@ if (query.isBlank()) apps
 else apps.filter { it.label.contains(query, ignoreCase = true) || it.pkg.contains(query, ignoreCase = true) }
  }
 
- AlertDialog(
+ AppDialog(
 onDismissRequest = onDismiss,
 title = { Text("选择游戏") },
 text = {
@@ -74,6 +74,7 @@ text = {
      Column(Modifier.weight(1f)) {
       Text(
        text = app.label,
+       translate = false,
        style = MaterialTheme.typography.bodyLarge,
        maxLines = 1,
        overflow = TextOverflow.Ellipsis,
@@ -89,7 +90,7 @@ text = {
      if (app.pkg == selected) {
       Icon(
        imageVector = Icons.Filled.CheckCircle,
-       contentDescription = "已选择",
+       contentDescription = com.yunduo.stretchbox.i18n.AppLanguage.text("已选择"),
        tint = MaterialTheme.colorScheme.primary,
       )
      }

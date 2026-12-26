@@ -15,14 +15,24 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.style.TextOverflow
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.yunduo.stretchbox.ui.glass.LiquidBottomTabs
+import com.yunduo.stretchbox.ui.glass.LiquidBottomTab
+import com.yunduo.stretchbox.ui.glass.LocalBarInset
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -35,7 +45,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
+import com.yunduo.stretchbox.i18n.LocalizedText as Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -64,10 +74,6 @@ import com.yunduo.stretchbox.ui.appearance.AppearanceSettingsScreen
 import com.yunduo.stretchbox.ui.appearance.AppearanceStoreHolder
 import com.yunduo.stretchbox.ui.appearance.CrosshairStudioScreen
 import com.yunduo.stretchbox.ui.appearance.GlobalAppearanceBackground
-import com.yunduo.stretchbox.ui.glass.LocalGlassBackdrop
-import com.yunduo.stretchbox.ui.glass.glassBackdropLayer
-import com.yunduo.stretchbox.ui.glass.glassChrome
-import com.yunduo.stretchbox.ui.glass.rememberGlassBackdrop
 import com.yunduo.stretchbox.ui.screens.AdvancedScreen
 import com.yunduo.stretchbox.ui.screens.DisplayScreen
 import com.yunduo.stretchbox.ui.screens.HomeScreen
@@ -75,27 +81,27 @@ import com.yunduo.stretchbox.ui.screens.FiltersScreen
 import com.yunduo.stretchbox.ui.screens.ToolsScreen
 
 /**
- * 底部 4 个入口：首页 / 画面 / 滤镜 / 设置。
+ * 底部四类：首页 / 画面 / 准星 / 设置。
  * 图标各不相同（原来「画面」和「设置」共用齿轮，容易点错）。
  */
 private class TabItem(
     val label: String,
-    val hint: String,
     val icon: ImageVector? = null,
     val iconRes: Int = 0,
 )
 
 private val TABS = listOf(
-    TabItem("首页", "状态 · 选游戏 · 启动", Icons.Filled.Home),
-    TabItem("画面", "比例 · 分辨率 · 帧率 · 渲染", iconRes = R.drawable.ic_tune),
-    TabItem("滤镜", "色彩预设 · 锐化 · 按游戏保存", Icons.Filled.Star),
-    TabItem("设置", "更新 · 启动 · 显示 · 工具 · 外观", Icons.Filled.Settings),
+    TabItem("首页", Icons.Filled.Home),
+    TabItem("画面", iconRes = R.drawable.ic_tune),
+    TabItem("准星", iconRes = R.drawable.ic_crosshair),
+    TabItem("设置", Icons.Filled.Settings),
 )
 
 /** 工具与监控是二级页，从「设置 → 工具」进入；编号比 Tab 大，用来决定切换动画方向 */
 private const val PAGE_TOOLS = 20
 private const val PAGE_APPEARANCE = 21
-private const val PAGE_CROSSHAIR = 22
+private const val PAGE_FILTERS = 23
+private const val PAGE_HELP = 24
 
 /** 有新版本时，设置入口右上角显示红点（仿 KernelSU） */
 @Composable
@@ -130,66 +136,56 @@ fun MainScreen(
     onStart: () -> Unit,
     onCopy: (String) -> Unit,
     onSwitchMode: () -> Unit = {},
+    onAdbConnected: () -> Unit = {},
 ) {
     var page by rememberSaveable { mutableStateOf(0) }
-    val wide = LocalConfiguration.current.screenWidthDp >= 600
+    val floating = settings.liquidGlass && android.os.Build.VERSION.SDK_INT >= 33
+    val wide = !floating && LocalConfiguration.current.screenWidthDp >= 600
     val inSub = page >= PAGE_TOOLS
-    val tabIndex = if (inSub) TABS.lastIndex else page.coerceIn(0, TABS.lastIndex)
+    val tabIndex = when {
+        page == PAGE_FILTERS -> 1
+        inSub -> TABS.lastIndex
+        else -> page.coerceIn(0, TABS.lastIndex)
+    }
     val hasUpdate = settings.updateAvailable.isNotEmpty() || settings.updateSkips > 0
     val title = when (page) {
         PAGE_APPEARANCE -> "外观与全局背景"
-        PAGE_CROSSHAIR -> "自定义准星"
+        PAGE_FILTERS -> "画面滤镜"
+        PAGE_HELP -> "帮助与关于"
         else -> if (inSub) "工具与监控" else TABS[tabIndex].label
     }
-    val hint = when (page) {
-        PAGE_APPEARANCE -> "背景图 · 沉浸透明 · 颜色提取"
-        PAGE_CROSSHAIR -> "在容器中覆盖显示准星图片"
-        else -> if (inSub) "监控概览 · 工具箱 · 备忘" else TABS[tabIndex].hint
-    }
-
     // 返回键：二级页回上级，其它 Tab 回首页
     BackHandler(enabled = page != 0) {
         page = when (page) {
-            PAGE_CROSSHAIR -> PAGE_APPEARANCE
+            PAGE_FILTERS -> 1
             PAGE_APPEARANCE -> TABS.lastIndex
             else -> if (inSub) TABS.lastIndex else 0
         }
     }
 
-    var appearanceConfig by remember {
-        mutableStateOf(AppearanceStoreHolder.store?.loadAppearance() ?: AppearanceConfig())
+    val context = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    val profile = settings.pkg.takeIf { settings.perGame }
+    val appearance = androidx.compose.runtime.remember(context, profile) {
+        AppearanceStoreHolder.store?.takeIf { it.profile == profile }
+            ?: com.yunduo.stretchbox.ui.appearance.AppearanceStore(context, profile)
     }
-    val glassEnabled = settings.liquidGlass
-    val glassBackdrop = if (glassEnabled) rememberGlassBackdrop() else null
+    androidx.compose.runtime.SideEffect { AppearanceStoreHolder.store = appearance }
+    val appearanceConfig = appearance.current
+    val backdrop = if (floating && android.os.Build.VERSION.SDK_INT >= 33) rememberLayerBackdrop() else null
 
-    GlobalAppearanceBackground(config = appearanceConfig) {
-    CompositionLocalProvider(LocalGlassBackdrop provides glassBackdrop) {
     Scaffold(
-        containerColor = Color.Transparent,
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                modifier = if (glassBackdrop != null) Modifier.glassChrome(
-                    backdrop = glassBackdrop,
-                    shape = RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp),
-                    tint = MaterialTheme.colorScheme.surface.copy(alpha = 0.5f),
-                    blurDp = 20f,
-                ) else Modifier,
                 title = {
-                    Column {
-                        Text(title, fontWeight = FontWeight.SemiBold)
-                        Text(
-                            hint,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                    Text(title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 },
                 navigationIcon = {
                     if (inSub) {
                         IconButton(onClick = {
-                            page = if (page == PAGE_CROSSHAIR) PAGE_APPEARANCE else TABS.lastIndex
+                            page = if (page == PAGE_FILTERS) 1 else TABS.lastIndex
                         }) {
-                            Icon(Icons.Filled.ArrowBack, contentDescription = "返回")
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = com.yunduo.stretchbox.i18n.AppLanguage.text("返回"))
                         }
                     }
                 },
@@ -197,7 +193,7 @@ fun MainScreen(
                     if (page == 0) {
                         TextButton(onClick = onSwitchMode) { Text("切换方式") }
                         IconButton(onClick = onRefresh) {
-                            Icon(Icons.Filled.Refresh, contentDescription = "重新检测")
+                            Icon(Icons.Filled.Refresh, contentDescription = com.yunduo.stretchbox.i18n.AppLanguage.text("重新检测"))
                         }
                     }
                 },
@@ -205,18 +201,27 @@ fun MainScreen(
             )
         },
         bottomBar = {
-            if (!wide) {
-                NavigationBar(
-                    modifier = if (glassBackdrop != null) Modifier
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
-                        .glassChrome(
-                            backdrop = glassBackdrop,
-                            shape = RoundedCornerShape(22.dp),
-                            tint = MaterialTheme.colorScheme.surface.copy(alpha = 0.5f),
-                            blurDp = 22f,
-                        ) else Modifier,
-                    containerColor = if (glassBackdrop != null) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer,
-                ) {
+            if (backdrop != null && android.os.Build.VERSION.SDK_INT >= 33) {
+                Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.Center) {
+                    LiquidBottomTabs(
+                        selectedTabIndex = tabIndex,
+                        onTabSelected = { page = it },
+                        backdrop = backdrop,
+                        tabsCount = TABS.size,
+                        modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth(),
+                    ) {
+                        TABS.forEachIndexed { index, item ->
+                            LiquidBottomTab(selected = tabIndex == index, onClick = { page = index }) {
+                                TabIcon(item, showDot = index == TABS.lastIndex && hasUpdate)
+                                Text(item.label, style = MaterialTheme.typography.labelMedium,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                }
+            } else if (!wide) {
+                NavigationBar {
                     TABS.forEachIndexed { index, item ->
                         NavigationBarItem(
                             selected = tabIndex == index,
@@ -233,24 +238,26 @@ fun MainScreen(
                 ExtendedFloatingActionButton(
                     onClick = onStart,
                     icon = { Icon(Icons.Filled.PlayArrow, contentDescription = null) },
-                    text = { Text("进入容器并启动") },
+                    text = { Text("进入游戏") },
                 )
             }
         },
     ) { inner ->
-        Row(Modifier.fillMaxSize().padding(inner)) {
+        val direction = LocalLayoutDirection.current
+        val padding = if (backdrop == null) inner else PaddingValues(
+            start = inner.calculateStartPadding(direction),
+            top = inner.calculateTopPadding(),
+            end = inner.calculateEndPadding(direction),
+        )
+        // 只采集底栏后面的实际页面。底栏本身是同级节点，避免递归采集。
+        CompositionLocalProvider(LocalBarInset provides if (backdrop == null) 0.dp else inner.calculateBottomPadding()) {
+        GlobalAppearanceBackground(
+            config = appearanceConfig,
+            modifier = Modifier.then(if (backdrop == null) Modifier else Modifier.layerBackdrop(backdrop))
+        ) {
+        Row(Modifier.fillMaxSize().padding(padding)) {
             if (wide) {
-                NavigationRail(
-                    modifier = if (glassBackdrop != null) Modifier
-                        .padding(vertical = 12.dp)
-                        .glassChrome(
-                            backdrop = glassBackdrop,
-                            shape = RoundedCornerShape(topEnd = 22.dp, bottomEnd = 22.dp),
-                            tint = MaterialTheme.colorScheme.surface.copy(alpha = 0.5f),
-                            blurDp = 22f,
-                        ) else Modifier,
-                    containerColor = if (glassBackdrop != null) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer,
-                ) {
+                NavigationRail(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
                     TABS.forEachIndexed { index, item ->
                         NavigationRailItem(
                             selected = tabIndex == index,
@@ -262,7 +269,7 @@ fun MainScreen(
                 }
             }
             Box(
-                modifier = Modifier.weight(1f).fillMaxHeight().glassBackdropLayer(glassBackdrop),
+                modifier = Modifier.weight(1f).fillMaxHeight(),
                 contentAlignment = Alignment.TopCenter,
             ) {
                 val content = Modifier.widthIn(max = 1280.dp).fillMaxSize()
@@ -278,34 +285,35 @@ fun MainScreen(
                     label = "page",
                 ) { p ->
                     when (p) {
-                        1 -> DisplayScreen(settings, device, content)
-                        2 -> FiltersScreen(settings, apps, content)
+                        1 -> DisplayScreen(settings, device, content, onOpenFilters = { page = PAGE_FILTERS })
+                        PAGE_FILTERS -> FiltersScreen(settings, apps, content)
                         3 -> AdvancedScreen(
                             settings = settings,
                             device = device,
                             onCopy = onCopy,
                             modifier = content,
                             onOpenTools = { page = PAGE_TOOLS },
+                            onOpenHelp = { page = PAGE_HELP },
+                            onAdbConnected = onAdbConnected,
                             onOpenAppearance = { page = PAGE_APPEARANCE },
                         )
+                        PAGE_HELP -> com.yunduo.stretchbox.ui.screens.HelpAndAboutScreen(settings, device, onCopy, content)
                         PAGE_APPEARANCE -> AppearanceSettingsScreen(
                             initial = appearanceConfig,
                             onSave = { saved ->
-                                appearanceConfig = saved
-                                AppearanceStoreHolder.store?.saveAppearance(saved)
+                                appearance.saveAppearance(saved)
                             },
-                            onOpenCrosshairStudio = { page = PAGE_CROSSHAIR },
+
                             modifier = content
                         )
-                        PAGE_CROSSHAIR -> CrosshairStudioScreen(
+                        2 -> androidx.compose.runtime.key(profile) { CrosshairStudioScreen(
                             initial = appearanceConfig.crosshair,
                             onSave = { crosshair ->
-                                val updated = appearanceConfig.copy(crosshair = crosshair)
-                                appearanceConfig = updated
-                                AppearanceStoreHolder.store?.saveAppearance(updated)
+                                val updated = appearance.current.copy(crosshair = crosshair)
+                                appearance.saveAppearance(updated)
                             },
                             modifier = content
-                        )
+                        ) }
                         PAGE_TOOLS -> ToolsScreen(settings, onCopy, content)
                         else -> HomeScreen(
                             settings, shizuku, device, apps, onStatusClick, content,

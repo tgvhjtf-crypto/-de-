@@ -11,11 +11,12 @@ import android.widget.FrameLayout
 interface PanelWindow {
     val isAttached: Boolean
     fun attach(view: View, widthPx: Int, heightPx: Int)
-    fun setPosition(x: Int, y: Int)
+    fun setPosition(nx: Int, ny: Int)
+    fun resize(width: Int, height: Int)
     fun detach()
 }
 
-/** B（默认）：TYPE_APPLICATION_OVERLAY 系统悬浮窗，可盖在游戏和其他 App 上。 */
+/** B：TYPE_APPLICATION_OVERLAY 系统悬浮窗，可盖在游戏和其他 App 上。 */
 class OverlayPanelWindow(private val ctx: Context) : PanelWindow {
     private val wm = ctx.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private var view: View? = null
@@ -50,8 +51,16 @@ class OverlayPanelWindow(private val ctx: Context) : PanelWindow {
         try { wm.updateViewLayout(v, lp) } catch (_: Throwable) {}
     }
 
+    override fun resize(width: Int, height: Int) {
+        val v = view ?: return
+        val lp = v.layoutParams as WindowManager.LayoutParams
+        lp.width = width
+        lp.height = height
+        wm.updateViewLayout(v, lp)
+    }
+
     override fun detach() {
-        view?.let { try { wm.removeView(it) } catch (_: Throwable) {} }
+        view?.let { try { wm.removeViewImmediate(it) } catch (_: Throwable) {} }
         view = null
     }
 }
@@ -65,10 +74,9 @@ class ContainerPanelWindow(private val root: FrameLayout) : PanelWindow {
     override val isAttached: Boolean get() = view != null
 
     override fun attach(view: View, widthPx: Int, heightPx: Int) {
-        val lp = FrameLayout.LayoutParams(widthPx, heightPx, Gravity.TOP or Gravity.START).apply {
-            this.leftMargin = this@ContainerPanelWindow.x
-            this.topMargin = this@ContainerPanelWindow.y
-        }
+        val lp = FrameLayout.LayoutParams(widthPx, heightPx, Gravity.TOP or Gravity.START)
+        view.translationX = x.toFloat()
+        view.translationY = y.toFloat()
         root.addView(view, lp)
         this.view = view
     }
@@ -76,9 +84,13 @@ class ContainerPanelWindow(private val root: FrameLayout) : PanelWindow {
     override fun setPosition(nx: Int, ny: Int) {
         x = nx; y = ny
         val v = view ?: return
-        val lp = v.layoutParams as? FrameLayout.LayoutParams ?: return
-        lp.leftMargin = nx; lp.topMargin = ny
-        v.layoutParams = lp
+        v.translationX = x.toFloat()
+        v.translationY = y.toFloat()
+    }
+
+    override fun resize(width: Int, height: Int) {
+        val v = view ?: return
+        v.layoutParams = FrameLayout.LayoutParams(width, height, Gravity.TOP or Gravity.START)
     }
 
     override fun detach() {

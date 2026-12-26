@@ -18,7 +18,13 @@ interface IStretchService {
     /** 把应用启动到指定虚拟屏，返回 am 输出 */
     String launch(String pkg, int displayId, boolean forceStop) = 5;
 
+    /** 本次游戏启动窗口内，尝试对支持倍速的短媒体会话请求 3×。 */
+    int tryIntroSpeed(int displayId) = 17;
+
+    /** 保留旧版服务的单向事务号。 */
     oneway void injectTouch(int displayId, in MotionEvent event) = 6;
+    /** 仅在触摸发送线程调用。返回系统异步接收结果，不等待游戏处理或下一帧。 */
+    boolean submitTouch(int displayId, in MotionEvent event) = 16;
     oneway void injectKey(int displayId, int keyCode) = 7;
 
     /** 创建虚拟屏之前调用：虚拟屏内容是否随旋转输出（陀螺仪修复模式用） */

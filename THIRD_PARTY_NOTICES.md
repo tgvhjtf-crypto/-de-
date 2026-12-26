@@ -95,3 +95,13 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 ```
+
+## 5. AndroidLiquidGlass（io.github.kyant0:backdrop:1.0.6）
+
+- 许可 Apache License 2.0
+- 项目 https://github.com/Kyant0/AndroidLiquidGlass
+- 许可全文 https://www.apache.org/licenses/LICENSE-2.0
+
+本版底栏适配自 Kyant 的 [AndroidLiquidGlass 1.0.6 示例](https://github.com/Kyant0/AndroidLiquidGlass/tree/1.0.6/catalog/src/main/java/com/kyant/backdrop/catalog)。Copyright 2025 Kyant。涉及 LiquidBottomTab、LiquidBottomTabs、DampedDragAnimation、DragGestureInspector、InteractiveHighlight。修改了包名、可见性、Material 主题、形状、导航状态、手势和无障碍语义。Apache-2.0 全文随安装包提供，见 [随附许可证](app/src/main/assets/licenses/Kyant-Apache-2.0.txt)。
+
+布局参考 [KernelSU 管理器 FloatingBottomBar](https://github.com/tiann/KernelSU/blob/aa2bf79f14b2ccb416f6e9cf5cc7ff3d76210e15/manager/app/src/main/java/me/weishu/kernelsu/ui/component/FloatingBottomBar.kt) 的悬浮底栏、宽屏导航方式与页面背景采样。项目继续使用 Material 3 和现有 Backdrop 依赖。

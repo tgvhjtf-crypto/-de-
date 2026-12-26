@@ -1,5 +1,6 @@
 package com.yunduo.stretchbox.lsp
 
+import com.yunduo.stretchbox.i18n.messageForUi
 import android.content.Context
 import android.content.Intent
 import android.os.Handler
@@ -19,12 +20,13 @@ object LspLauncher {
 /** 检测游戏运行在哪个 Android 用户下（双开/分身为 999 等），默认 0 */
  private fun detectGameUser(pkg: String): String {
   return try {
+   if (ServiceClient.service == null && !ServiceClient.rootAllowed) return "0"
    val pidOut = ServiceClient.service?.exec("pidof " + pkg)?.takeIf { !it.startsWith("ERR") }
-    ?: RootShell.run("pidof " + pkg).second
+    ?: if (ServiceClient.rootAllowed) RootShell.run("pidof " + pkg, 1500).second else return "0"
    val pids = pidOut.trim().split(" ").filter { it.isNotEmpty() && it.all { ch -> ch.isDigit() } }
    for (pid in pids) {
     val status = ServiceClient.service?.exec("cat /proc/" + pid + "/status")?.takeIf { !it.startsWith("ERR") }
-     ?: RootShell.run("cat /proc/" + pid + "/status").second
+     ?: if (ServiceClient.rootAllowed) RootShell.run("cat /proc/" + pid + "/status", 1500).second else continue
     val uidLine = status.lineSequence().firstOrNull { it.startsWith("Uid:") } ?: continue
     val uid = uidLine.trim().substring(4).trim().takeWhile { ch -> ch.isDigit() }.toLongOrNull() ?: continue
     val user = (uid / 100000).toInt()
@@ -52,14 +54,15 @@ object LspLauncher {
    if (user != "0") AppLog.i("LSP", "检测到游戏运行在 user=$user（双开/分身），使用 --user $user")
    val stopped = if (force) forceStop(pkg, user) else false
    if (stopped) Thread.sleep(500)
+   val launched = user != "0" && startAsUser(intent, user, force)
    main.post {
     try {
-     val launched = if (user != "0") startAsUser(intent, user, force) else false
      if (!launched) ctx.startActivity(intent)
+     AppLog.i("LSP", "启动请求已发送，游戏进程内的画面状态见 LSPosed 模块日志")
      if (!stopped) toast("已启动。游戏如果原来就在后台运行，请先手动结束它再启动，否则模块不会生效")
     } catch (t: Throwable) {
      AppLog.e("LSP", "启动游戏失败", t)
-     toast("启动失败：" + (t.message ?: t.javaClass.simpleName))
+     toast(messageForUi("启动失败：") + (t.message ?: t.javaClass.simpleName))
     }
    }
   }

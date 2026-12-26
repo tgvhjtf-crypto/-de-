@@ -1,5 +1,6 @@
 package com.yunduo.stretchbox.ui.screens
 
+import com.yunduo.stretchbox.i18n.messageForUi
 import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -23,11 +24,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import com.yunduo.stretchbox.ui.glass.barInset
+import com.yunduo.stretchbox.ui.glass.AppDialog
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
+import com.yunduo.stretchbox.i18n.LocalizedText as Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -67,13 +69,14 @@ import java.io.File
 
 /** 当前的比例设置，一键填进备忘里 */
 private fun currentRatioText(ctx: Context, s: Settings): String {
+ if (s.originalRatio) return messageForUi("原比例 ｜ 虚拟屏 %s×%s dpi %s", s.widthText, s.heightText, s.dpiText)
  val label = RatioMath.PRESETS.getOrNull(s.ratioIdx)?.first ?: "%.2f:1".format(s.ratioCustom)
  val nat = RatioMath.nativeSize(ctx)
  val plan = nat?.let { RatioMath.plan(it.first, it.second, s.ratioValue()) }
  return buildString {
-  append("直改比例 ").append(label)
+  append(messageForUi("直改比例 ")).append(label)
   if (plan != null) append(" → ").append(plan.w).append("×").append(plan.h)
-  append(" ｜ 虚拟屏 ").append(s.widthText).append("×").append(s.heightText)
+  append(messageForUi(" ｜ 虚拟屏 ")).append(s.widthText).append("×").append(s.heightText)
   append(" dpi ").append(s.dpiText)
  }
 }
@@ -106,7 +109,7 @@ fun MemoScreen(settings: Settings, modifier: Modifier = Modifier) {
   AdaptiveColumn(
    modifier = Modifier
     .fillMaxSize()
-    .verticalScroll(rememberScrollState())
+    .verticalScroll(rememberScrollState()).barInset()
     .padding(horizontal = 16.dp, vertical = 8.dp),
   ) {
    AppCard {
@@ -125,7 +128,8 @@ fun MemoScreen(settings: Settings, modifier: Modifier = Modifier) {
     key(m.id) {
      AppCard {
       Text(
-       m.title.ifBlank { "（未命名）" },
+       m.title.ifBlank { com.yunduo.stretchbox.i18n.AppLanguage.text("（未命名）") },
+       translate = false,
        style = MaterialTheme.typography.titleMedium,
        fontWeight = FontWeight.SemiBold,
        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp),
@@ -133,6 +137,7 @@ fun MemoScreen(settings: Settings, modifier: Modifier = Modifier) {
       if (m.ratio.isNotBlank()) {
        Text(
         m.ratio,
+        translate = false,
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.primary,
         modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
@@ -140,7 +145,8 @@ fun MemoScreen(settings: Settings, modifier: Modifier = Modifier) {
       }
       if (m.sens.isNotBlank()) {
      Text(
-      "灵敏度：" + m.sens,
+      com.yunduo.stretchbox.i18n.AppLanguage.text("灵敏度：") + m.sens,
+      translate = false,
       style = MaterialTheme.typography.bodyMedium,
       modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
      )
@@ -148,6 +154,7 @@ fun MemoScreen(settings: Settings, modifier: Modifier = Modifier) {
     if (m.note.isNotBlank()) {
        Text(
         m.note,
+        translate = false,
         style = MaterialTheme.typography.bodyMedium,
         modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
        )
@@ -194,7 +201,7 @@ fun MemoScreen(settings: Settings, modifier: Modifier = Modifier) {
    )
   }
   deleting?.let { m ->
-   AlertDialog(
+   AppDialog(
     onDismissRequest = { deleting = null },
     title = { Text("删除这条备忘？") },
     text = { Text("里面的图片也会一起删除，无法恢复。") },
@@ -238,7 +245,7 @@ private fun MemoEditor(initial: Memo?, settings: Settings, onSave: (Memo) -> Uni
   onCancel()
  }
 
- AlertDialog(
+ AppDialog(
   onDismissRequest = { cancel() },
   title = { Text(if (initial == null) "新建备忘" else "编辑备忘") },
   text = {

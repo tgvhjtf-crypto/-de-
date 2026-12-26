@@ -16,7 +16,7 @@ object LspConfig {
  private fun open(ctx: Context): SharedPreferences = try {
   ctx.getSharedPreferences(LspKeys.PREFS, Context.MODE_WORLD_READABLE).also { shared = true }
  } catch (_: SecurityException) {
-  // 系统不允许（LSPosed 没有接管本应用）：退回私有文件，模块会用默认值
+  // 系统不允许（LSPosed 没有接管本应用）：退回私有文件，模块读不到配置就跳过
   shared = false
   ctx.getSharedPreferences(LspKeys.PREFS, Context.MODE_PRIVATE)
  }
@@ -25,7 +25,7 @@ object LspConfig {
   try {
    val app = ctx.applicationContext
    open(app).edit()
-    .putBoolean(LspKeys.KEY_ENABLED, s.lspMode)
+    .putBoolean(LspKeys.KEY_ENABLED, s.lspMode && !s.originalRatio)
     .putInt(LspKeys.KEY_MODE, s.lspScaleMode)
     .putFloat(LspKeys.KEY_RATIO, s.ratioValue())
     .putInt(LspKeys.KEY_CUSTOM_W, s.lspCustomW.coerceIn(240, 10000))

@@ -1,8 +1,6 @@
 package com.yunduo.stretchbox.ui
 
 import android.view.Gravity
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,11 +10,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import com.yunduo.stretchbox.i18n.LocalizedText as Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
@@ -117,19 +114,17 @@ fun ModuleTuneDialog(module: ModuleInfo, onClose: () -> Unit) {
      TextButton(onClick = onClose) { Text("完成") }
     }
     if (module.presets.isNotEmpty()) {
-     Row(
-      modifier = Modifier.horizontalScroll(rememberScrollState()),
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
-     ) {
-      module.presets.forEach { p ->
-       FilledTonalButton(
-        onClick = {
-         module.params.forEach { values[it.key] = (p.values[it.key] ?: it.def).coerceIn(it.min, it.max) }
-         apply()
-        },
-       ) { Text(p.name) }
-      }
-     }
+     com.yunduo.stretchbox.ui.components.ChoiceRow("模块预设", "",
+      com.yunduo.stretchbox.ui.components.ChoiceIcon.Settings, module.presets,
+      isSelected = { preset -> module.params.all {
+       (values[it.key] ?: it.def) == (preset.values[it.key] ?: it.def).coerceIn(it.min, it.max)
+      } },
+      label = { it.name },
+      onClick = { preset ->
+       module.params.forEach { values[it.key] = (preset.values[it.key] ?: it.def).coerceIn(it.min, it.max) }
+       apply()
+      },
+     )
      Spacer(Modifier.height(8.dp))
     }
     module.params.forEach { p ->

@@ -1,5 +1,6 @@
 package com.yunduo.stretchbox.util
 
+import com.yunduo.stretchbox.i18n.messageForUi
 import android.content.Context
 import com.yunduo.stretchbox.data.Announcement
 import java.net.HttpURLConnection
@@ -70,7 +71,7 @@ if (gitee.contains("/")) {
     conn.setRequestProperty("User-Agent", "StretchBox-Updater")
     val code = conn.responseCode
     if (code != 200) {
-     lastErr = hostOf(u) + " 返回 " + code + "（仓库需公开，且根目录要有 update.json）"
+     lastErr = hostOf(u) + messageForUi(" 返回 ") + code + messageForUi("（仓库需公开，且根目录要有 update.json）")
      conn.disconnect()
      continue
     }
@@ -84,7 +85,7 @@ if (gitee.contains("/")) {
     }
     return Result(true, isNewer(latest, currentVersion), latest, j.optString("notes").trim())
    } catch (t: Throwable) {
-    lastErr = "连不上 " + hostOf(u) + "（" + (t.message ?: t.javaClass.simpleName) + "）"
+    lastErr = messageForUi("连不上 ") + hostOf(u) + "（" + (t.message ?: t.javaClass.simpleName) + "）"
    }
   }
   return Result(false, error = lastErr)

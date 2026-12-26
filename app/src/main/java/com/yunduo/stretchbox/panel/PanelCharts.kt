@@ -47,9 +47,13 @@ fun LineChart(
         if (fixedMax != null) hi = fixedMax
         if (fixedMin == null || fixedMax == null) {
             val span = (hi - lo).coerceAtLeast(minSpan)
-            val mid = (hi + lo) / 2f
-            if (fixedMin == null) lo = mid - span * 0.6f
-            if (fixedMax == null) hi = mid + span * 0.6f
+            if (fixedMin != null) hi = lo + span * 1.08f
+            else if (fixedMax != null) lo = hi - span * 1.08f
+            else {
+                val mid = (hi + lo) / 2f
+                lo = mid - span * 0.6f
+                hi = mid + span * 0.6f
+            }
         }
         val range = (hi - lo).coerceAtLeast(0.001f)
 
@@ -62,7 +66,7 @@ fun LineChart(
             val n = s.copyTo(tmp)
             if (n < 2) return@forEachIndexed
             val color = colors.getOrElse(idx) { Color.White }
-            val stepX = w / (s.capacity - 1).coerceAtLeast(1)
+            val stepX = w / (n - 1).coerceAtLeast(14)
             val x0 = w - (n - 1) * stepX
             val path = Path()
             for (i in 0 until n) {

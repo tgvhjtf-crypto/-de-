@@ -1,0 +1,48 @@
+In development · Virtual display and session diagnostics
+
+• Shizuku permission and service binding have separate status messages. If the second binding attempt fails, you can choose paired wireless ADB to start the Shell service.
+• Unsupported display groups fall back to standard display flags. The container exits if it loses the service or times out waiting for the first GL image.
+• Session reports include 1% low FPS, long frames, peak touch queue time, submission round trip and sampled toolbox memory. Shared diagnostics omit raw log messages.
+• Save crosshairs per game. Preview filters on a local screenshot, import a 3D LUT or copy color settings. Pausing sharpening under thermal stress is opt-in.
+• After skipping three different updates, the mandatory update check runs even when automatic checks are off.
+
+StretchBox · Astra release
+
+Free to use. No payment or activation is required.
+
+• Added a ChatGPT development credit and a GitHub download option. “6.3 Astra” is the community edition theme.
+• Reduced queued touch events and redundant rendering work. Restart any running ADB or Root service after updating.
+
+• Game launch waits for the selected service. Updated Shizuku retry handling, Root authorization and built-in ADB connection checks.
+• Added highlight compression and a new preset. Adjusted shadow detail, color and sharpening. Compare the preview and controls side by side in landscape.
+• Update checks are at the top of Settings. Select options with the arrow menus. Help and About share one page. Removed the frame interpolation option. Navigation bar glass defaults to on from Android 13 and respects saved choices.
+• Reduced background sampling and released reusable graphics resources under memory pressure. Device testing is pending.
+
+Preview · Launch, input and settings
+
+• Tap a settings row to choose an aspect ratio, rendering preset, refresh rate or theme. The current value stays visible on the right.
+• LSP waits for a valid surface, limits resize retries and reloads settings only when the game process starts. If shared settings are unavailable, the original picture and touch coordinates are preserved. Fully close and restart the game after changing the ratio.
+• Root virtual display launches resume when the service connects. The log updates while open and distinguishes root from ADB.
+• Queued moves from the same gesture can be coalesced without discarding pointer changes. The renderer reuses unchanged filter settings. Logs show peak queue time and merged moves.
+• Cold starts, sustained frame rate, aspect stability and gyro response under thermal load still need device testing.
+
+LSP touch coordinates
+
+• Touches now follow the active game surface and its actual buffer. Native, window and view input use their own coordinates. Smaller video views and other windows no longer take over the main surface’s mapping.
+• Each drag keeps the mapping used at touch-down. Tests cover corners, the center, portrait and landscape, cancellation and multiple windows.
+• Your manual adjustments are preserved. In Display → LSP mode, enable Touch correction and tap Reset touch adjustments. Force-stop and relaunch the game. Device testing is still required.
+
+English, navigation and virtual display response
+
+• Choose English in Settings → Language. System mode follows English, Simplified Chinese or Traditional Chinese.
+• Liquid glass now applies only to the four bottom tabs on phones and tablets running Android 13 or later. Tap a tab or drag the selected pill. The in-game panel uses a solid tint or your own image and no longer captures game frames.
+• Original aspect ratio has its own Direct output switch. Direct output skips one GL pass and disables filters, flips, sharpening and gyro correction.
+• Detail requests 1.10× on each axis without sharpening. Compare the pixel count with Balanced before raising it. The game may limit its own render size.
+• The window and virtual display now request consistent refresh rates. Gyro axis correction follows system rotation. Display polling runs in the background.
+• Logs include the thermal status and the longest gap between new GL frames. These are not measurements of end-to-end gyro latency.
+
+Previous changes
+
+• Added the crosshair editor, live preview, per-game graphics controls, Traditional Chinese and manual ADB pairing.
+• Added original-ratio filters, a triple-volume-key control panel, frame and temperature charts and a power-saving render preset.
+• The official version is free. Report anyone impersonating the developer to charge for activation.

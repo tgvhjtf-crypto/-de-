@@ -9,6 +9,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlin.math.roundToInt
 
+enum class RenderPreset(val label: String, val scale: Float, val sharpness: Float) {
+    SMOOTH("流畅", 0.8f, 0f),
+    BALANCED("均衡", 1f, 0f),
+    QUALITY("画质", 1.25f, 0.35f),
+    DETAIL("轻超采样", 1.10f, 0f)
+}
+
 /**
 * 全部用户设置。
 * 字段是 Compose 状态，界面直接读写；[save] 落盘，[reload] 重新读盘。
@@ -39,7 +46,7 @@ class Settings(context: Context) {
 
  /** 容器内悬浮帧率 / 通知栏性能监控 */
  var showFps by mutableStateOf(true)
- var showStats by mutableStateOf(true)
+ var showStats by mutableStateOf(false)
 
  /** 帧率悬浮窗位置（0..1 相对比例，按屏幕尺寸自适应）与局内锁定（禁止拖动） */
  var fpsX by mutableStateOf(0.06f)
@@ -56,20 +63,28 @@ class Settings(context: Context) {
  var showRootDisclaimer by mutableStateOf(false)
 
  /** 画质增强（锐化）0..1，补偿拉伸缩放带来的发糊 */
- var sharpness by mutableStateOf(0.35f)
+ var sharpness by mutableStateOf(0f)
 
- /** 性能模式：0 = 智能自动 / 1 = 极限性能 / 2 = 专业手动 */
+ /** 画面预设：0 流畅 / 1 均衡 / 2 画质 / 3 轻超采样 */
  var perfMode by mutableIntStateOf(0)
 
  /** 增强分辨率倍率（1 = 关）与提升帧率模式 */
  var resScale by mutableStateOf(1f)
+ var introGames by mutableStateOf(emptySet<String>())
+  private set
+ fun enableIntroSpeed(game: String, enabled: Boolean) {
+  introGames = if (enabled) introGames + game else introGames - game
+  sp.edit().putStringSet("introGames", introGames).apply()
+ }
  var boostFps by mutableStateOf(false)
 
  /** 直通模式：虚拟屏直接输出到屏幕，由系统缩放，零 GL 重绘；代价是滤镜/锐化/翻转/陀螺仪旋转失效 */
  var directMode by mutableStateOf(false)
+ // 原比例默认继续使用 GL 滤镜，不继承其他比例下的直通选择。
+ var originalDirect by mutableStateOf(false)
 
- /** 启动后在容器内显示实时日志窗口（默认开）/ 历史日志对话框（仅界面状态） */
- var showLog by mutableStateOf(true)
+ /** 启动后在容器内显示实时日志窗口/ 历史日志对话框（仅界面状态） */
+ var showLog by mutableStateOf(false)
  var showLogDialog by mutableStateOf(false)
 
  /** 0 跟随系统 / 1 浅色 / 2 深色 */
@@ -84,25 +99,25 @@ class Settings(context: Context) {
  var showLicenses by mutableStateOf(false)
  var showSetup by mutableStateOf(false)
 
- /** 全局液态玻璃：整个界面（底部导航条/卡片）与游戏内控制面板的磨砂+折射效果 */
  var panelBackgroundUri by mutableStateOf<String?>(null)
-    var panelBackgroundDim by mutableStateOf(0.28f)
-    var liquidGlass by mutableStateOf(true)
+ var panelBackgroundDim by mutableStateOf(0.28f)
+ var liquidGlass by mutableStateOf(true)
 
  /** 游戏内控制面板：三击音量键唤出 */
  var panelEnabled by mutableStateOf(true)
+ var panelHandle by mutableStateOf(false)
  /** 面板形态：true = 系统悬浮窗（B，主）；false = 容器内悬浮层（A，辅助） */
- var panelSysOverlay by mutableStateOf(true)
+ var panelSysOverlay by mutableStateOf(false)
  /** 面板位置（0..1 相对比例）与大小/圆角/底色透明度 */
  var panelX by mutableStateOf(0.5f)
- var panelY by mutableStateOf(0.08f)
+ var panelY by mutableStateOf(0.5f)
  var panelScale by mutableStateOf(1f)
  var panelCorner by mutableStateOf(24f)
  var panelAlpha by mutableStateOf(0.55f)
- /** 玻璃背后游戏画面的刷新间隔（毫秒，0 = 仅打开时抓一次） */
- var panelSnapMs by mutableStateOf(2000)
  /** 陀螺仪倾斜（空间感知） */
- var panelTilt by mutableStateOf(true)
+ var panelDetails by mutableStateOf(true)
+ var panelDamping by mutableStateOf(0.45f)
+ var panelTilt by mutableStateOf(false)
  var panelTiltStrength by mutableStateOf(0.6f)
  var panelTiltInvX by mutableStateOf(false)
  var panelTiltInvY by mutableStateOf(false)
@@ -158,6 +173,8 @@ class Settings(context: Context) {
 
 /** 启动后自动检查更新（设置里的开关，仿 KernelSU） */
 var autoCheckUpdate by mutableStateOf(true)
+ fun shouldCheckOnLaunch() = Announcement.checkOnLaunch(autoCheckUpdate, updateSkips)
+ var adaptiveSharpness by mutableStateOf(false)
 /** 检查到的新版本号；非空 = 有可用更新，设置入口显示红点（只在运行时有效，每次启动重新检查） */
 var updateAvailable by mutableStateOf("")
 
@@ -166,8 +183,28 @@ var runModuleId by mutableStateOf("")
 var runModuleFromShortcut by mutableStateOf(false)
 
 
- fun ratioValue(): Float =
-RatioMath.PRESETS.getOrNull(ratioIdx)?.let { it.second / it.third } ?: ratioCustom
+ val originalRatio get() = ratioIdx == RatioMath.ORIGINAL_IDX
+ val rootDirect get() = ratioMode && !originalRatio
+ var requestedDirect: Boolean
+  get() = if (originalRatio) originalDirect else directMode
+  set(value) { if (originalRatio) originalDirect = value else directMode = value }
+ val effectiveDirect get() = requestedDirect && !gyroFix
+
+ fun ratioValue(): Float {
+  if (originalRatio) {
+   val w = widthText.toIntOrNull() ?: 0
+   val h = heightText.toIntOrNull() ?: 0
+   if (w > 0 && h > 0) return w.toFloat() / h
+  }
+  return RatioMath.PRESETS.getOrNull(ratioIdx)?.let { it.second / it.third } ?: ratioCustom
+ }
+
+ fun syncOriginalSize(device: DeviceInfo) {
+  if (!originalRatio) return
+  widthText = device.screenLong.toString()
+  heightText = device.screenShort.toString()
+  if (dpiText.toIntOrNull() == null) dpiText = device.densityDpi.toString()
+ }
 
  /** 明度 / 对比度 / 饱和度 / 色温（-1..1），第 5 项锐化（0..1） */
  val adjust = mutableStateListOf(0f, 0f, 0f, 0f, 0f)
@@ -176,7 +213,8 @@ RatioMath.PRESETS.getOrNull(ratioIdx)?.let { it.second / it.third } ?: ratioCust
  var colorAdjust by mutableStateOf(false)
  /** 自然饱和度（Vibrance），-1..1；独立于 adjust[] */
  var vibrance by mutableStateOf(0f)
- /** 暗部提亮（Shadows），0..1：让暗处敌人更清晰 */
+ /** 高光压缩与暗部提亮独立保存，避免占用旧版锐化的 adj4。 */
+ var highlights by mutableStateOf(0f)
  var shadows by mutableStateOf(0f)
 
  init { reload() }
@@ -197,8 +235,9 @@ for (i in 0..4) adjust[i] = sp.getFloat("adj$i", 0f)
 colorAdjust = sp.getBoolean("colorAdj", false)
 vibrance = sp.getFloat("vibrance", 0f)
 shadows = sp.getFloat("shadows", 0f)
+highlights = sp.getFloat("highlights", 0f)
 showFps = sp.getBoolean("showFps", true)
-showStats = sp.getBoolean("showStats", true)
+showStats = sp.getBoolean("showStats", false)
 fpsX = sp.getFloat("fpsX", 0.06f)
 fpsY = sp.getFloat("fpsY", 0.03f)
 fpsLock = sp.getBoolean("fpsLock", false)
@@ -207,11 +246,9 @@ accentHue = sp.getFloat("accentHue", 150f)
 accentSat = sp.getFloat("accentSat", 0.6f)
 rootAgreed = sp.getBoolean("rootAgreed", false)
 perfMode = sp.getInt("perfMode", 0)
-sharpness = sp.getFloat("sharp2", 0.35f)
-resScale = sp.getFloat("resScale", 1.25f)
-// 3.2.7 起默认就按 1.25× 申请虚拟屏（更清晰）。只迁移一次，用户手动改过就不再动
-if (!sp.getBoolean("res25", false) && resScale <= 1f) resScale = 1.25f
-showLog = sp.getBoolean("showLog", true)
+sharpness = sp.getFloat("sharp2", 0f)
+resScale = sp.getFloat("resScale", 1f).coerceIn(0.5f, 4f)
+showLog = sp.getBoolean("showLog", false)
 themeMode = sp.getInt("themeMode", 0)
 ratioMode = sp.getBoolean("ratioMode", true)
 ratioIdx = sp.getInt("ratioIdx", 2)
@@ -230,34 +267,22 @@ launchMode = sp.getInt("launchMode", 1)
 modeChosen = sp.getBoolean("modeChosen", false)
 lspIntroSeen = sp.getBoolean("lspIntroSeen", false)
 changelogSeen = sp.getString("chlogSeen", "") ?: ""
+introGames = sp.getStringSet("introGames", null)?.toSet().orEmpty()
 boostFps = sp.getBoolean("boostFps", false)
 directMode = sp.getBoolean("directMode", false)
+originalDirect = sp.getBoolean("originalDirect", false)
 perGame = sp.getBoolean("perGame", true)
 tempAlert = sp.getBoolean("tempAlert", true)
 tempLimit = sp.getFloat("tempLimit", 42f)
 setupDone = sp.getBoolean("setupDone", false)
 amoled = sp.getBoolean("amoled", false)
-panelBackgroundUri = sp.getString("panelBgUri", null)
-            panelBackgroundDim = sp.getFloat("panelBgDim", 0.28f).coerceIn(0f, 0.8f)
-            liquidGlass = sp.getBoolean("liquidGlass", true)
-panelEnabled = sp.getBoolean("panelEnabled", true)
-panelSysOverlay = sp.getBoolean("panelSys", true)
-panelX = sp.getFloat("panelX", 0.5f)
-panelY = sp.getFloat("panelY", 0.08f)
-panelScale = sp.getFloat("panelScale", 1f)
-panelCorner = sp.getFloat("panelCorner", 24f)
-panelAlpha = sp.getFloat("panelAlpha", 0.55f)
-panelSnapMs = sp.getInt("panelSnapMs", 2000)
-panelTilt = sp.getBoolean("panelTilt", true)
-panelTiltStrength = sp.getFloat("panelTiltStrength", 0.6f)
-panelTiltInvX = sp.getBoolean("panelTiltInvX", false)
-panelTiltInvY = sp.getBoolean("panelTiltInvY", false)
-panelAutoCenter = sp.getBoolean("panelAutoCenter", true)
+reloadPanel()
 downloadChoice = sp.getInt("downloadChoice", 0)
 annAgreed = sp.getInt("annAgreed", 0)
 updateSkips = sp.getInt("updateSkips", 0)
 lastSkippedVersion = sp.getString("lastSkippedVersion", "") ?: ""
 autoCheckUpdate = sp.getBoolean("autoCheckUpdate", true)
+adaptiveSharpness = sp.getBoolean("adaptiveSharpness", false)
 ServiceClient.rootAllowed = rootAgreed
  }
 
@@ -278,6 +303,7 @@ for (i in 0..4) e.putFloat("adj$i", adjust[i])
 e.putBoolean("colorAdj", colorAdjust)
 e.putFloat("vibrance", vibrance)
 e.putFloat("shadows", shadows)
+e.putFloat("highlights", highlights)
 e.putBoolean("showFps", showFps)
 e.putBoolean("showStats", showStats)
 e.putFloat("fpsX", fpsX)
@@ -290,7 +316,6 @@ e.putBoolean("rootAgreed", rootAgreed)
 e.putInt("perfMode", perfMode)
 e.putFloat("sharp2", sharpness)
 e.putFloat("resScale", resScale)
- e.putBoolean("res25", true)
 e.putBoolean("showLog", showLog)
 e.putInt("themeMode", themeMode)
 e.putBoolean("ratioMode", ratioMode)
@@ -312,63 +337,98 @@ e.putBoolean("lspIntroSeen", lspIntroSeen)
 e.putString("chlogSeen", changelogSeen)
 e.putBoolean("boostFps", boostFps)
 e.putBoolean("directMode", directMode)
+e.putBoolean("originalDirect", originalDirect)
 e.putBoolean("perGame", perGame)
 e.putBoolean("tempAlert", tempAlert)
 e.putFloat("tempLimit", tempLimit)
 e.putBoolean("setupDone", setupDone)
 e.putBoolean("amoled", amoled)
-e.putString("panelBgUri", panelBackgroundUri)
-            e.putFloat("panelBgDim", panelBackgroundDim)
-            e.putBoolean("liquidGlass", liquidGlass)
 e.putInt("downloadChoice", downloadChoice)
 e.putInt("annAgreed", annAgreed)
 e.putInt("updateSkips", updateSkips)
 e.putString("lastSkippedVersion", lastSkippedVersion)
 e.putBoolean("autoCheckUpdate", autoCheckUpdate)
+e.putBoolean("adaptiveSharpness", adaptiveSharpness)
 if (perGame) pkg?.let { writeProfile(e, it) }
 e.apply()
 // 同步一份给 LSP 模块读取（模块在游戏进程里，读不到应用的私有设置）
 com.yunduo.stretchbox.lsp.LspConfig.write(appCtx, this)
  }
 
- /** 只写控制面板相关字段（在面板里改动时调用） */
+ fun reloadPanel() {
+  panelBackgroundUri = sp.getString("panelBgUri", null)
+  panelBackgroundDim = sp.getFloat("panelBgDim", 0.28f).coerceIn(0f, 0.8f)
+  liquidGlass = sp.getBoolean("liquidGlass", sp.getBoolean("glass", true))
+  panelEnabled = sp.getBoolean("panelEnabled", true)
+  panelHandle = sp.getBoolean("panelHandle", false)
+  panelSysOverlay = sp.getBoolean("panelSys", false)
+  panelX = sp.getFloat("panelX", 0.5f)
+  panelY = sp.getFloat("panelY", 0.5f)
+  panelScale = sp.getFloat("panelScale", 1f)
+  panelCorner = sp.getFloat("panelCorner", 24f)
+  panelAlpha = sp.getFloat("panelAlpha", 0.55f)
+  panelDetails = sp.getBoolean("panelDetails", true)
+  panelDamping = sp.getFloat("panelDamping", 0.45f).coerceIn(0f, 1f)
+  panelTilt = sp.getBoolean("panelTilt", false)
+  panelTiltStrength = sp.getFloat("panelTiltStrength", 0.6f)
+  panelTiltInvX = sp.getBoolean("panelTiltInvX", false)
+  panelTiltInvY = sp.getBoolean("panelTiltInvY", false)
+  panelAutoCenter = sp.getBoolean("panelAutoCenter", true)
+ }
+
+ /** 底栏属于应用外观，游戏面板保存位置时不能覆盖它。 */
+ fun setBarGlass(enabled: Boolean) {
+  liquidGlass = enabled
+  sp.edit().putBoolean("liquidGlass", enabled).apply()
+ }
+
  fun savePanel() {
-val e = sp.edit()
-e.putBoolean("panelEnabled", panelEnabled)
-e.putBoolean("panelSys", panelSysOverlay)
-e.putFloat("panelX", panelX)
-e.putFloat("panelY", panelY)
-e.putFloat("panelScale", panelScale)
-e.putFloat("panelCorner", panelCorner)
-e.putFloat("panelAlpha", panelAlpha)
-e.putInt("panelSnapMs", panelSnapMs)
-e.putBoolean("panelTilt", panelTilt)
-e.putFloat("panelTiltStrength", panelTiltStrength)
-e.putBoolean("panelTiltInvX", panelTiltInvX)
-e.putBoolean("panelTiltInvY", panelTiltInvY)
-e.putBoolean("panelAutoCenter", panelAutoCenter)
-e.putString("panelBgUri", panelBackgroundUri)
-            e.putFloat("panelBgDim", panelBackgroundDim)
-            e.putBoolean("liquidGlass", liquidGlass)
-e.apply()
+  val e = sp.edit()
+  e.putBoolean("panelEnabled", panelEnabled)
+  e.putBoolean("panelSys", panelSysOverlay)
+  e.putBoolean("panelHandle", panelHandle)
+  e.putFloat("panelX", panelX)
+  e.putFloat("panelY", panelY)
+  e.putFloat("panelScale", panelScale)
+  e.putFloat("panelCorner", panelCorner)
+  e.putFloat("panelAlpha", panelAlpha)
+  e.putBoolean("panelDetails", panelDetails)
+  e.putFloat("panelDamping", panelDamping)
+  e.putBoolean("panelTilt", panelTilt)
+  e.putFloat("panelTiltStrength", panelTiltStrength)
+  e.putBoolean("panelTiltInvX", panelTiltInvX)
+  e.putBoolean("panelTiltInvY", panelTiltInvY)
+  e.putBoolean("panelAutoCenter", panelAutoCenter)
+  e.putString("panelBgUri", panelBackgroundUri)
+  e.putFloat("panelBgDim", panelBackgroundDim)
+  e.apply()
  }
 
  /** 只写画面调节字段（面板里拖动时实时生效，[finish] 松手后把按游戏配置也落盘） */
  fun saveVisual(finish: Boolean = false) {
-val e = sp.edit()
-for (i in 0..4) e.putFloat("adj$i", adjust[i])
-e.putBoolean("colorAdj", colorAdjust)
-e.putFloat("vibrance", vibrance)
-e.putFloat("shadows", shadows)
-e.putFloat("sharp2", sharpness)
-e.apply()
-if (finish && perGame) {
- pkg?.let { p ->
-  val pe = sp.edit()
-  writeProfile(pe, p)
-  pe.apply()
+  val e = sp.edit()
+  val active = pkg
+  // 另一款游戏已在主页被选中时，不能把旧容器的参数写进新游戏。
+  if (sp.getString("pkg", null) == active) {
+   for (i in 0..4) e.putFloat("adj$i", adjust[i])
+   e.putBoolean("colorAdj", colorAdjust)
+   e.putFloat("vibrance", vibrance)
+   e.putFloat("shadows", shadows)
+   e.putFloat("highlights", highlights)
+   e.putFloat("sharp2", sharpness)
+  }
+  if (finish && perGame && active != null) writeVisualProfile(e, active)
+  e.apply()
  }
-}
+
+ private fun writeVisualProfile(e: android.content.SharedPreferences.Editor, p: String) {
+  fun k(n: String) = "p_${p}_$n"
+  for (i in 0..4) e.putFloat(k("adj$i"), adjust[i])
+  e.putBoolean(k("cadj"), colorAdjust)
+  e.putFloat(k("vibr"), vibrance)
+  e.putFloat(k("shadow"), shadows)
+  e.putFloat(k("highlights"), highlights)
+  e.putFloat(k("sharp"), sharpness)
  }
 
  // ---------------- 便捷操作 ----------------
@@ -386,36 +446,25 @@ if (finish && perGame) {
  }
 
  fun applyFilter(preset: ColorFilterPreset) {
+colorAdjust = preset !== COLOR_FILTERS.first()
 for (i in 0..3) adjust[i] = preset.values[i]
 vibrance = preset.values.getOrElse(4) { 0f }
 shadows = preset.values.getOrElse(5) { 0f }
+highlights = preset.values.getOrElse(6) { 0f }
  }
 
  fun resetAdjust() {
 for (i in 0..4) adjust[i] = 0f
 vibrance = 0f
 shadows = 0f
+highlights = 0f
  }
 
- fun applyPerfMode(mode: Int) {
-perfMode = mode
-when (mode) {
- 0 -> {
-  boostFps = true
-  refreshHz = 0
-  resScale = 1f
-  sharpness = 0.25f
-  tempAlert = true
- }
- 1 -> {
-  boostFps = true
-  refreshHz = 0
-  resScale = 1.25f
-  sharpness = 0.45f
-  showLog = false
- }
- 2 -> {}
-}
+ /** 切换画质不覆盖用户选定的刷新率。 */
+ fun applyPerfMode(preset: RenderPreset) {
+  perfMode = preset.ordinal
+  resScale = preset.scale
+  sharpness = preset.sharpness
  }
 
  // ---------------- 按游戏单独保存配置 ----------------
@@ -432,14 +481,11 @@ e.putBoolean(k("gyroFix"), gyroFix)
 e.putBoolean(k("gyroInvert"), gyroInvert)
 e.putBoolean(k("flipV"), flipV)
 e.putBoolean(k("flipH"), flipH)
-for (i in 0..4) e.putFloat(k("adj$i"), adjust[i])
-e.putBoolean(k("cadj"), colorAdjust)
-e.putFloat(k("vibr"), vibrance)
-e.putFloat(k("shadow"), shadows)
-e.putFloat(k("sharp"), sharpness)
+writeVisualProfile(e, p)
 e.putFloat(k("resScale"), resScale)
 e.putBoolean(k("boost"), boostFps)
 e.putBoolean(k("direct"), directMode)
+e.putBoolean(k("originalDirect"), originalDirect)
 e.putBoolean(k("ratioMode"), ratioMode)
 e.putInt(k("ratioIdx"), ratioIdx)
 e.putFloat(k("ratioCustom"), ratioCustom)
@@ -469,10 +515,12 @@ for (i in 0..4) adjust[i] = sp.getFloat(k("adj$i"), adjust[i])
 colorAdjust = sp.getBoolean(k("cadj"), colorAdjust)
 vibrance = sp.getFloat(k("vibr"), vibrance)
 shadows = sp.getFloat(k("shadow"), shadows)
+highlights = sp.getFloat(k("highlights"), 0f)
 sharpness = sp.getFloat(k("sharp"), sharpness)
-resScale = sp.getFloat(k("resScale"), resScale)
+resScale = sp.getFloat(k("resScale"), resScale).coerceIn(0.5f, 4f)
 boostFps = sp.getBoolean(k("boost"), boostFps)
 directMode = sp.getBoolean(k("direct"), directMode)
+originalDirect = sp.getBoolean(k("originalDirect"), false)
 ratioMode = sp.getBoolean(k("ratioMode"), ratioMode)
 ratioIdx = sp.getInt(k("ratioIdx"), ratioIdx)
 ratioCustom = sp.getFloat(k("ratioCustom"), ratioCustom)
@@ -496,6 +544,7 @@ for (i in 0..4) adjust[i] = sp.getFloat("adj$i", adjust[i])
 colorAdjust = sp.getBoolean("colorAdj", colorAdjust)
 vibrance = sp.getFloat("vibrance", vibrance)
 shadows = sp.getFloat("shadows", shadows)
+highlights = sp.getFloat("highlights", 0f)
 sharpness = sp.getFloat("sharp2", sharpness)
 flipV = sp.getBoolean("flipV", flipV)
 flipH = sp.getBoolean("flipH", flipH)
@@ -503,9 +552,10 @@ gyroInvert = sp.getBoolean("gyroInvert", gyroInvert)
  }
 
  /** 当前调节值正好等于哪个滤镜预设，没有则返回 -1 */
- fun matchedFilterIndex(): Int = COLOR_FILTERS.indexOfFirst { p ->
+ fun matchedFilterIndex(): Int = if (!colorAdjust) 0 else COLOR_FILTERS.indexOfFirst { p ->
 (0..3).all { i -> kotlin.math.abs(adjust[i] - p.values[i]) < 0.001f } &&
 kotlin.math.abs(vibrance - p.values.getOrElse(4) { 0f }) < 0.001f &&
-kotlin.math.abs(shadows - p.values.getOrElse(5) { 0f }) < 0.01f
+kotlin.math.abs(shadows - p.values.getOrElse(5) { 0f }) < 0.01f &&
+kotlin.math.abs(highlights - p.values.getOrElse(6) { 0f }) < 0.001f
  }
 }

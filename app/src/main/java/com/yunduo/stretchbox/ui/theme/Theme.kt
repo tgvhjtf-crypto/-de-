@@ -1,6 +1,9 @@
 package com.yunduo.stretchbox.ui.theme
 
 import android.os.Build
+import androidx.compose.material3.Shapes
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -75,8 +78,8 @@ private fun accentDark(hue: Float, sat: Float, amoled: Boolean): ColorScheme {
   onSurfaceVariant = Color(0xFFC4C4CA),
   outline = Color(0xFF8E8E94),
   surfaceContainerLowest = if (amoled) Color.Black else Color(0xFF0C0C0C),
-  surfaceContainerLow = if (amoled) Color(0xFF0E0E10) else Color(0xFF1A1A1C),
-  surfaceContainer = if (amoled) Color(0xFF151517) else Color(0xFF1E1E21),
+  surfaceContainerLow = if (amoled) Color(0xFF0E0E10) else Color(0xFF222224),
+  surfaceContainer = if (amoled) Color(0xFF151517) else Color(0xFF252527),
   surfaceContainerHigh = Color(0xFF28282B),
   surfaceContainerHighest = Color(0xFF323235),
  )
@@ -108,5 +111,11 @@ fun StretchTheme(
   dark -> accentDark(hue, sat, amoled)
   else -> accentLight(hue, sat)
  }
- MaterialTheme(colorScheme = colors, content = content)
+ MaterialTheme(colorScheme = colors, shapes = Shapes(
+  extraSmall = RoundedCornerShape(8.dp),
+  small = RoundedCornerShape(10.dp),
+  medium = RoundedCornerShape(14.dp),
+  large = com.yunduo.stretchbox.ui.components.CardShape,
+  extraLarge = RoundedCornerShape(28.dp),
+ ), content = content)
 }

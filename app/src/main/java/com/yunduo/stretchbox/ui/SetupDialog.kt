@@ -1,20 +1,21 @@
 package com.yunduo.stretchbox.ui
 
+import com.yunduo.stretchbox.i18n.messageForUi
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
-import android.widget.Toast
+import com.yunduo.stretchbox.i18n.LocalizedToast as Toast
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import com.yunduo.stretchbox.ui.glass.AppDialog
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import com.yunduo.stretchbox.i18n.LocalizedText as Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -124,7 +125,7 @@ private fun buildChecks(ctx: Context, settings: Settings, shizuku: ShizukuState,
 
  // 7. 倍率提示
  if (settings.resScale > 1f) {
-  list.add(Check(2, "增强分辨率已开启", "当前 ${settings.resScale}×，发热或掉帧时先把它关掉再试"))
+  list.add(Check(2, "增强分辨率已开启", messageForUi("当前 %s×，发热或掉帧时先把它关掉再试", settings.resScale)))
  }
  return list
 }
@@ -142,13 +143,13 @@ fun SetupDialog(
  val checks = remember(tick, shizuku.status) { buildChecks(ctx, settings, shizuku, onRecheck) }
  val bad = checks.count { it.ok == 1 }
 
- AlertDialog(
+ AppDialog(
   onDismissRequest = onDismiss,
   title = { Text("自检向导") },
   text = {
    Column(Modifier.verticalScroll(rememberScrollState())) {
     Text(
-     if (bad == 0) "必要条件都满足了，可以开始使用。" else "有 $bad 项没通过，处理后点“重新检查”。",
+     if (bad == 0) "必要条件都满足了，可以开始使用。" else messageForUi("有 %s 项没通过，处理后点“重新检查”。", bad),
      style = MaterialTheme.typography.bodyMedium,
      color = MaterialTheme.colorScheme.onSurfaceVariant,
      modifier = Modifier.padding(bottom = 8.dp),

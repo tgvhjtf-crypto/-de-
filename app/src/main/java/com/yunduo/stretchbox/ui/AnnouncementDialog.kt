@@ -1,13 +1,14 @@
 package com.yunduo.stretchbox.ui
 
+import com.yunduo.stretchbox.i18n.messageForUi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import com.yunduo.stretchbox.ui.glass.AppDialog
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import com.yunduo.stretchbox.i18n.LocalizedText as Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -46,15 +47,23 @@ fun AnnouncementDialog(
  }
  val locked = mustWait && left > 0
 
- AlertDialog(
+ AppDialog(
   onDismissRequest = { if (!mustWait) onAgree() },
   properties = DialogProperties(dismissOnBackPress = !mustWait, dismissOnClickOutside = !mustWait),
-  title = { Text("云朵工具箱 公告") },
+  title = { Text(com.yunduo.stretchbox.i18n.appString(com.yunduo.stretchbox.R.string.announcement_title)) },
   text = {
    Column(
     modifier = Modifier.verticalScroll(rememberScrollState()),
     verticalArrangement = Arrangement.spacedBy(12.dp),
    ) {
+    repeat(3) {
+     Text(com.yunduo.stretchbox.i18n.appString(com.yunduo.stretchbox.R.string.free_notice),
+      color = MaterialTheme.colorScheme.error,
+      fontWeight = FontWeight.Bold,
+      style = MaterialTheme.typography.titleSmall)
+    }
+    Text(com.yunduo.stretchbox.i18n.appString(com.yunduo.stretchbox.R.string.free_notice_detail),
+      style = MaterialTheme.typography.bodySmall)
     Text(
      "科技不是高高在上，而是服务于人人。",
      style = MaterialTheme.typography.titleSmall,
@@ -71,7 +80,7 @@ fun AnnouncementDialog(
      style = MaterialTheme.typography.bodyMedium,
     )
     Text(
-     "官方下载有 UC 网盘和迅雷网盘两个渠道，点下面的“下载更新”自己选。第一次用可以先看“使用说明”。",
+     "点“下载更新”可选 GitHub、UC 网盘或迅雷网盘。网盘同步可能稍晚。",
      style = MaterialTheme.typography.bodyMedium,
     )
     Text("感谢大家一直以来的支持。", style = MaterialTheme.typography.bodyMedium)
@@ -81,7 +90,7 @@ fun AnnouncementDialog(
     }
     if (locked) {
      Text(
-      "请先阅读公告，${left} 秒后可以点“同意”。",
+      messageForUi("请先阅读公告，%s 秒后可以点“同意”。", left),
       style = MaterialTheme.typography.bodySmall,
       color = MaterialTheme.colorScheme.primary,
      )
@@ -92,7 +101,7 @@ fun AnnouncementDialog(
    TextButton(onClick = onAgree, enabled = !locked) {
     Text(
      when {
-      locked -> "同意（${left}）"
+      locked -> messageForUi("同意（%s）", left)
       mustWait -> "我已阅读并同意"
       else -> "知道了"
      },

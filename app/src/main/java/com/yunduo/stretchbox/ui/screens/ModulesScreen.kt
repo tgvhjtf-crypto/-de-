@@ -1,6 +1,7 @@
 package com.yunduo.stretchbox.ui.screens
 
-import android.widget.Toast
+import com.yunduo.stretchbox.i18n.messageForUi
+import com.yunduo.stretchbox.i18n.LocalizedToast as Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -22,13 +23,13 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material3.AlertDialog
+import com.yunduo.stretchbox.ui.glass.AppDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import com.yunduo.stretchbox.i18n.LocalizedText as Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -155,7 +156,7 @@ fun ModulesScreen(settings: Settings, modifier: Modifier = Modifier) {
        }
        if (m.author.isNotBlank()) {
         Text(
-         "作者：" + m.author,
+         messageForUi("作者：") + m.author,
          style = MaterialTheme.typography.bodySmall,
          color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -191,7 +192,7 @@ fun ModulesScreen(settings: Settings, modifier: Modifier = Modifier) {
           scope.launch {
            withContext(Dispatchers.IO) { ModuleStore.uninstall(ctx, m) }
            modules = ModuleStore.list(ctx)
-           Toast.makeText(ctx, "已卸载：" + m.name, Toast.LENGTH_SHORT).show()
+           Toast.makeText(ctx, messageForUi("已卸载：") + m.name, Toast.LENGTH_SHORT).show()
           }
          },
         ) {
@@ -224,14 +225,14 @@ fun ModulesScreen(settings: Settings, modifier: Modifier = Modifier) {
       FilledTonalButton(
        onClick = {
         Links.copy(ctx, Announcement.XUNLEI_CODE)
-        Toast.makeText(ctx, "提取码 " + Announcement.XUNLEI_CODE + " 已复制", Toast.LENGTH_SHORT).show()
+        Toast.makeText(ctx, messageForUi("提取码 ") + Announcement.XUNLEI_CODE + messageForUi(" 已复制"), Toast.LENGTH_SHORT).show()
         Links.open(ctx, Announcement.URL_XUNLEI)
        },
        modifier = Modifier.weight(1f),
       ) { Text("迅雷网盘") }
      }
      Text(
-      "迅雷提取码：" + Announcement.XUNLEI_CODE + "（点迅雷按钮会自动复制）",
+      messageForUi("迅雷提取码：") + Announcement.XUNLEI_CODE + messageForUi("（点迅雷按钮会自动复制）"),
       style = MaterialTheme.typography.bodySmall,
      )
     }
@@ -245,7 +246,7 @@ fun ModulesScreen(settings: Settings, modifier: Modifier = Modifier) {
     .align(Alignment.BottomEnd)
     .padding(16.dp),
   ) {
-   Icon(Icons.Filled.Add, contentDescription = "刷入模块")
+   Icon(Icons.Filled.Add, contentDescription = com.yunduo.stretchbox.i18n.AppLanguage.text("刷入模块"))
   }
  }
 
@@ -253,7 +254,7 @@ fun ModulesScreen(settings: Settings, modifier: Modifier = Modifier) {
 
  val sm = shortcutMsg
  if (sm != null) {
-  AlertDialog(
+  AppDialog(
    onDismissRequest = { shortcutMsg = null },
    title = { Text("创建快捷方式") },
    text = { Text(sm) },
@@ -271,7 +272,7 @@ fun ModulesScreen(settings: Settings, modifier: Modifier = Modifier) {
 
  val log = flashLog
  if (log != null) {
-  AlertDialog(
+  AppDialog(
    onDismissRequest = { if (!flashing) flashLog = null },
    title = { Text("刷入模块") },
    text = {

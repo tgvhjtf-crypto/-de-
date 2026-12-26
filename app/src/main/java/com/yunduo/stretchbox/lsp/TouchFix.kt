@@ -1,117 +1,146 @@
 package com.yunduo.stretchbox.lsp
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.view.InputDevice
+import android.view.InputEvent
 import android.view.MotionEvent
+import android.view.SurfaceView
+import android.view.View
 import de.robv.android.xposed.XC_MethodHook
 import de.robv.android.xposed.XC_MethodHook.MethodHookParam
 import de.robv.android.xposed.XposedBridge
 import de.robv.android.xposed.XposedHelpers
-import kotlin.math.abs
 
-/**
-* 触摸修正（做法和参考模块一致）：
-* 在触摸事件分发入口把它换成一个“坐标已换算”的新事件：x' = x × 横向缩放 + 横向偏移，y' = y × 纵向缩放 + 纵向偏移。
-* 挂钩点按顺序尝试，第一个成功的为准：ViewRootImpl.dispatchPointerEvent → Activity.dispatchTouchEvent →
-* Dialog.dispatchTouchEvent → View.dispatchPointerEvent。
-*/
 object TouchFix {
- @Volatile private var installed = false
- @Volatile private var scaleX = 1f
- @Volatile private var scaleY = 1f
- @Volatile private var offX = 0f
- @Volatile private var offY = 0f
- @Volatile private var traced = false
-
- private val callback = object : XC_MethodHook() {
-  override fun beforeHookedMethod(param: MethodHookParam) {
-   try {
-    rewrite(param)
-   } catch (t: Throwable) {
-    XposedBridge.log(t)
-   }
-  }
- }
-
- @Synchronized
- fun install(cl: ClassLoader) {
-  if (installed) return
-  installed = hookOn(cl, "android.view.ViewRootImpl", "dispatchPointerEvent") ||
-   hookOn(cl, "android.app.Activity", "dispatchTouchEvent") ||
-   hookOn(cl, "android.app.Dialog", "dispatchTouchEvent") ||
-   hookOn(cl, "android.view.View", "dispatchPointerEvent")
-  XposedBridge.log("StretchBox: touch fix " + if (installed) "installed" else "unavailable")
- }
-
- private fun hookOn(cl: ClassLoader, cls: String, method: String): Boolean {
-  return try {
-   XposedHelpers.findAndHookMethod(cls, cl, method, MotionEvent::class.java, callback)
-   true
-  } catch (_: Throwable) {
-   false
-  }
- }
-
- fun setMapping(sx: Float, sy: Float, ox: Float, oy: Float) {
-  scaleX = if (sx > 0f && sx < 8f) sx else 1f
-  scaleY = if (sy > 0f && sy < 8f) sy else 1f
-  offX = ox
-  offY = oy
- }
-
- private fun rewrite(param: MethodHookParam) {
-  val ev = param.args[0] as? MotionEvent ?: return
-  StretchHooker.tick()
-  val sx = scaleX
-  val sy = scaleY
-  val ox = offX
-  val oy = offY
-  if (abs(sx - 1f) < 0.001f && abs(sy - 1f) < 0.001f && abs(ox) < 0.5f && abs(oy) < 0.5f) return
-  val n = rebuild(ev, sx, sy, ox, oy, param) ?: return
-  param.args[0] = n
-  if (!traced && ev.actionMasked == MotionEvent.ACTION_DOWN) {
-   traced = true
-   XposedBridge.log("StretchBox: touch raw finger=" + ev.rawX + "," + ev.rawY + " -> map " + sx + "/" + sy + " off " + ox + "/" + oy)
-  }
- }
-
- private fun rebuild(ev: MotionEvent, sx: Float, sy: Float, ox: Float, oy: Float, param: MethodHookParam? = null): MotionEvent? {
-  return try {
-   val n = ev.pointerCount
-   val props = Array(n) { i ->
-    MotionEvent.PointerProperties().also { p -> ev.getPointerProperties(i, p) }
-   }
-   // 修复触控错位：以 rawX/rawY 为基准重建坐标，避免与系统/其他模块的坐标修正叠加。
-   // raw 坐标是屏幕物理坐标，换算成 view 坐标后再加上映射偏移。
-   val vloc = IntArray(2)
-   try {
-    val view = param?.args?.getOrNull(0) as? android.view.View
-    if (view != null) view.getLocationOnScreen(vloc) else { vloc[0] = 0; vloc[1] = 0 }
-   } catch (_: Throwable) { vloc[0] = 0; vloc[1] = 0 }
-   val coords = Array(n) { i ->
-    MotionEvent.PointerCoords().also { c ->
-     ev.getPointerCoords(i, c)
-     // 优先用 raw 坐标减去 view 位置，得到干净的 view 坐标，再做映射
-     val rx = if (android.os.Build.VERSION.SDK_INT >= 29) {
-      ev.getRawX(i) - vloc[0]
-     } else {
-      c.x + (ev.rawX - ev.x) - vloc[0]
-     }
-     val ry = if (android.os.Build.VERSION.SDK_INT >= 29) {
-      ev.getRawY(i) - vloc[1]
-     } else {
-      c.y + (ev.rawY - ev.y) - vloc[1]
-     }
-     c.x = rx * sx + ox
-     c.y = ry * sy + oy
+    private val hooked = HashSet<Class<*>>()
+    // 只有最外层能替换事件。线程内复用一份状态，避免每层 View、每个 MOVE 分配栈帧对象。
+    private class Dispatch {
+        var depth = 0
+        var original: MotionEvent? = null
+        var mapped: MotionEvent? = null
     }
-   }
-   MotionEvent.obtain(
-    ev.downTime, ev.eventTime, ev.action, n, props, coords,
-    ev.metaState, ev.buttonState, ev.xPrecision, ev.yPrecision,
-    ev.deviceId, ev.edgeFlags, ev.source, ev.flags,
-   )
-  } catch (t: Throwable) {
-   XposedBridge.log(t)
-   null
-  }
- }
+    private val dispatches = ThreadLocal.withInitial { Dispatch() }
+
+    private fun MotionEvent.isContact() =
+        isFromSource(InputDevice.SOURCE_CLASS_POINTER) &&
+            actionMasked in MotionEvent.ACTION_DOWN..MotionEvent.ACTION_POINTER_UP &&
+            actionMasked != MotionEvent.ACTION_OUTSIDE
+
+    // Android 已完成窗口坐标换算，此时原生队列和游戏的 dispatchTouchEvent 还没读取事件。
+    internal class WindowInput(loader: ClassLoader) : XC_MethodHook() {
+        private val rootType = Class.forName("android.view.ViewRootImpl", false, loader)
+        val stage = Class.forName("android.view.ViewRootImpl\$EarlyPostImeInputStage", false, loader)
+        val queued = Class.forName("android.view.ViewRootImpl\$QueuedInputEvent", false, loader)
+        private val owner = stage.declaredFields.first { it.type == rootType }.apply { isAccessible = true }
+        private val rootView = rootType.getDeclaredField("mView").apply { isAccessible = true }
+        private val input = queued.getDeclaredField("mEvent").apply { isAccessible = true }
+        private var available = true
+
+        override fun afterHookedMethod(param: MethodHookParam) {
+            if (!available || param.hasThrowable()) return
+            try {
+                val event = input.get(param.args[0]) as? MotionEvent ?: return
+                if (!event.isContact()) return
+                val config = StretchHooker.config ?: return
+                val root = rootView.get(owner.get(param.thisObject)) as? View ?: return
+                GameSurfaces.forWindow(root)?.mapBeforeDispatch(event, config)
+            } catch (e: Exception) {
+                available = false
+                XposedBridge.log("StretchBox: window input unavailable, using receiver mapping: $e")
+            }
+        }
+    }
+
+    private val callback = object : XC_MethodHook() {
+        override fun beforeHookedMethod(param: MethodHookParam) {
+            val state = requireNotNull(dispatches.get())
+            if (state.depth++ != 0) return
+            val original = param.args.firstOrNull() as? MotionEvent ?: return
+            try {
+                if (!original.isContact()) return
+                val config = StretchHooker.config ?: return
+                if (!config.enabled || !config.touchFix) return
+                val target = GameSurfaces.forReceiver(param.thisObject) ?: return
+                val copy = target.map(param.thisObject, original, config) ?: return
+                state.original = original
+                state.mapped = copy
+                param.args[0] = copy
+            } catch (e: Exception) {
+                XposedBridge.log(e)
+            }
+        }
+
+        override fun afterHookedMethod(param: MethodHookParam) {
+            val state = requireNotNull(dispatches.get())
+            if (state.depth == 0 || --state.depth != 0) return
+            val copy = state.mapped ?: return
+            param.args[0] = state.original
+            state.mapped = null
+            state.original = null
+            copy.recycle()
+        }
+    }
+
+    private var installed = false
+
+    @Synchronized
+    fun install(cl: ClassLoader) {
+        if (installed) return
+        installed = true
+        try {
+            val input = WindowInput(cl)
+            XposedHelpers.findAndHookMethod(input.stage, "processPointerEvent", input.queued, input)
+            XposedBridge.log("StretchBox: early window input installed")
+        } catch (t: Throwable) {
+            XposedBridge.log("StretchBox: window input unavailable (" + t.javaClass.simpleName + ")")
+        }
+        // NativeActivity 在 View 分发之前就能消费事件。AOSP 在 sendInputEvent 内同步复制
+        // MotionEvent，返回后可回收副本，未消费时 Java 路径仍从原始事件开始。
+        try {
+            XposedHelpers.findAndHookMethod(
+                "android.view.InputQueue", cl, "sendInputEvent", InputEvent::class.java,
+                Any::class.java, Boolean::class.javaPrimitiveType,
+                "android.view.InputQueue\$FinishedInputEventCallback", callback
+            )
+            XposedBridge.log("StretchBox: native input queue hook installed")
+        } catch (t: Throwable) {
+            XposedBridge.log("StretchBox: native input unavailable (" + t.javaClass.simpleName + ")")
+        }
+        // 非全屏、高清和定制系统的兼容路径。
+        hookJava(View::class.java, "dispatchTouchEvent")
+    }
+
+    /** 新建窗口时只解析一次。不同弹窗或其他窗口的原生队列不能套用这块画面的比例。 */
+    fun bind(sv: SurfaceView): Any? {
+        hookJava(sv.javaClass, "dispatchTouchEvent")
+        var context: Context = sv.context
+        while (context is ContextWrapper && context !is Activity) {
+            val base = context.baseContext ?: break
+            if (base === context) break
+            context = base
+        }
+        if (context is Activity) hookJava(context.javaClass, "onTouchEvent")
+        val parent = sv.rootView.parent ?: return null
+        return try {
+            XposedHelpers.getObjectField(parent, "mInputQueue")
+        } catch (t: Throwable) {
+            XposedBridge.log("StretchBox: cannot identify window input queue (" + t.javaClass.simpleName + ")")
+            null
+        }
+    }
+
+    @Synchronized
+    private fun hookJava(type: Class<*>, name: String) {
+        try {
+            val owner = type.getMethod(name, MotionEvent::class.java).declaringClass
+            if (owner in hooked) return
+            XposedHelpers.findAndHookMethod(owner, name, MotionEvent::class.java, callback)
+            hooked.add(owner)
+            XposedBridge.log("StretchBox: hooked " + owner.name + "." + name)
+        } catch (t: Throwable) {
+            XposedBridge.log("StretchBox: " + type.name + "." + name + " not hooked (" + t.javaClass.simpleName + ")")
+        }
+    }
 }

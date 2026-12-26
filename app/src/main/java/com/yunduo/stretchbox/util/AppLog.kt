@@ -16,6 +16,8 @@ object AppLog {
  private const val KEEP_BYTES = 500_000
  private const val SESSION_MAX = 80_000
 
+ private val changes = kotlinx.coroutines.flow.MutableStateFlow(0L)
+ val revision: kotlinx.coroutines.flow.StateFlow<Long> get() = changes
  private var file: File? = null
  private val fmt = SimpleDateFormat("MM-dd HH:mm:ss.SSS", Locale.US)
  private val session = StringBuilder()
@@ -41,7 +43,10 @@ object AppLog {
    val l = fmt.format(Date()) + " " + level + "/" + tag + ": " + msg
    session.append(l).append('\n')
    if (session.length > SESSION_MAX) session.delete(0, session.length - SESSION_MAX)
-   try { file?.appendText(l + "\n") } catch (_: Throwable) {}
+   try {
+    file?.let { it.appendText(l + "\n"); trim(it) }
+   } catch (_: Throwable) {}
+   changes.value++
    l
   }
   Log.println(when (level) { "E" -> Log.ERROR; "W" -> Log.WARN; else -> Log.INFO }, "StretchBox", "$tag: $msg")
@@ -55,7 +60,7 @@ object AppLog {
  /** 文件里最近的日志（含以前的会话） */
  @Synchronized
  fun readTail(maxChars: Int): String = try {
-  val t = file?.takeIf { it.exists() }?.readText() ?: ""
+  val t = file?.takeIf { it.exists() }?.readText().orEmpty().ifEmpty { session.toString() }
   if (t.length > maxChars) t.takeLast(maxChars).substringAfter('\n') else t
  } catch (_: Throwable) { "" }
 
@@ -64,6 +69,7 @@ object AppLog {
  fun clear() {
   try { file?.writeText("") } catch (_: Throwable) {}
   session.setLength(0)
+  changes.value++
  }
 
  private fun trim(f: File) {
