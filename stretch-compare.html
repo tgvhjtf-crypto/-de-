@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>单游戏拉伸 · 实测对比</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f8fa;color:#112d47;font:16px/1.65 system-ui,"PingFang SC","Microsoft YaHei",sans-serif}main{max-width:960px;padding:26px 16px;margin:auto}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(26px,4vw,38px);line-height:1.35;margin:4px 0 10px}h2{font-size:19px}h3{font-size:15px;margin:17px 0 4px}p,small,footer{font-size:14px;color:#48637a}
+header{padding:8px 0 19px}.tag{font-size:13px;font-weight:700;color:#00766b;letter-spacing:1px}.card{background:#fff;border:1px solid #dbe7ee;border-radius:20px;padding:18px;margin-bottom:14px}
+.row,.tools{display:flex;flex-wrap:wrap;align-items:center;gap:10px}.row{justify-content:space-between}.grid{display:grid;grid-template-columns:1fr;gap:10px}button,select,input,textarea{font:inherit;color:inherit}
+button,select{background:white;border:1px solid #c5d5df;padding:8px 12px;border-radius:11px;cursor:pointer;font-size:14px;min-height:42px}
+button:first-child{color:#00766b;background:#e7f6f3;border-color:transparent;font-weight:650}button:hover{border-color:#00766b}input[type=checkbox]{accent-color:#00766b;width:19px;height:19px;margin:3px 7px 0 0;flex:none}
+textarea,input[type=text]{width:100%;padding:10px;border-radius:12px;background:#f6f9fb;border:1px solid #cbdbe4}input[type=text]{margin:13px 0}textarea{display:block;resize:vertical;font:16px/1.8 ui-monospace,monospace;white-space:pre;overflow:auto}
+:focus-visible{outline:3px solid #44bca8;outline-offset:2px}.check{display:flex;align-items:flex-start;font-size:15px;margin:9px 0;cursor:pointer}label{min-width:0}
+.notice{background:#fff2e4;color:#904510;padding:10px 13px;border-radius:10px;display:block;margin-top:12px;font-weight:600}.notice[hidden]{display:none}
+#summary{border-left:4px solid #db8028;background:#fff7ed;padding:12px;margin:14px 0;border-radius:4px 12px 12px 4px}#summary.ok{border-color:#058776;background:#e7f6f3}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:14px}th,td{padding:11px 3px;text-align:right;border-bottom:1px solid #e4edf2}th:first-child,td:first-child{text-align:left}thead th{font-size:13px;color:#4c677c}td small{display:block;font-size:12px}.ok{color:#007367}.warn{color:#a24b0a}.note{margin:10px 0 0}.err{min-height:23px;font-size:13px}
+footer{padding:0 3px 18px}details{padding:14px 0 0}summary{font-weight:650;cursor:pointer}details p{margin-top:7px}
+@media(min-width:680px){main{padding:38px 22px}.grid{grid-template-columns:1fr 1fr;gap:18px}.card{padding:22px 26px}table{font-size:16px}td small{display:inline;margin-left:6px}th,td{padding:12px 8px}}
+@media(max-width:370px){.card{padding:13px}main{padding:16px 9px}table{font-size:13px}}
+</style>
+</head>
+<body><main>
+<header><span class="tag">ANDROID　/　离线测评</span>
+<h1>单游戏拉伸 · 实测对比</h1>
+<p>每次只比一台设备、一款游戏、一个场景。先对比云朵直通，再分别对比同画质的 GL 和可用的 LSP，全部通过才算达标。全程离线，刷新页面会清空数据。</p></header>
+<section class="card">
+<div class="row"><h2>01　录入每轮数据</h2><div class="tools"><button id="example">试用虚构样例</button><button id="reset">清空</button></div></div>
+<p class="notice" id="demo" hidden>虚构数据，仅演示计算。编辑后仍处于演示模式。点击「清空」再录入实测。</p>
+<input type="text" id="scene" aria-label="测试场景" placeholder="机型 / 游戏 / 场景 / 云朵模式 / 帧率上限">
+<div class="row"><label for="cap">云朵基线是否已触及帧率上限？</label><select id="cap"><option value="open">未封顶</option><option value="capped">已封顶</option></select></div>
+<h3>每行一轮，依次填四个数字</h3>
+<p>平均 FPS、1% Low FPS、触摸 P95 毫秒、陀螺仪 P95 毫秒。用空格或逗号分隔。两组轮数相同且各至少 5 轮才进行初筛。</p>
+<div class="grid">
+<label><h3>A　云朵 · 最强可用基线</h3><textarea id="a" rows="5" placeholder="粘贴基线数据" spellcheck="false"></textarea><div class="err" id="ea"></div></label>
+<label><h3>B　新方案 · 单窗口拉伸</h3><textarea id="b" rows="5" placeholder="粘贴新方案数据" spellcheck="false"></textarea><div class="err" id="eb"></div></label>
+</div>
+<details><summary>怎样保证两组可比？</summary>
+<p>固定游戏版本、实际渲染像素、画质、刷新率、亮度、场景、起始温度和每轮时长。两组交替测试，保持相同测量工具与统计口径。只有基线已经稳定触及同一上限才选「已封顶」。</p>
+<p>平均 FPS 取真实呈现的新帧数除以时长。建议 1% Low 统一取 1000 ÷ 最慢 1% 帧间隔的均值（毫秒）。触摸和陀螺仪分别测操作开始到屏幕可见响应的 P95。不要填刷新率、采样率或服务提交耗时。某项测不到就先补测。</p>
+</details>
+</section>
+<section class="card">
+<h2>02　人工核实</h2><p>请逐项核实。修改数据、场景或封顶状态后需重新勾选。</p>
+<label class="check"><input type="checkbox">两组实际画质、渲染像素与测试条件一致。</label>
+<label class="check"><input type="checkbox">新方案全屏无黑边、无裁切，触摸无错位，运行无崩溃。</label>
+<label class="check"><input type="checkbox">新方案未使用虚拟屏，未改动全局分辨率、密度或其他应用。</label>
+<label class="check"><input type="checkbox">等时长热稳态下，平均功耗与温升均未恶化。</label>
+</section>
+<section class="card">
+<div class="row"><h2>03　中位数与变化</h2><span id="rounds" class="tag"></span></div>
+<div id="summary" role="status"></div>
+<table><thead><tr><th>指标</th><th>云朵 A</th><th>新方案 B</th><th>变化</th></tr></thead><tbody id="rows"></tbody></table>
+<p class="note" id="rule"></p>
+<p class="note">分别取每组各轮的中位数。帧率变化按 (B − A) ÷ A 计算，延迟变化按 B − A 计算，负值表示延迟下降。显示值四舍五入，判定用未舍入数值。</p>
+</section>
+<footer>这是一组建议的工程初筛标准。即使全部满足，也只能说明当前设备、游戏与场景达标，不能自动证明整体超越或统计显著性。</footer>
+</main>
+<script>
+'use strict';
+const el=id=>document.getElementById(id);
+const checks=Array.from(document.querySelectorAll('input[type=checkbox]'));
+const names=['平均 FPS','1% Low','触摸 P95','陀螺仪 P95'];
+function parse(text){
+ const values=[];
+ for(const [i,line] of text.split(/\r?\n/).entries()){
+  if(!line.trim())continue;
+  const parts=line.trim().split(/\s*[,，]\s*|\s+/);
+  if(parts.length!==4||parts.some(s=>!/^\d+(?:\.\d+)?$/.test(s)||!Number.isFinite(+s)||+s<=0||+s>1000000))
+   return {error:'第 '+(i+1)+' 行需填 4 个正数，请核对格式与单位。'};
+  const v=parts.map(Number);
+  if(v[1]>v[0])return {error:'第 '+(i+1)+' 行的 1% Low 高于平均帧率，请核对。'};
+  values.push(v);
+ }
+ return {values};
+}
+function median(list){
+ const sorted=list.slice().sort((x,y)=>x-y),i=Math.floor(sorted.length/2);
+ return sorted.length%2 ? sorted[i] : (sorted[i-1]+sorted[i])/2;
+}
+function compare(a,b,capped){
+ return names.map((name,i)=>{
+  const x=median(a.map(v=>v[i])),y=median(b.map(v=>v[i]));
+  const delta=i<2?(y-x)*100/x:y-x;
+  const pass=i<2 ? delta+1e-9 >= (i===1?10:capped?0:5) : delta<=-5+1e-9;
+  return {name,x,y,delta,pass};
+ });
+}
+function render(){
+ const capped=el('cap').value==='capped';
+ el('rule').textContent='建议门槛：平均帧率'+(capped?'封顶时不下降':'至少提升 5%')+'，1% Low 至少提升 10%，触摸及陀螺仪的 P95 各下降至少 5 毫秒。';
+ const demo=!el('demo').hidden,summary=el('summary');
+ const report=(s,ok=false)=>{summary.textContent=(demo?'演示 · ':'')+s;summary.className=ok?'ok':'';};
+ const groups=['a','b'].map(id=>{
+  const data=parse(el(id).value),label=el('e'+id);
+  label.textContent=data.error||data.values.length+' 轮';
+  label.className='err '+(data.error?'warn':'ok');return data.values;
+ });
+ const [a,b]=groups;
+ el('rows').innerHTML='';el('rounds').textContent='';
+ if(!a||!b)return report('请先修正标出的输入错误。');
+ if(!a.length||!b.length)return report('等待两组数据，输入后自动计算。');
+ const ready=a.length>=5&&a.length===b.length;
+ const stats=compare(a,b,capped);
+ el('rounds').textContent='A '+a.length+' 轮　B '+b.length+' 轮';
+ el('rows').innerHTML=stats.map(({name,x,y,delta,pass},i)=>{
+  const unit=i<2?'%':' ms',s=(delta>0?'+':'')+delta.toFixed(2)+unit;
+  const badge=ready?'<small class="'+(pass?'ok':'warn')+'">'+(pass?'达标':'未达')+'</small>':'';
+  return '<tr><th>'+name+(i>=2?' (ms)':'')+'</th><td>'+x.toFixed(2)+'</td><td>'+y.toFixed(2)+'</td><td>'+s+badge+'</td></tr>';
+ }).join('');
+ if(!ready)return report('仅显示描述性数据。请补齐等轮数样本，每组至少 5 轮。');
+ const fails=stats.filter(x=>!x.pass).map(x=>x.name);
+ if(fails.length)return report('未通过数值初筛。未达标项为 '+fails.join('、')+'。');
+ if(!checks.every(c=>c.checked))return report('四项数值达标。人工条件尚未全部核实，暂不判定通过。');
+ report(demo?'虚构样例通过初筛，仅用于演示。':'本次场景通过初筛。请换设备和游戏复测。',true);
+}
+function changed(){checks.forEach(c=>c.checked=false);render();}
+['a','b','scene','cap'].forEach(id=>el(id).oninput=changed);
+checks.forEach(c=>c.onchange=render);
+function setup(demo){
+ el('demo').hidden=!demo;el('cap').value='open';el('scene').value=demo?'虚构场景 · 仅演示':'';
+ el('a').value=demo?'100 68 65 54\n98 71 64 55\n99 70 68 55\n102 69 66 56\n101 72 67 58':'';
+ el('b').value=demo?'107 79 58 48\n106 80 57 47\n105 82 59 49\n108 78 60 46\n109 81 60 50':'';
+ changed();
+}
+el('example').onclick=()=>setup(true);el('reset').onclick=()=>setup(false);render();
+</script>
+</body></html>
