@@ -31,7 +31,7 @@ class BinderProvider : ContentProvider() {
   val version = extras.getInt("version", -1)
   val root = uid == 0
   if (extras.getBoolean("root", false) != root) return null
-  val ok = ServiceClient.onServiceBinder(binder, version, root)
+  val ok = ServiceClient.onServiceBinder(binder, version, root, extras.getString("shellAttempt"))
   return Bundle().apply {
    putBoolean("ok", ok)
    if (ok) putBinder("client", lifetime)

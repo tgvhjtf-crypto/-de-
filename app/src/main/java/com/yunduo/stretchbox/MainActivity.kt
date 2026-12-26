@@ -207,11 +207,21 @@ setContent {
    )
   }
   if (offerShell && settings.launchMode == 1 && !shizuku.serviceBound) {
+   val shellAvailable = shizuku.mode == "Shell (2000)" && shizuku.status == ServiceClient.Status.READY
    AppDialog(
     onDismissRequest = { offerShell = false },
     title = { Text("虚拟屏服务未连接") },
-    text = { Text("Shizuku 绑定失败。可重试，或用内置 ADB 通过已授权的无线调试直接启动 Shell 服务。连接成功后才会切换启动方式。") },
-    confirmButton = { TextButton(onClick = { offerShell = false; openShell = true }) { Text("内置 ADB") } },
+    text = { Text(if (shellAvailable) "可用已授权的 Shizuku 直接启动 Shell 服务。若服务端不支持，请选内置 ADB。"
+      else "Shizuku 绑定失败。可重试，或用内置 ADB 通过已授权的无线调试直接启动 Shell 服务。连接成功后才会切换启动方式。") },
+    confirmButton = {
+     androidx.compose.foundation.layout.Row {
+      TextButton(onClick = { offerShell = false; openShell = true }) { Text("内置 ADB") }
+      if (shellAvailable) TextButton(onClick = {
+       offerShell = false
+       if (!ServiceClient.startShell(this@MainActivity)) refreshShizukuManual()
+      }) { Text("Shell 直连") }
+     }
+    },
     dismissButton = { TextButton(onClick = { offerShell = false; refreshShizukuManual() }) { Text("重试") } },
    )
   }
@@ -451,10 +461,10 @@ refreshShizuku()
  }
 
  private fun onStatusClick() {
-if (settings.launchMode == 1 && ServiceClient.phase == ServiceClient.Phase.FAILED &&
+if (settings.launchMode == 1 && ServiceClient.phase in listOf(ServiceClient.Phase.FAILED, ServiceClient.Phase.RETRYING) &&
     ServiceClient.status() == ServiceClient.Status.READY) { offerShell = true; return }
 if (settings.lspMode) { settings.helpIndex = 5; settings.showHelp = true; return }
-if (settings.launchMode == 0 && !ServiceClient.adbAlive()) { toast("内置 ADB 未连接：点右上角“切换方式”，选内置 ADB 重新连接"); return }
+if (settings.launchMode == 0 && !ServiceClient.adbAlive()) { openShell = true; return }
 when (ServiceClient.status()) {
  ServiceClient.Status.NO_PERMISSION -> ServiceClient.requestPermission()
  ServiceClient.Status.ROOT_READY -> {
@@ -563,7 +573,7 @@ val status = ServiceClient.status()
 AppLog.i("Launch", "点击进入：启动方式=${settings.launchMode} 服务状态=$status rootAgreed=${settings.rootAgreed}")
 // 内置 ADB 模式必须使用自己的 ADB Binder，不能因为 Shizuku 恰好可用就误判成功。
 if (settings.launchMode == 0 && !ServiceClient.adbAlive()) {
- toast("内置 ADB 尚未连接：请切换启动方式，重新完成配对并连接")
+ openShell = true
  return
 }
 if (settings.launchMode == 2 && !settings.rootAgreed) {
@@ -600,6 +610,10 @@ if (settings.launchMode == 2) {
  }
 }
 if (settings.launchMode == 1 && !ServiceClient.readyFor(1)) {
+ if (ServiceClient.phase == ServiceClient.Phase.FAILED) {
+  offerShell = true
+  return
+ }
  pendingGame = pkg0
  pendingMode = 1
  mainHandler.postDelayed(connectionTimeout, ServiceClient.BIND_DEADLINE)

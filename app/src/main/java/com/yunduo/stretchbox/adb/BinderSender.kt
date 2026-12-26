@@ -9,7 +9,7 @@ import com.yunduo.stretchbox.service.StretchService
 
 /**
  * 服务进程（shell / root）→ 应用：把 Binder 通过本应用的 BinderProvider 定向回传。
- * Shizuku 模式不用它（Shizuku 自带 UserService 绑定）；内置 ADB（shell）和 Root 模式共用。
+ * 内置 ADB、Shizuku Shell 直连与 Root 共用。标准 Shizuku 绑定仍使用 UserService。
  * 不再向全局 ServiceManager 注册服务：避免第三方应用拿到特权 Binder，也避开 SELinux 拦截。
  */
 object BinderSender {
@@ -38,26 +38,59 @@ object BinderSender {
   }
  }
 
- fun sendLoop(pkg: String, binder: StretchService, root: Boolean) {
+ fun sendLoop(pkg: String, binder: StretchService, root: Boolean, user: Int = 0, attempt: String? = null) {
   Thread({
    val connection = Connection()
+   val authority = "$pkg.binder"
+   val extras = Bundle().apply {
+    putBinder("binder", binder)
+    putInt("version", AdbMain.ADB_SERVER_VERSION)
+    putBoolean("root", root)
+    if (attempt != null) putString("shellAttempt", attempt)
+   }
    var fails = 0
+   var delivered = false
+   val started = android.os.SystemClock.elapsedRealtime()
    while (true) {
     try {
-     if (connection.needsDelivery(binder.hasOutput()) && isAppRunning(pkg)) {
-      val reply = sendBinder(pkg, binder, root)
+     // 新启动时应用正在等回传，部分 ROM 的 pidof 对 shell 不可见。
+     val starting = !root && !delivered && android.os.SystemClock.elapsedRealtime() - started < 15_000L
+     if (connection.needsDelivery(binder.hasOutput()) && (starting || isAppRunning(pkg))) {
+      val reply = deliver(root, user, { sendExternal(authority, root, user, extras) }) {
+       binder.shellResolver?.call(authority, "sendBinder", null, extras)
+      }
       connection.received(reply)
-      if (reply != null) {
+      if (reply?.getBoolean("ok") == true) {
+       if (!delivered && attempt != null) {
+        val client = reply.getBinder("client")
+        if (client == null) {
+         binder.destroy()
+         return@Thread
+        }
+        client.linkToDeath({ binder.destroy() }, 0)
+       }
+       delivered = true
        fails = 0
       } else {
        fails++
+       if (attempt != null && reply != null) {
+        binder.destroy()
+        return@Thread
+       }
        if (fails % 10 == 1) Log.w(TAG, "回传 Binder 失败（第 $fails 次）")
       }
      }
     } catch (t: Throwable) {
+     fails++
      Log.w(TAG, "回传异常", t)
     }
-    try { Thread.sleep(3000) } catch (_: InterruptedException) { return@Thread }
+    if (!root && !delivered && android.os.SystemClock.elapsedRealtime() - started >= 15_000L) {
+     Log.w(TAG, "未收到工具箱确认，结束未连接的 Shell 服务")
+     binder.destroy()
+     return@Thread
+    }
+    try { Thread.sleep(if (!delivered && !root && fails < 4) 400L else 3000L) }
+    catch (_: InterruptedException) { return@Thread }
    }
   }, "stretch-sender").apply { isDaemon = true }.start()
  }
@@ -70,8 +103,18 @@ object BinderSender {
   true   // 没有 pidof 命令时，当作在运行
  }
 
- private fun sendBinder(pkg: String, binder: IBinder, root: Boolean): Bundle? {
-  val authority = "$pkg.binder"
+ // 部分系统的外部 Provider 接口不可用。仅同用户、未收到回复时尝试标准 API。
+ // 应用明确拒绝的请求不能再投递，其他用户也不能退回用户 0。
+ internal fun deliver(root: Boolean, user: Int, external: () -> Bundle?, sameUser: () -> Bundle?): Bundle? {
+  if (root || user != 0) return external()
+  val response = try { external() } catch (e: Exception) {
+   Log.w(TAG, "外部回传不可用，尝试 Shell ContentResolver：${e.cause ?: e}")
+   null
+  }
+  return response ?: sameUser()
+ }
+
+ private fun sendExternal(authority: String, root: Boolean, user: Int, extras: Bundle): Bundle? {
   val smGet = Class.forName("android.os.ServiceManager").getMethod("getService", String::class.java)
   val amBinder = smGet.invoke(null, "activity") as IBinder
   val iam = Class.forName("android.app.IActivityManager")
@@ -80,25 +123,24 @@ object BinderSender {
   val token = Binder()
   val get = iam.methods.firstOrNull { it.name == "getContentProviderExternal" && it.parameterTypes.size == 4 }
    ?: return null
-  val holder = get.invoke(am, authority, 0, token, if (root) "root" else "stretchbox") ?: return null
+  val holder = get.invoke(am, authority, user, token, if (root) "root" else "stretchbox") ?: return null
   try {
    val provider = holder.javaClass.getField("provider").get(holder) ?: return null
-   return callProvider(provider, authority, binder, root)
+   return callProvider(provider, authority, extras)
   } finally {
    try {
-    iam.methods.firstOrNull { it.name == "removeContentProviderExternal" && it.parameterTypes.size == 2 }
+    val release = iam.methods.firstOrNull {
+     it.name == "removeContentProviderExternalAsUser" && it.parameterCount == 3
+    }
+    if (release != null) release.invoke(am, authority, token, user)
+    else iam.methods.firstOrNull { it.name == "removeContentProviderExternal" && it.parameterCount == 2 }
      ?.invoke(am, authority, token)
    } catch (_: Throwable) {}
   }
  }
 
  /** IContentProvider.call 的签名随系统版本变化：31+ 用 AttributionSource，30 用 6 个参数 */
- private fun callProvider(provider: Any, authority: String, binder: IBinder, root: Boolean): Bundle? {
-  val extras = Bundle().apply {
-   putBinder("binder", binder)
-   putInt("version", AdbMain.ADB_SERVER_VERSION)
-   putBoolean("root", root)
-  }
+ private fun callProvider(provider: Any, authority: String, extras: Bundle): Bundle? {
   val ip = Class.forName("android.content.IContentProvider")
   for (m in ip.methods.filter { it.name == "call" }) {
    val p = m.parameterTypes

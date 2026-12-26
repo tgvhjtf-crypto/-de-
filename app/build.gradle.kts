@@ -44,7 +44,10 @@ versionName = "3.1.$buildNumber"
     testOptions {
         unitTests.isIncludeAndroidResources = true
         unitTests.all {
-            it.systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
+            val testRepo = if (System.getenv("GITHUB_ACTIONS") == "true")
+                "https://maven-central.storage-download.googleapis.com/maven2"
+            else "https://repo.maven.apache.org/maven2"
+            it.systemProperty("robolectric.dependency.repo.url", testRepo)
             // 将测试框架的锁文件和缓存留在构建目录，兼容只读用户目录的 CI。
             it.systemProperty("user.home", rootProject.layout.buildDirectory.dir("test-home").get().asFile.apply { mkdirs() }.absolutePath)
             it.systemProperty("maven.repo.local", rootProject.layout.buildDirectory.dir("robolectric-m2").get().asFile.absolutePath)

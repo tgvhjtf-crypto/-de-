@@ -10,7 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.SystemClock
-import com.yunduo.stretchbox.service.AdbMain
+import com.yunduo.stretchbox.service.ShellLaunch
 import com.yunduo.stretchbox.shizuku.ServiceClient
 import com.yunduo.stretchbox.util.AppLog
 
@@ -135,11 +135,7 @@ object AdbClient {
 
  private fun launchService(ctx: Context, mgr: StretchAdbManager): String? {
   if (ServiceClient.selectedMode != 0) return "已取消连接"
-  val apk = ctx.applicationInfo.sourceDir
-  val main = AdbMain::class.java.name
-  // 避免按命令行模糊匹配进程，旧进程会优先通过 Binder 回连。
-  val cmd = "CLASSPATH='$apk' nohup app_process /system/bin --nice-name=stretchbox_adb " +
-   "$main ${ctx.packageName} </dev/null >/dev/null 2>&1 &"
+  val cmd = ShellLaunch.adbCommand(ctx)
   val out = StringBuffer()
   try {
    val stream = mgr.openStream("shell:$cmd")
@@ -153,12 +149,21 @@ object AdbClient {
    AppLog.e("Adb", "启动服务命令失败", t)
    return messageForUi("启动服务失败：") + (t.message ?: t.javaClass.simpleName)
   }
-  AppLog.i("Adb", "已通过 ADB 启动服务，输出：" + out.toString().ifBlank { "（无）" })
+  if (ServiceClient.adbAlive()) return null
+  val result = out.toString().trim()
+  AppLog.i("Adb", "Shell 启动结果：" + result.take(160).ifBlank { "等待 Binder 确认" })
+  when (result) {
+   "WRONG_UID" -> return "当前 ADB 未使用 Shell 身份"
+   "APK_UNREADABLE" -> return "Shell 无法读取工具箱安装包"
+   "SERVICE_EXITED" -> return "Shell 服务启动后立即退出，请查看日志"
+  }
   val end = SystemClock.elapsedRealtime() + 15_000
   while (SystemClock.elapsedRealtime() < end && ServiceClient.selectedMode == 0) {
    if (ServiceClient.adbAlive()) return null
    Thread.sleep(300)
   }
-  return messageForUi("服务没有回连：") + out.toString().take(200).ifBlank { messageForUi("（命令无输出）") } + messageForUi("。请在设置里查看日志")
+  if (ServiceClient.selectedMode != 0) return "已取消连接"
+  if (ServiceClient.adbAlive()) return null
+  return "ADB 已连接，虚拟屏服务回传超时，请查看日志"
  }
 }

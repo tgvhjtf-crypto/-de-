@@ -92,13 +92,18 @@ val style = if (settings.lspMode) {
     val message = when (shizuku.phase) {
      ServiceClient.Phase.BINDING -> "Shizuku 已授权，正在连接虚拟屏"
      ServiceClient.Phase.RETRYING -> "正在重新连接虚拟屏（2/2）"
-     ServiceClient.Phase.FAILED -> "虚拟屏未连接，点此重试或使用内置 ADB"
+     ServiceClient.Phase.SHELL -> "正在通过 Shell 直连虚拟屏"
+     ServiceClient.Phase.FAILED -> "虚拟屏未连接，点此选择连接方式"
      else -> "正在检查服务"
     }
     append(com.yunduo.stretchbox.i18n.AppLanguage.text(message))
     return@buildString
    }
-   append(if (ServiceClient.adbMode) com.yunduo.stretchbox.i18n.AppLanguage.text("内置 ADB") else "Shizuku")
+   append(when {
+    ServiceClient.usingShell -> com.yunduo.stretchbox.i18n.AppLanguage.text("Shell 直连")
+    ServiceClient.adbMode -> com.yunduo.stretchbox.i18n.AppLanguage.text("内置 ADB")
+    else -> "Shizuku"
+   })
    if (shizuku.version > 0) append(" v${shizuku.version}")
    shizuku.mode?.let { append(" · $it") }
   },
@@ -128,7 +133,7 @@ val style = if (settings.lspMode) {
   icon = Icons.Filled.Warning,
   title = "未运行",
   subtitle = when (settings.launchMode) {
-   0 -> "内置 ADB 尚未连接：请切换启动方式，重新完成配对并连接"
+   0 -> "内置 ADB 未连接，点此重连。已配对可直接连接并启动"
    2 -> "请检查 Root 授权后重试"
    else -> "请先连接并授权 Shizuku，或使用 root"
   },

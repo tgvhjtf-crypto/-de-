@@ -3,6 +3,7 @@ package com.yunduo.stretchbox.adb
 import android.os.Binder
 import android.os.Bundle
 import com.yunduo.stretchbox.service.AdbMain
+import com.yunduo.stretchbox.service.ShellLaunch
 import com.yunduo.stretchbox.shizuku.ServiceClient
 import org.junit.Assert.*
 import org.junit.Test
@@ -14,6 +15,41 @@ import org.robolectric.shadows.ShadowBinder
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], manifest = Config.NONE)
 class BinderSenderTest {
+    @Test fun publicResolverOnlyRetriesMissingShellRepliesForItsOwnUser() {
+        val ok = Bundle().apply { putBoolean("ok", true) }
+        val denied = Bundle().apply { putBoolean("ok", false) }
+        val unexpected: () -> Bundle? = { error("unexpected delivery") }
+        assertSame(ok, BinderSender.deliver(false, 0, { null }) { ok })
+        assertSame(ok, BinderSender.deliver(false, 0, { throw NoSuchMethodException() }) { ok })
+        assertSame(ok, BinderSender.deliver(false, 0, { ok }, unexpected))
+        assertSame(denied, BinderSender.deliver(false, 0, { denied }, unexpected))
+        assertNull(BinderSender.deliver(false, 10, { null }, unexpected))
+        assertNull(BinderSender.deliver(true, 0, { null }, unexpected))
+    }
+
+    @Test fun launchUsesCurrentAndroidUserAndChecksTheShellIdentity() {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        val ctx = object : android.content.ContextWrapper(app) {
+            override fun getApplicationInfo() = android.content.pm.ApplicationInfo().apply {
+                uid = 1012345
+                sourceDir = "/data/app/example/base.apk"
+            }
+        }
+        val cmd = ShellLaunch.adbCommand(ctx)
+        assertTrue(cmd.contains("id -u"))
+        assertTrue(cmd.contains("2000"))
+        assertTrue(cmd.contains("AdbMain ${ctx.packageName} 10 "))
+        assertTrue(cmd.contains("SERVICE_EXITED"))
+    }
+
+    @Test fun previousAdbServiceCanReconnectAfterUpdate() {
+        try {
+            ServiceClient.selectMode(0)
+            assertTrue(ServiceClient.onServiceBinder(Binder(), 5, false))
+            assertTrue(ServiceClient.adbAlive())
+        } finally { ServiceClient.selectMode(1) }
+    }
+
     @Test fun skipOnlyWhileAttachedAndConfirmedWithALiveClient() {
         var alive = true
         val client = object : Binder() { override fun pingBinder() = alive }

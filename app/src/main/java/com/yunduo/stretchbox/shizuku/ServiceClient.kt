@@ -8,6 +8,7 @@ import android.os.IBinder
 import com.yunduo.stretchbox.IStretchService
 import com.yunduo.stretchbox.service.AdbMain
 import com.yunduo.stretchbox.service.RootMain
+import com.yunduo.stretchbox.service.ShellLaunch
 import com.yunduo.stretchbox.service.StretchService
 import com.yunduo.stretchbox.util.AppLog
 import rikka.shizuku.Shizuku
@@ -62,7 +63,7 @@ private set
  private var args: Shizuku.UserServiceArgs? = null
  private var tagSeq = 0
  internal const val BIND_DEADLINE = 18_000L
- enum class Phase { IDLE, BINDING, RETRYING, CONNECTED, FAILED }
+ enum class Phase { IDLE, BINDING, RETRYING, SHELL, CONNECTED, FAILED }
  @Volatile var phase = Phase.IDLE
   private set
  private fun publishPhase(value: Phase) {
@@ -121,8 +122,9 @@ private set
   catch (e: Exception) { AppLog.w("Svc", "解绑失败：$e") }
  }
 
- fun shizukuDied() {
-  if (conn == null) return
+ @Synchronized fun shizukuDied() {
+  if (conn == null && shellAttempt == null) return
+  stopShell()
   conn = null
   args = null
   binding = false
@@ -150,6 +152,11 @@ private set
  /** 切换时先清除未完成请求，防止旧模式的延迟回调启动另一款游戏。 */
  @Synchronized fun selectMode(mode: Int) {
   if (requestedMode == mode) return
+  if (shellAttempt != null) {
+   stopShell()
+   service = null
+   binding = false
+  }
   rootAttempt++
   phase = Phase.IDLE
   requestedMode = mode
@@ -234,6 +241,66 @@ try { Shizuku.requestPermission(REQ_CODE) } catch (_: Throwable) {}
  fun bind(ctx: Context) {
   if (requestedMode != 1 || readyFor(1) || binding) return
   bindAttempt(ctx.applicationContext, retry = false)
+ }
+
+ @Volatile private var shellAttempt: String? = null
+ private var shellProcess: Process? = null
+ val usingShell get() = shellAttempt != null && readyFor(1)
+
+ private fun stopShell() {
+  shellAttempt = null
+  val active = service
+  val process = shellProcess ?: return
+  shellProcess = null
+  thread(name = "shell-close", isDaemon = true) {
+   runCatching { active?.destroy() }
+   runCatching { process.destroy() }
+  }
+ }
+
+ @Synchronized private fun shellFailed(attempt: String, reason: String) {
+  if (shellAttempt != attempt || requestedMode != 1 || readyFor(1)) return
+  stopShell()
+  binding = false
+  service = null
+  AppLog.w("Svc", "Shell 直连失败：$reason")
+  publishPhase(Phase.FAILED)
+ }
+
+ /** 用户主动选择的兼容通道。保留 Shizuku 模式，仅接受本次请求的 Shell 回传。 */
+ @Synchronized internal fun startShell(
+  ctx: Context,
+  launch: (Context, String) -> Process = ShellLaunch::startAuthorized,
+ ): Boolean {
+  if (requestedMode != 1 || readyFor(1) || shellAttempt != null || status() != Status.READY) return false
+  if (runCatching { Shizuku.getUid() }.getOrNull() != 2000) return false
+  unbindShizuku()
+  val app = ctx.applicationContext
+  val attempt = java.util.UUID.randomUUID().toString()
+  shellAttempt = attempt
+  binding = true
+  publishPhase(Phase.SHELL)
+  main.postDelayed({ shellFailed(attempt, "12 秒内未收到绑定确认") }, 12_000L)
+  thread(name = "shizuku-shell", isDaemon = true) {
+   try {
+    if (shellAttempt != attempt) return@thread
+    val process = launch(app, attempt)
+    val accepted = synchronized(ServiceClient) {
+     if (shellAttempt == attempt) shellProcess = process
+     shellAttempt == attempt
+    }
+    if (!accepted) {
+     process.destroy()
+     return@thread
+    }
+    val code = process.waitFor()
+    main.post { shellFailed(attempt, "进程退出，状态码 $code") }
+   } catch (e: Exception) {
+    val cause = (e.cause ?: e).javaClass.simpleName
+    main.post { shellFailed(attempt, "服务端无法启动进程（$cause）") }
+   }
+  }
+  return true
  }
 
  // The first attempt uses the SDK's component key. A retry must not reuse its
@@ -371,19 +438,24 @@ fun diag(): String = try {
    fun adbAlive(): Boolean = readyFor(0)
 
    /** BinderProvider 收到 shell 进程回传的 Binder；返回 true 表示已接受（或本来就连着同一个） */
-   @Synchronized fun onServiceBinder(binder: IBinder, version: Int, root: Boolean): Boolean {
-    if (root && (!rootAllowed || requestedMode != 2)) return false
-    if (!root && requestedMode != 0) return false
+   @Synchronized fun onServiceBinder(binder: IBinder, version: Int, root: Boolean, attempt: String? = null): Boolean {
+    val direct = attempt != null
+    when {
+     direct -> if (root || requestedMode != 1 || attempt != shellAttempt ||
+       version != AdbMain.ADB_SERVER_VERSION || status() != Status.READY) return false
+     root -> if (!rootAllowed || requestedMode != 2) return false
+     requestedMode != 0 -> return false
+    }
     if (!binder.pingBinder()) return false
-    if (version != AdbMain.ADB_SERVER_VERSION && version != 4) {
+    if (version !in 4..AdbMain.ADB_SERVER_VERSION) {
      AppLog.w("Adb", "shell 服务版本不一致（$version），已让它退出，请重新“连接并启动服务”")
      try { IStretchService.Stub.asInterface(binder).destroy() } catch (_: Throwable) {}
      return false
     }
     val cur = service
     if (cur != null && cur.asBinder().isBinderAlive) return cur.asBinder() == binder
-    val tag = if (root) "RootSvc" else "Adb"
-    val source = if (root) "Root" else "内置 ADB"
+    val tag = if (direct) "Svc" else if (root) "RootSvc" else "Adb"
+    val source = if (direct) "Shizuku Shell 直连" else if (root) "Root" else "内置 ADB"
     val remote = IStretchService.Stub.asInterface(binder)
     val s = if (version == 4) {
      AppLog.i(tag, "旧服务沿用单向触摸，重启服务后启用触摸提交确认")
@@ -391,7 +463,12 @@ fun diag(): String = try {
     } else remote
     try {
      binder.linkToDeath(IBinder.DeathRecipient {
-      if (service?.asBinder() == binder) {
+      synchronized(ServiceClient) {
+       if (service?.asBinder() !== binder) return@synchronized
+       if (direct) {
+        stopShell()
+        phase = Phase.FAILED
+       }
        service = null
        adbMode = false
        rootMode = false
@@ -400,11 +477,16 @@ fun diag(): String = try {
        onConnectionChanged?.invoke()
       }
      }, 0)
-    } catch (_: Throwable) {}
-    adbMode = !root
+    } catch (e: Exception) {
+     AppLog.w(tag, "虚拟屏服务回传时已断开：$e")
+     return false
+    }
+    if (!binder.isBinderAlive) return false
+    adbMode = !root && !direct
     rootMode = root
-    connected(s)
     binding = false
+    if (direct) phase = Phase.CONNECTED
+    connected(s)
     AppLog.i(tag, "$source 服务已连接")
     onConnectionChanged?.invoke()
     return true

@@ -5,6 +5,7 @@ import android.content.ServiceConnection
 import android.os.Binder
 import android.os.Looper
 import com.yunduo.stretchbox.shizuku.ServiceClient
+import com.yunduo.stretchbox.service.AdbMain
 import com.yunduo.stretchbox.shizuku.ServiceClient.Phase
 import org.junit.After
 import org.junit.Assert.*
@@ -19,6 +20,9 @@ import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import rikka.shizuku.Shizuku
 import java.time.Duration
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], manifest = Config.NONE, shadows = [ShizukuBindingTest.Sdk::class],
@@ -29,8 +33,10 @@ class ShizukuBindingTest {
         companion object {
             val calls = mutableListOf<ServiceConnection>()
             @JvmStatic @Implementation fun pingBinder() = true
-            @JvmStatic @Implementation fun checkSelfPermission() = 0
-            @JvmStatic @Implementation fun getUid() = 2000
+            var granted = true
+            @JvmStatic @Implementation fun checkSelfPermission() = if (granted) 0 else -1
+            var serverUid = 2000
+            @JvmStatic @Implementation fun getUid() = serverUid
             @JvmStatic @Implementation fun getVersion() = 13
             @JvmStatic @Implementation fun getSELinuxContext() = "test"
 
@@ -49,6 +55,8 @@ class ShizukuBindingTest {
     private fun bind() = ServiceClient.bind(RuntimeEnvironment.getApplication())
 
     @Before fun start() {
+        Sdk.granted = true
+        Sdk.serverUid = 2000
         ServiceClient.selectMode(0)
         ServiceClient.selectMode(1)
         Sdk.calls.clear()
@@ -96,5 +104,71 @@ class ShizukuBindingTest {
         main.idleFor(Duration.ofSeconds(20))
         assertEquals(2, Sdk.calls.size)
         assertNull(ServiceClient.service)
+    }
+
+    private class ShellProcess : Process() {
+        private val closed = CountDownLatch(1)
+        override fun waitFor(): Int { closed.await(); return 0 }
+        override fun destroy() = closed.countDown()
+        override fun exitValue() = if (closed.count == 0L) 0 else throw IllegalThreadStateException()
+        override fun getInputStream() = java.io.ByteArrayInputStream(byteArrayOf())
+        override fun getErrorStream() = java.io.ByteArrayInputStream(byteArrayOf())
+        override fun getOutputStream() = java.io.ByteArrayOutputStream()
+    }
+
+    private fun requestShell(): String {
+        val tickets = ArrayBlockingQueue<String>(1)
+        assertTrue(ServiceClient.startShell(RuntimeEnvironment.getApplication()) { _, ticket ->
+            tickets.add(ticket)
+            ShellProcess()
+        })
+        return requireNotNull(tickets.poll(3, TimeUnit.SECONDS))
+    }
+
+    @Test fun directShellRequiresCurrentRequestAndCannotBeTakenOverByAdbOrLateSdk() {
+        val stale = Sdk.calls.single()
+        val ticket = requestShell()
+        val version = AdbMain.ADB_SERVER_VERSION
+        assertFalse(ServiceClient.onServiceBinder(Binder(), version, false))
+        assertFalse(ServiceClient.onServiceBinder(Binder(), version, true, ticket))
+        assertFalse(ServiceClient.onServiceBinder(Binder(), version, false, "previous"))
+        val shell = Binder()
+        assertTrue(ServiceClient.onServiceBinder(shell, version, false, ticket))
+        stale.onServiceConnected(name, Binder())
+        main.idleFor(Duration.ofSeconds(20))
+        assertTrue(ServiceClient.usingShell)
+        assertTrue(ServiceClient.readyFor(1))
+        assertFalse(ServiceClient.adbAlive())
+        assertSame(shell, ServiceClient.service?.asBinder())
+        ServiceClient.selectMode(0)
+        assertFalse(ServiceClient.onServiceBinder(shell, version, false, ticket))
+    }
+
+    @Test fun timedOutShellAndWrongIdentityCannotConnect() {
+        Sdk.serverUid = 0
+        assertFalse(ServiceClient.startShell(RuntimeEnvironment.getApplication()))
+        Sdk.serverUid = 2000
+        val expired = requestShell()
+        main.idleFor(Duration.ofSeconds(13))
+        assertEquals(Phase.FAILED, ServiceClient.phase)
+        assertFalse(ServiceClient.onServiceBinder(Binder(), AdbMain.ADB_SERVER_VERSION, false, expired))
+        assertNull(ServiceClient.service)
+    }
+
+    @Test fun directConnectionRequiresAuthorizationAndEndsWithShizuku() {
+        Sdk.granted = false
+        assertFalse(ServiceClient.startShell(RuntimeEnvironment.getApplication()))
+        Sdk.granted = true
+        val ticket = requestShell()
+        val binder = Binder()
+        val version = AdbMain.ADB_SERVER_VERSION
+        Sdk.granted = false
+        assertFalse(ServiceClient.onServiceBinder(binder, version, false, ticket))
+        Sdk.granted = true
+        assertTrue(ServiceClient.onServiceBinder(binder, version, false, ticket))
+        ServiceClient.shizukuDied()
+        assertFalse(ServiceClient.usingShell)
+        assertNull(ServiceClient.service)
+        assertFalse(ServiceClient.onServiceBinder(binder, version, false, ticket))
     }
 }

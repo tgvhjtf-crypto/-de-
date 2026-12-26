@@ -30,6 +30,9 @@ val MODULE_SCRIPT_RE = Regex("^/storage/emulated/\\d+/Android/data/com\\.yunduo\
 
  @Volatile private var intro: IntroSpeed? = null
  private var mediaContext: android.content.Context? = null
+ // 仅在获得真实 Shell 包的 Context 后提供给同一进程的回传线程。
+ internal var shellResolver: android.content.ContentResolver? = null
+  private set
  private var initError: String? = null
  private var displayManager: DisplayManager? = null
  private var injector: InputInjector? = null
@@ -49,8 +52,11 @@ try {
  val shellManager = if (android.os.Process.myUid() == 2000) {
   try {
    val shell = ctx.createPackageContext("com.android.shell", 0)
-   if (shell.applicationInfo.uid == android.os.Process.myUid())
-    shell.also { mediaContext = it }.getSystemService(DisplayManager::class.java) else null
+   if (shell.applicationInfo.uid == android.os.Process.myUid()) {
+    mediaContext = shell
+    shellResolver = shell.contentResolver
+    shell.getSystemService(DisplayManager::class.java)
+   } else null
   } catch (e: Exception) {
    Log.w(TAG, "Shell 显示服务暂不可用，使用兼容初始化", e)
    null
