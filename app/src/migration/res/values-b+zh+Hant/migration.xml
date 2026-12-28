@@ -1,0 +1,13 @@
+<resources>
+    <string name="m_title">雲朵工具箱已停止維護</string>
+    <string name="m_free">雲朵 1.0.0  ·  永久免費</string>
+    <string name="m_body">請使用「雲朵」繼續遊戲。新版改善多指觸控、高更新率與卡頓後的畫面恢復，安裝包比舊工具箱小 66.5%。</string>
+    <string name="m_note">雲朵需另外安裝。舊設定保留在本機，不會自動移轉。</string>
+    <string name="m_get">立即下載雲朵</string>
+    <string name="m_open">開啟雲朵</string>
+    <string name="m_exit">退出應用程式</string>
+    <string name="m_copied">無法開啟瀏覽器，已複製下載連結。</string>
+    <string name="m_failed">無法開啟雲朵，請確認應用程式是否已啟用。</string>
+    <string name="m_conflict">偵測到相同套件名稱的應用程式，簽章與官方版本不符。請確認安裝來源。</string>
+    <string name="m_older">可直接從 Axis 或 Vela 升級到雲朵，工具箱設定不會自動移轉。</string>
+</resources>

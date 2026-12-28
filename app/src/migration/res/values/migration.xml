@@ -1,0 +1,13 @@
+<resources>
+    <string name="m_title">云朵工具箱已停止维护</string>
+    <string name="m_free">云朵 1.0.0  ·  永久免费</string>
+    <string name="m_body">请使用「云朵」继续游戏。新版优化了多指触摸、高刷和卡顿后的画面恢复，安装包比旧工具箱小 66.5%。</string>
+    <string name="m_note">云朵需单独安装。旧配置保留在本机，不会自动迁移。</string>
+    <string name="m_get">立即下载云朵</string>
+    <string name="m_open">打开云朵</string>
+    <string name="m_exit">退出应用</string>
+    <string name="m_copied">无法打开浏览器，已复制下载链接。</string>
+    <string name="m_failed">无法打开云朵，请检查应用是否已启用。</string>
+    <string name="m_conflict">检测到同包名应用，签名与官方版本不符。请核实安装来源。</string>
+    <string name="m_older">检测到旧版 Axis 或 Vela。可覆盖升级到云朵，工具箱配置不会自动迁移。</string>
+</resources>

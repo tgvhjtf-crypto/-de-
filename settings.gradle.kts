@@ -21,3 +21,7 @@ dependencyResolutionManagement {
 }
 rootProject.name = "StretchBox"
 include(":app")
+
+// The final Toolbox update ships only the migration screen. Keep the previous
+// app sources for reference without packaging its game services or hooks.
+project(":app").buildFileName = "migration.gradle.kts"

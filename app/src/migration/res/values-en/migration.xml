@@ -1,0 +1,13 @@
+<resources>
+    <string name="m_title">StretchBox support has ended</string>
+    <string name="m_free">Yunduo 1.0.0  ·  Free forever</string>
+    <string name="m_body">Continue playing with Yunduo. Its APK is 66.5% smaller than the previous Toolbox APK. It improves multi-touch handling, high refresh rate support and display recovery after stalls.</string>
+    <string name="m_note">Install Yunduo separately. Toolbox settings stay on this device and do not transfer automatically.</string>
+    <string name="m_get">Download Yunduo</string>
+    <string name="m_open">Open Yunduo</string>
+    <string name="m_exit">Exit</string>
+    <string name="m_copied">No browser available. Download link copied.</string>
+    <string name="m_failed">Cannot open Yunduo. Check that it is enabled.</string>
+    <string name="m_conflict">This package has a different signing certificate. Verify its source.</string>
+    <string name="m_older">You can upgrade Axis or Vela in place. Toolbox settings remain separate.</string>
+</resources>

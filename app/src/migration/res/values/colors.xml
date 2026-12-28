@@ -1,0 +1,7 @@
+<resources>
+    <color name="page">#EFF4FE</color>
+    <color name="paper">#FFFFFF</color>
+    <color name="ink">#12213D</color>
+    <color name="copy">#475772</color>
+    <color name="accent">#2159C8</color>
+</resources>

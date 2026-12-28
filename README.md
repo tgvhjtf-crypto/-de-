@@ -1,3 +1,14 @@
+# 云朵工具箱迁移版
+
+**旧工具箱已停止维护。** 当前版本覆盖安装后，仅提供下载或打开 [云朵](https://github.com/tgvhjtf-crypto/Axis/releases/tag/v1.0.0) 和退出两个操作。更新前请先结束游戏、恢复系统设置、停用旧 LSPosed 模块并记录所需配置。旧偏好保留在本机，无法在迁移页查看或自动导入云朵。
+
+- 工具箱沿用 `com.yunduo.stretchbox`，云朵使用 `io.axis.play`。迁移页只会打开签名匹配且版本号至少为 11 的云朵。
+- 迁移版从 `app/migration.gradle.kts` 和 `app/src/migration` 构建。运行 `gradle testDebugUnitTest assembleRelease` 可测试并打包。正式覆盖安装需使用原工具箱签名。
+- 旧版仍按自身规则检查真实版本。新版云朵的更新通道独立，累计跳过四个不同版本后要求更新。
+- 下方内容仅记录历史版本功能。上一个完整工具箱版本为 [3.1.62788494](https://github.com/tgvhjtf-crypto/-de-/releases/tag/v3.1.62788494)。
+
+---
+
 # 云朵工具箱（StretchBox）
 
 > 本仓库已完成 **阶段一（标准目录拆分 + CI/CD 与 Secrets 签名迁移）**、**阶段二（特权服务安全加固）**，并已更换正式包名与签名密钥。
