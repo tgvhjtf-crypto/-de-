@@ -7,8 +7,6 @@ concurrency:
   group: gitee-update
   cancel-in-progress: false
 on:
-  release:
-    types: [published, released]
   workflow_dispatch:
     inputs:
       version:
@@ -101,13 +99,27 @@ jobs:
             if tuple(map(int, current.split("."))) >= tuple(map(int, os.environ["VERSION"].split("."))):
                 print("已发布相同或更高版本，保留现有公告")
                 raise SystemExit(0)
+        if os.environ["GITHUB_EVENT_NAME"] != "workflow_dispatch" or os.environ["VERSION"] != "3.1.62582708":
+            raise SystemExit("This branch is only for the Yunduo migration notice")
+        from pathlib import Path
+        base = Path("/tmp/gitee")
+        target = base / "vela" / "update.json"
+        if (base/"vela").is_symlink() or target.is_symlink() or (base/"update.json").is_symlink():
+            raise SystemExit("Unexpected notice path")
+        if json.loads((base/"update.json").read_text())["version"] != os.environ["VERSION"]:
+            raise SystemExit("Toolbox version has changed")
+        payload = '{\n  "packageName": "io.axis.play",\n  "version": "1.0.0",\n  "notes": "云朵 1.0.0\\n每一帧，都跟得上你。\\n\\n• 沿用 Axis / Vela 的包名和签名，保留原有配置。\\n• 游戏画面短暂停顿后，如果原服务仍在线，换面失败可重试一次。GL 长时间没收到新帧时主动检查纹理。\\n• 各 GL 模式记录持续约 60 帧的情况。屏幕或应用刷新率也降到 60 Hz 时，视温控和省电状态尝试恢复窗口高刷。\\n• 优化多指触摸中断处理和音量键三击，悬浮数字可调整大小。直通和 S3 显示屏幕刷新率。\\n• 累计跳过 4 个不同的新版本后，只能更新或退出。重复跳过同一版本只计一次。\\n\\n云朵永久免费。仅从官方发布页下载安装。"\n}\n'
+        if target.exists() and json.loads(target.read_text()) != json.loads(payload):
+            raise SystemExit("A different notice is already published")
+        target.parent.mkdir(exist_ok=True)
+        target.write_text(payload, encoding="utf-8")
         with open("/tmp/gitee/update.json", "w", encoding="utf-8") as f:
             json.dump({"version": os.environ["VERSION"], "notes": notes}, f, ensure_ascii=False, indent=2)
         PY
         cd /tmp/gitee
         git config user.email "actions@users.noreply.github.com"
         git config user.name "github-actions"
-        git add update.json
+        git add update.json vela/update.json
         git commit -m "version $VERSION" || { echo "update.json 没有变化"; exit 0; }
         git push
         echo "已把线上版本号设为 $VERSION"
