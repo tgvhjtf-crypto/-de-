@@ -51,11 +51,11 @@ class AppLanguageTest {
     @Test fun forcedUpdatesAndReticleProfiles() {
         val settings = com.yunduo.stretchbox.data.Settings(app)
         settings.autoCheckUpdate = false
-        settings.updateSkips = 2
+        settings.updateSkips = 3
         assertFalse(settings.shouldCheckOnLaunch())
         settings.updateSkips++
         assertTrue(settings.shouldCheckOnLaunch())
-        assertEquals(3, com.yunduo.stretchbox.data.Announcement.FORCE_AFTER_SKIPS)
+        assertEquals(4, com.yunduo.stretchbox.data.Announcement.FORCE_AFTER_SKIPS)
         fun store(pkg: String?) = com.yunduo.stretchbox.ui.appearance.AppearanceStore(app, pkg)
         val global = store(null)
         val first = store("first")

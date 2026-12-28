@@ -95,6 +95,7 @@ internal object EnglishText {
         "两个渠道的内容一致，选哪个都行。请只从官方渠道下载。" -> "Both links offer the same files. Use official sources only."
         "上次使用" -> "Last used"
         "打开" -> "Open"
+        "下载云朵" -> "Download Yunduo"
         "已复制链接" -> "Link copied"
         "复制链接" -> "Copy link"
         "已复制提取码" -> "Access code copied"

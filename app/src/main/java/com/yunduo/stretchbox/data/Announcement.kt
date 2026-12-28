@@ -5,13 +5,16 @@ object Announcement {
  /** 应用源码与正式版本下载。 */
  const val SOURCE_URL = "https://github.com/tgvhjtf-crypto/-de-/tree/codex/game-panel-fps"
 
+ // Separate package. Never use this APK to satisfy a Toolbox update.
+ const val YUNDUO_APK = "https://gh-proxy.com/https://github.com/tgvhjtf-crypto/Axis/releases/download/v1.0.0/Axis-1.0.0-universal.apk"
+
  const val RELEASE_URL = "https://github.com/tgvhjtf-crypto/-de-/releases/latest/download/StretchBox.apk"
 
  /** 公告版本：改了公告内容就把它 +1，所有人会重新读 10 秒并再次同意 */
  const val VERSION = 2
 
  /** 有新版本时连续跳过这么多次后，变成强制更新 */
- const val FORCE_AFTER_SKIPS = 3
+ const val FORCE_AFTER_SKIPS = 4
 
  internal fun checkOnLaunch(automatic: Boolean, skippedVersions: Int) =
   automatic || skippedVersions >= FORCE_AFTER_SKIPS

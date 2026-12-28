@@ -1,3 +1,9 @@
+Yunduo 1.0.0 is available for free
+
+Choose Download Yunduo or Copy link below. The new app improves display recovery, multi-touch input and refresh rate handling. It requires Android 11 or later.
+
+Yunduo installs separately and keeps its own settings. End the Toolbox session before using Yunduo. Run only one tool per game. If you already have Yunduo, skip the download. You can reopen this notice in Settings under Changelog.
+
 In development · Virtual display and session diagnostics
 
 • Shizuku permission and service binding have separate status messages. If the second binding attempt fails, you can choose paired wireless ADB to start the Shell service.

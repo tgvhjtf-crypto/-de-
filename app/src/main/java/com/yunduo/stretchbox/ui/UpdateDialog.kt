@@ -54,7 +54,7 @@ fun UpdateDialog(settings: Settings, currentVersion: String, onDismiss: () -> Un
  val forced = hasNew && settings.updateSkips >= limit
 
  val skip = {
-  // 同一个版本只累计一次；累计跳过 3 个不同版本后立即强制更新。
+  // 同一个版本只累计一次；累计跳过 4 个不同版本后立即强制更新。
   if (hasNew && settings.lastSkippedVersion != r.latest) {
    settings.updateSkips += 1
    settings.lastSkippedVersion = r.latest

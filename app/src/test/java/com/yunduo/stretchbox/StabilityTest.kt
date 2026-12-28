@@ -12,7 +12,7 @@ class StabilityTest {
     @Test fun disablingOptionalChecksKeepsForcedUpdates() {
         assertTrue(Announcement.checkOnLaunch(true, 0))
         assertFalse(Announcement.checkOnLaunch(false, 2))
-        assertTrue(Announcement.checkOnLaunch(false, 3))
+        assertFalse(Announcement.checkOnLaunch(false, 3))
         assertTrue(Announcement.checkOnLaunch(false, 4))
     }
 
