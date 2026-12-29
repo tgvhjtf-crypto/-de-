@@ -1,86 +1,32 @@
-name: Publish update notice
-# 手动运行：把“已发布正式包的版本号”写到 Gitee 的 update.json。
-# 用户只会在这个版本号比他当前版本高时收到更新提示，使用安装包里的版本号，避免与发行标签混淆。
+name: Publish Yunduo 1.0.1 notice
 permissions:
   contents: read
 concurrency:
   group: gitee-update
   cancel-in-progress: false
 on:
-  release:
-    types: [published, released]
   workflow_dispatch:
     inputs:
       version:
-        description: '已发布正式包的版本号，如 3.1.59312119（App 弹窗里的“当前版本”就是）'
+        description: 'Yunduo version'
         required: true
       notes:
-        description: '更新说明（可留空，多行用 \n 分隔）'
-        required: false
-        default: ''
+        description: 'Yunduo release notes'
+        required: true
 jobs:
-  verify-release:
-    if: github.event_name == 'release' && !github.event.release.prerelease && !github.event.release.draft
-    runs-on: ubuntu-latest
-    outputs:
-      version: ${{ steps.metadata.outputs.version }}
-      notes: ${{ steps.metadata.outputs.notes }}
-    steps:
-    - name: Check latest official APK before publishing
-      id: metadata
-      env:
-        GH_TOKEN: ${{ github.token }}
-        RELEASE_ID: ${{ github.event.release.id }}
-      run: |
-        set -euo pipefail
-        gh api "repos/$GITHUB_REPOSITORY/releases/latest" > latest.json
-        if [[ "$(jq -r .id latest.json)" != "$RELEASE_ID" ]]; then exit 0; fi
-        ASSET=$(jq -er '.assets[] | select(.name == "StretchBox.apk" and .state == "uploaded") | .id' latest.json)
-        gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/$ASSET" > StretchBox.apk
-        TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-        "$TOOLS/apksigner" verify --print-certs StretchBox.apk > signing.txt
-        grep -qi '^Signer #1 certificate SHA-256 digest: ec57d536c432e3bf7e63f7b4c7a9289ead0fc33477734bac4f81e56a1b73d1fa$' signing.txt
-        "$TOOLS/aapt" dump badging StretchBox.apk > package.txt
-        python3 - <<'PYTHON'
-        import hashlib, json, os, pathlib, re
-        latest = json.loads(pathlib.Path('latest.json').read_text())
-        metadata = pathlib.Path('package.txt').read_text().splitlines()[0]
-        m = re.match(r"package: name='com[.]yunduo[.]stretchbox' versionCode='([0-9]+)' versionName='(3[.]1[.]([0-9]+))'", metadata)
-        if not m or m[1] != m[3]:
-            raise SystemExit("Unexpected APK package or version")
-        asset, = [a for a in latest['assets'] if a['name']=='StretchBox.apk']
-        with open('StretchBox.apk','rb') as apk:
-            sha = hashlib.file_digest(apk, 'sha256').hexdigest()
-        if asset.get('digest') and asset['digest'] != 'sha256:' + sha:
-            raise SystemExit('Release digest mismatch')
-        url = asset['browser_download_url']
-        if not url.startswith('https://github.com/' + os.environ['GITHUB_REPOSITORY'] + '/releases/download/'):
-            raise SystemExit('Unexpected release URL')
-        notes = f"云朵工具箱 {m[2]} 正式版\n本软件永久免费，请勿购买。\n\n下载 APK\n{url}\n\n"
-        summary = [line.strip()[:120] for line in (latest.get('body') or '').splitlines() if line.startswith(('- ', '• '))]
-        for line in summary[:5]:
-            if len(notes) + len(line) > 490: break
-            notes += line + '\n'
-        notes += '\nAPK SHA-256\n' + sha
-        with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
-            print('version=' + m[2], file=out)
-            print('notes=' + notes.replace('\n', '\\n'), file=out)
-        PYTHON
   publish:
-    needs: verify-release
-    if: >-
-      always() && !cancelled() &&
-      (github.event_name == 'workflow_dispatch' ||
-       (needs.verify-release.result == 'success' && needs.verify-release.outputs.version != ''))
+    if: github.repository == 'tgvhjtf-crypto/-de-' && github.ref == 'refs/heads/notices/yunduo-1.0.1'
     runs-on: ubuntu-latest
+    timeout-minutes: 4
     steps:
-    - name: Write update.json to Gitee
+    - name: Publish only vela/update.json
       env:
+        VERSION: ${{ inputs.version }}
+        NOTES: ${{ inputs.notes }}
         GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
         GITEE_REPO: ${{ secrets.GITEE_REPO }}
-        VERSION: ${{ inputs.version || needs.verify-release.outputs.version }}
-        NOTES: ${{ inputs.notes || needs.verify-release.outputs.notes }}
       run: |
+        set -euo pipefail
         if [ -z "$GITEE_TOKEN" ] || [ -z "$GITEE_REPO" ]; then
           echo "没有配置 GITEE_TOKEN / GITEE_REPO（仓库 Settings → Secrets → Actions）"
           exit 1
@@ -89,25 +35,30 @@ jobs:
           echo "版本号格式不对，应类似 3.1.59312119：$VERSION"
           exit 1
         fi
+        test "$GITEE_REPO" = "DYgongjuxiang/app-update"
         OWNER="${GITEE_REPO%%/*}"
-        rm -rf /tmp/gitee
-        git clone "https://${OWNER}:${GITEE_TOKEN}@gitee.com/${GITEE_REPO}.git" /tmp/gitee
+        test ! -e /tmp/gitee
+        git clone --single-branch --branch master --depth=1 "https://${OWNER}:${GITEE_TOKEN}@gitee.com/${GITEE_REPO}.git" /tmp/gitee
         python3 - <<'PY'
-        import json, os
-        notes = os.environ.get("NOTES", "").replace("\\n", "\n").strip()
-        if os.environ["GITHUB_EVENT_NAME"] == "release" and os.path.exists("/tmp/gitee/update.json"):
-            with open("/tmp/gitee/update.json", encoding="utf-8") as f:
-                current = json.load(f)["version"]
-            if tuple(map(int, current.split("."))) >= tuple(map(int, os.environ["VERSION"].split("."))):
-                print("已发布相同或更高版本，保留现有公告")
-                raise SystemExit(0)
-        with open("/tmp/gitee/update.json", "w", encoding="utf-8") as f:
-            json.dump({"version": os.environ["VERSION"], "notes": notes}, f, ensure_ascii=False, indent=2)
+        import json,os
+        from pathlib import Path
+        root=Path('/tmp/gitee')
+        folder=root/'vela'
+        path=folder/'update.json'
+        if folder.is_symlink() or path.is_symlink() or not path.is_file():
+            raise SystemExit('Unexpected notice path')
+        publish={'packageName': 'io.axis.play', 'version': '1.0.1', 'notes': '云朵 1.0.1 · 触摸修复\n\n• 修复部分设备进入游戏后能点按、无法滑动或长按中途断开的问题。虚拟屏接管焦点时，正在进行的拖动可以继续。\n• 切回桌面、退出容器或服务断开时，清理尚未松开的触点，减少操作残留。\n• 运行日志新增滑动提交次数、取消次数和最近中断原因。默认不记录触摸坐标。\n\n适用于 Shizuku、内置 ADB 和 Root 虚拟屏。LSPosed 直启未改动。可从云朵 1.0.0 直接覆盖升级，保留配置。\n\n云朵永久免费。'}
+        if os.getenv('GITHUB_EVENT_NAME')!='workflow_dispatch' or os.environ['VERSION']!=publish['version'] or os.environ['NOTES']!=publish['notes']:
+            raise SystemExit('Unexpected dispatch')
+        online=json.loads(path.read_text(encoding='utf-8'))
+        if online!=publish and online!={'packageName': 'io.axis.play', 'version': '1.0.0', 'notes': '云朵 1.0.0\n每一帧，都跟得上你。\n\n• 沿用 Axis / Vela 的包名和签名，保留原有配置。\n• 游戏画面短暂停顿后，如果原服务仍在线，换面失败可重试一次。GL 长时间没收到新帧时主动检查纹理。\n• 各 GL 模式记录持续约 60 帧的情况。屏幕或应用刷新率也降到 60 Hz 时，视温控和省电状态尝试恢复窗口高刷。\n• 优化多指触摸中断处理和音量键三击，悬浮数字可调整大小。直通和 S3 显示屏幕刷新率。\n• 累计跳过 4 个不同的新版本后，只能更新或退出。重复跳过同一版本只计一次。\n\n云朵永久免费。仅从官方发布页下载安装。'}:
+            raise SystemExit('Online Yunduo feed has changed. Stopping.')
+        path.write_text(json.dumps(publish, ensure_ascii=False, indent=2)+'\n',encoding='utf-8')
         PY
         cd /tmp/gitee
         git config user.email "actions@users.noreply.github.com"
         git config user.name "github-actions"
-        git add update.json
-        git commit -m "version $VERSION" || { echo "update.json 没有变化"; exit 0; }
-        git push
-        echo "已把线上版本号设为 $VERSION"
+        git add -- vela/update.json
+        if git diff --cached --quiet; then exit 0; fi
+        git commit -m "云朵 1.0.1 触摸修复公告" --only -- vela/update.json
+        git push origin HEAD:master
