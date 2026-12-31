@@ -1,4 +1,4 @@
-name: Publish Yunduo 1.0.1 notice
+name: Publish Yunduo beta 2 announcement
 permissions:
   contents: read
 concurrency:
@@ -15,7 +15,7 @@ on:
         required: true
 jobs:
   publish:
-    if: github.repository == 'tgvhjtf-crypto/-de-' && github.ref == 'refs/heads/notices/yunduo-1.0.1'
+    if: github.repository == 'tgvhjtf-crypto/-de-' && github.ref == 'refs/heads/notices/yunduo-beta2-info'
     runs-on: ubuntu-latest
     timeout-minutes: 4
     steps:
@@ -47,11 +47,11 @@ jobs:
         path=folder/'update.json'
         if folder.is_symlink() or path.is_symlink() or not path.is_file():
             raise SystemExit('Unexpected notice path')
-        publish={'packageName': 'io.axis.play', 'version': '1.0.1', 'notes': '云朵 1.0.1 · 触摸修复\n\n• 修复部分设备进入游戏后能点按、无法滑动或长按中途断开的问题。虚拟屏接管焦点时，正在进行的拖动可以继续。\n• 切回桌面、退出容器或服务断开时，清理尚未松开的触点，减少操作残留。\n• 运行日志新增滑动提交次数、取消次数和最近中断原因。默认不记录触摸坐标。\n\n适用于 Shizuku、内置 ADB 和 Root 虚拟屏。LSPosed 直启未改动。可从云朵 1.0.0 直接覆盖升级，保留配置。\n\n云朵永久免费。'}
+        publish={'packageName': 'io.axis.play', 'version': '1.0.1', 'notes': '云朵 1.0.2 Beta 2｜自愿内测\n\n本轮重点测试《使命召唤》实战卡顿和起手滑动延迟。正式版仍为 1.0.1，未参加内测的用户可继续使用。内测不计入跳过更新次数。\n\n内测用户可在「画面 → 性能策略」中选择，重启游戏后生效。\n• 标准（默认）保留完整诊断。运行流畅的游戏建议先保持默认。\n• 经典性能减少后台采样，保留原有清晰度。《使命召唤》可先试这档。\n• 低负载将虚拟屏渲染倍率限制在 0.8 倍以内，画面可能变软。\n\n以上策略适用于虚拟屏。直通模式的悬浮数字代表屏幕刷新率，不能用来判断游戏实际帧率。\n\n实战效果还需验证。请在相同地图、画质和刷新率下对比。遇到卡顿时标记异常，约 10 秒后导出日志，检查并去除个人信息后再反馈。\n\n以下为正式版更新内容\n云朵 1.0.1 · 触摸修复\n\n• 修复部分设备进入游戏后能点按、无法滑动或长按中途断开的问题。虚拟屏接管焦点时，正在进行的拖动可以继续。\n• 切回桌面、退出容器或服务断开时，清理尚未松开的触点，减少操作残留。\n• 运行日志新增滑动提交次数、取消次数和最近中断原因。默认不记录触摸坐标。\n\n适用于 Shizuku、内置 ADB 和 Root 虚拟屏。LSPosed 直启未改动。可从云朵 1.0.0 直接覆盖升级，保留配置。\n\n云朵永久免费。'}
         if os.getenv('GITHUB_EVENT_NAME')!='workflow_dispatch' or os.environ['VERSION']!=publish['version'] or os.environ['NOTES']!=publish['notes']:
             raise SystemExit('Unexpected dispatch')
         online=json.loads(path.read_text(encoding='utf-8'))
-        if online!=publish and online!={'packageName': 'io.axis.play', 'version': '1.0.0', 'notes': '云朵 1.0.0\n每一帧，都跟得上你。\n\n• 沿用 Axis / Vela 的包名和签名，保留原有配置。\n• 游戏画面短暂停顿后，如果原服务仍在线，换面失败可重试一次。GL 长时间没收到新帧时主动检查纹理。\n• 各 GL 模式记录持续约 60 帧的情况。屏幕或应用刷新率也降到 60 Hz 时，视温控和省电状态尝试恢复窗口高刷。\n• 优化多指触摸中断处理和音量键三击，悬浮数字可调整大小。直通和 S3 显示屏幕刷新率。\n• 累计跳过 4 个不同的新版本后，只能更新或退出。重复跳过同一版本只计一次。\n\n云朵永久免费。仅从官方发布页下载安装。'}:
+        if online!=publish and online!={'packageName': 'io.axis.play', 'version': '1.0.1', 'notes': '云朵 1.0.1 · 触摸修复\n\n• 修复部分设备进入游戏后能点按、无法滑动或长按中途断开的问题。虚拟屏接管焦点时，正在进行的拖动可以继续。\n• 切回桌面、退出容器或服务断开时，清理尚未松开的触点，减少操作残留。\n• 运行日志新增滑动提交次数、取消次数和最近中断原因。默认不记录触摸坐标。\n\n适用于 Shizuku、内置 ADB 和 Root 虚拟屏。LSPosed 直启未改动。可从云朵 1.0.0 直接覆盖升级，保留配置。\n\n云朵永久免费。'}:
             raise SystemExit('Online Yunduo feed has changed. Stopping.')
         path.write_text(json.dumps(publish, ensure_ascii=False, indent=2)+'\n',encoding='utf-8')
         PY
@@ -60,5 +60,5 @@ jobs:
         git config user.name "github-actions"
         git add -- vela/update.json
         if git diff --cached --quiet; then exit 0; fi
-        git commit -m "云朵 1.0.1 触摸修复公告" --only -- vela/update.json
+        git commit -m "云朵 Beta 2 内测公告，保留正式版 1.0.1" --only -- vela/update.json
         git push origin HEAD:master
