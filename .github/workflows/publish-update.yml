@@ -1,4 +1,4 @@
-name: Publish Yunduo 1.0.3 notice
+name: Publish Yunduo 1.0.4 notice
 permissions:
   contents: read
 concurrency:
@@ -15,7 +15,7 @@ on:
         required: true
 jobs:
   publish:
-    if: github.repository == 'tgvhjtf-crypto/-de-' && github.ref == 'refs/heads/notices/yunduo-1.0.3'
+    if: github.repository == 'tgvhjtf-crypto/-de-' && github.ref == 'refs/heads/notices/yunduo-1.0.4'
     runs-on: ubuntu-latest
     timeout-minutes: 4
     steps:
@@ -38,7 +38,14 @@ jobs:
         test "$GITEE_REPO" = "DYgongjuxiang/app-update"
         OWNER="${GITEE_REPO%%/*}"
         test ! -e /tmp/gitee
-        git clone --single-branch --branch master --depth=1 "https://${OWNER}:${GITEE_TOKEN}@gitee.com/${GITEE_REPO}.git" /tmp/gitee
+        for attempt in 1 2 3; do
+          if git clone --single-branch --branch master --depth=1 "https://${OWNER}:${GITEE_TOKEN}@gitee.com/${GITEE_REPO}.git" /tmp/gitee.attempt-$attempt; then
+            mv /tmp/gitee.attempt-$attempt /tmp/gitee
+            break
+          fi
+          sleep 6
+        done
+        test -d /tmp/gitee/.git
         python3 - <<'PY'
         import json,os
         from pathlib import Path
@@ -47,11 +54,11 @@ jobs:
         path=folder/'update.json'
         if folder.is_symlink() or path.is_symlink() or not path.is_file():
             raise SystemExit('Unexpected notice path')
-        publish={'packageName': 'io.axis.play', 'version': '1.0.3', 'notes': '云朵 1.0.3 正式版 · 黑边修复\n\n网盘同步情况待确认。请认准 Axis-1.0.3-universal.apk。若只看到旧版，请稍后再试，无需卸载。旧版下载按钮打不开时，请使用下方网盘。\n\nUC 网盘 https://drive.uc.cn/s/b98ca6a4cab14?public=1\n\n迅雷网盘 https://pan.xunlei.com/s/VP5BPGBxksRvEQIURhDRq_QvA1?pwd=a8qu （提取码 a8qu）\n\n• 针对 1.0.2 部分设备画面缩在中间、四周黑边变大的问题，恢复标准模式下开启帧率显示时的自动拉伸路径。标准模式跨比例 GL 按窗口尺寸绘制，可能增加耗电。手动直通和低负载模式保留。\n• 仍有黑边时，进入明亮、稳定的游戏画面，三击音量键打开「画面 → 检测黑边」。仅在本机临时分析两帧，不保存、不上传。可分别调整横向和纵向，裁到按钮时点「还原」。\n• 若始终全黑，请勿放大。退出后从「设置 → 查看历史日志」导出 TXT，反馈启动方式和发生时间，分享前请检查隐私。'}
+        publish={'packageName': 'io.axis.play', 'version': '1.0.4', 'notes': '云朵 1.0.4 正式版 · 游戏输入法兼容\n\n网盘同步情况待确认。请认准 Axis-1.0.4-universal.apk。若只看到旧版，请稍后再试，无需卸载。旧版下载按钮打不开时，请使用下方网盘。\n\nUC 网盘 https://drive.uc.cn/s/b98ca6a4cab14?public=1\n\n迅雷网盘 https://pan.xunlei.com/s/VP5BPGBxksRvEQIURhDRq_QvA1?pwd=a8qu （提取码 a8qu）\n\n游戏聊天框点了不弹键盘时，先在首页选中游戏，再打开「设置 → 游戏启动 → 游戏输入法兼容」，退出游戏后重新进入。\n\n开关默认关闭，只对选中的游戏生效。适用于 Shizuku、内置 ADB 和 Root 虚拟屏启动，LSPosed 直启不变。不会更换系统输入法。\n\n开启后可能影响音量键唤出面板。遇到问题可关闭开关后重新进入。不同机型的弹出效果仍需真机验证。'}
         if os.getenv('GITHUB_EVENT_NAME')!='workflow_dispatch' or os.environ['VERSION']!=publish['version'] or os.environ['NOTES']!=publish['notes']:
             raise SystemExit('Unexpected dispatch')
         online=json.loads(path.read_text(encoding='utf-8'))
-        if online!=publish and online!={'packageName': 'io.axis.play', 'version': '1.0.2', 'notes': '云朵 1.0.2 正式版\n\n国内下载（旧版按钮若提示 404，请使用此地址）\nhttps://gh-proxy.com/https://raw.githubusercontent.com/tgvhjtf-crypto/-de-/d33756e60de23785352d7dc4a8e0b57b0bf961f4/Axis-1.0.2-universal.apk\n\n• 启动黑屏。GL 启动后 2.5 秒仍未收到首帧会主动检查画面，8 秒仍无首帧时尝试重建一次输入。保留原虚拟屏，不重复启动游戏。\n• 四周黑边。三击音量键打开游戏控制面板，在「画面」中调节居中放大。支持 1～2 倍、一键 1.78 倍和还原。只对本次游戏生效，若边缘按钮被裁掉请调小。\n• 性能策略。运行流畅时保留标准。遇到卡顿可先试经典性能，减少后台采样。低负载会把渲染倍率限制在 0.8 倍以内，可能降低清晰度。修改后重启游戏生效。\n• 触控和高刷。优化首次触摸的转发时机，复查高刷新率请求。直通模式的黄色数字表示屏幕刷新率，游戏实际帧率取决于设备和游戏。\n• Shizuku 连续绑定失败时减少自动重试。成功使用过 Shell 直连的用户可在设置中开启优先直连。\n\n如仍黑屏，请在退出后从「设置 → 查看历史日志」导出 TXT，分享前请检查个人信息。云朵永久免费。'}:
+        if online!=publish and online!={'packageName': 'io.axis.play', 'version': '1.0.3', 'notes': '云朵 1.0.3 正式版 · 黑边修复\n\n网盘同步情况待确认。请认准 Axis-1.0.3-universal.apk。若只看到旧版，请稍后再试，无需卸载。旧版下载按钮打不开时，请使用下方网盘。\n\nUC 网盘 https://drive.uc.cn/s/b98ca6a4cab14?public=1\n\n迅雷网盘 https://pan.xunlei.com/s/VP5BPGBxksRvEQIURhDRq_QvA1?pwd=a8qu （提取码 a8qu）\n\n• 针对 1.0.2 部分设备画面缩在中间、四周黑边变大的问题，恢复标准模式下开启帧率显示时的自动拉伸路径。标准模式跨比例 GL 按窗口尺寸绘制，可能增加耗电。手动直通和低负载模式保留。\n• 仍有黑边时，进入明亮、稳定的游戏画面，三击音量键打开「画面 → 检测黑边」。仅在本机临时分析两帧，不保存、不上传。可分别调整横向和纵向，裁到按钮时点「还原」。\n• 若始终全黑，请勿放大。退出后从「设置 → 查看历史日志」导出 TXT，反馈启动方式和发生时间，分享前请检查隐私。'}:
             raise SystemExit('Online Yunduo feed has changed. Stopping.')
         path.write_text(json.dumps(publish, ensure_ascii=False, indent=2)+'\n',encoding='utf-8')
         PY
@@ -60,5 +67,7 @@ jobs:
         git config user.name "github-actions"
         git add -- vela/update.json
         if git diff --cached --quiet; then exit 0; fi
-        git commit -m "云朵 1.0.3 正式版公告" --only -- vela/update.json
+        git commit -m "云朵 1.0.4 正式版公告" --only -- vela/update.json
         git push origin HEAD:master
+        git fetch --depth 1 origin master
+        test "$(git rev-parse HEAD:vela/update.json)" = "$(git rev-parse FETCH_HEAD:vela/update.json)"
